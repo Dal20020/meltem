@@ -15,6 +15,6 @@ with sync_playwright() as p:
     for k in range(4):
         time.sleep(6)
         out.append(pg.evaluate("""() => { const G = __sim, W = G.waves, i = W.info(), r = { info: i, hs: +W.hs.toFixed(2), capMss: +W.capMss.toFixed(4), simT: +G.simT.toFixed(2), fps: +G.fps.toFixed(1), h: +W.height(10, 20).toFixed(3),
-            upd: __wt.n ? +(__wt.sum / __wt.n).toFixed(3) : 0, updMax: +__wt.max.toFixed(2), n: __wt.n, p3: G.stats.p3, st: G.adaptState() }; __wt.n = 0; __wt.sum = 0; __wt.max = 0; return JSON.stringify(r); }"""))
-        print(out[-1][:420])
+            wake: W.wakeInfo && W.wakeInfo(), upd: __wt.n ? +(__wt.sum / __wt.n).toFixed(3) : 0, updMax: +__wt.max.toFixed(2), n: __wt.n, p3: G.stats.p3, st: G.adaptState() }; __wt.n = 0; __wt.sum = 0; __wt.max = 0; return JSON.stringify(r); }"""))
+        print(out[-1][:520])
     print('hatalar:', errs[:6]); b.close()

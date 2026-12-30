@@ -32,6 +32,14 @@ Sitenin adresini Safari'de aç → Paylaş → Ana Ekrana Ekle → Ekle. Simgede
 - Köpük: yüzeyin kendi üstüne sıkıştığı yerde (dalga devrilirken) doğar. Tekne çevresindeki 160 m'lik köpük haritasında birikir, yayılır ve birkaç saniyede söner; harita dışında sıkışmanın dağılımından örneklenir. Köpük yoğunluğu hücresel dantel dokuyla eşiklenir (`makeFoamTex`).
 - Sınama ve ölçüm: `node tools/tests/t_core.mjs` (doğrudan toplamla karşılaştırma, hız), `t_sea.mjs` (rüzgâra göre dalga yüksekliği ve eğim varyansı), `t_dir.mjs` (ilerleme yönü), `t_worker.py` (canlı döngüde işçiler), `t_foam.py` (köpük oranı).
 
+## Teknenin izi
+
+- İz dalgaları (`js/ocean.js`, `WakeField`): her tekne taşırdığı hacim kadar bir çukurla suyu iter (yüklü deplasman; gövde üç parçalı bir yayılımla temsil edilir). Yüzeyin tepkisi 128x128'lik, dünyaya sabit ve döşemeli bir kafeste (kenarı 80 K metre) her dalga bileşeni için ayrı çözülür: bileşen, çukurun kendi katsayısındaki değişimle itilir ve derin su dağılma bağıntısıyla serbestçe salınır. Pruva dalgası, V biçimli iz ve enine dalgalar bu çözümden kendiliğinden çıkar; tekne durunca yüzey düzdür.
+- Doğrulama (`node tools/tests/t_wake.mjs`, `t_wakeR.mjs`): enine dalga boyu 2πU²/g ile örtüşür (5,8 knotta 5,7 m, kuram 5,8 m); izin taşıdığı enerjiden hesaplanan dalga direnci 7,6 m'lik teknede gövde hızı çevresinde deplasman ağırlığının yüzde 0,9-3'üdür (yelkenli gövde serilerindeki artık dirençle aynı aralık). Düşük hızda (Froude 0,25-0,32) model gerçekten fazla dalga üretir.
+- Çizim: alan yalnız oyuncunun teknesinin çevresinde (34 K metre) kullanılır; köşe gölgelendiricisinde yükseklik, piksel gölgelendiricisinde eğim ve sıkışma deniz dalgalarına eklenir. Dik iz dalgasında köpük, deniz dalgalarındaki aynı eşikle doğar.
+- Teknenin köpüğü (`js/main.js`, damgalar): kıç aynalık ve dümen ardı, omuzluklar, pruva ve rüzgâraltı borda. Şiddet Froude sayısından (0,15-0,42 arası açılır), yatma açısından ve düşmeden gelir; iz köpük haritasında yayılır ve söner.
+- Sınırlar: iz dalgaları tekneleri sallamaz (yalnız çizilir); gövde biçimi ayrıntısıyla değil, hacmi ve boyutlarıyla temsil edilir; 1,7 K metreden kısa iz dalgaları çözülmez (pruvadaki kırılma köpük damgasıyla verilir).
+
 ## Görüntü
 
 - Son geçiş (`js/post.js`): film eğrisi kanal başına ACES ile renk tonunu koruyan eşlemenin karışımıdır (alçak güneşte gök ve parlama altın kalır). Ekran Display P3 gösterebiliyorsa çizim tamponu P3 olur ve sRGB'ye sığmayan renkler kırpılmaz (`?srgb` ile kapatılır).
@@ -100,4 +108,6 @@ MELTEM_ROOT="$(pwd)" python3 tools/tests/t_moor.py      # şamandırada ve seyir
 node tools/tests/t_core.mjs                             # dalga çekirdeği: doğruluk ve hız (t_sea.mjs, t_dir.mjs de tarayıcısızdır)
 MELTEM_ROOT="$(pwd)" python3 tools/tests/t_worker.py    # canlı döngüde dalga işçileri
 MELTEM_ROOT="$(pwd)" python3 tools/tests/t_foam.py 18   # verilen rüzgârda köpük haritasının örtü oranı
+node tools/tests/t_wake.mjs                             # iz dalgaları: Kelvin izine uyum (t_wakeR.mjs: dalga direnci)
+MELTEM_ROOT="$(pwd)" python3 tools/tests/t_wakeview.py 3.0 3   # sabit hızla giden teknenin izi (üçüncü parametre '?wake=5': izi büyütüp göster)
 ```

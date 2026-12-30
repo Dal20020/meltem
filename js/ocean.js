@@ -68,6 +68,33 @@ export const SWELL_LAM = 96, SWELL_OFF = 38 * Math.PI / 180;
 const TRIG = 4096, COS = new Float32Array(TRIG), SIN = new Float32Array(TRIG);
 for (let i = 0; i < TRIG; i++) { COS[i] = Math.cos(TAU * i / TRIG); SIN[i] = Math.sin(TAU * i / TRIG); }
 
+// 2B ters Fourier dönüşümü (yerinde, giriş ters bit sırasında). rows: dolu satırlar; boş satırlar atlanır.
+function ifft2(N, cosT, sinT, rows, re, im) {
+  for (let q = 0; q < rows.length; q++) {
+    const o = rows[q] * N;
+    for (let len = 2; len <= N; len <<= 1) {
+      const half = len >> 1, step = N / len;
+      for (let i = 0; i < N; i += len) {
+        for (let j = 0, t = 0; j < half; j++, t += step) {
+          const wr = cosT[t], wi = sinT[t], a = o + i + j, b = a + half;
+          const xr = re[b] * wr - im[b] * wi, xi = re[b] * wi + im[b] * wr;
+          re[b] = re[a] - xr; im[b] = im[a] - xi; re[a] += xr; im[a] += xi;
+        }
+      }
+    }
+  }
+  for (let len = 2; len <= N; len <<= 1) {
+    const half = len >> 1, step = N / len;
+    for (let i = 0; i < N; i += len) {
+      for (let j = 0, t = 0; j < half; j++, t += step) {
+        const wr = cosT[t], wi = sinT[t], ra = (i + j) * N, rb = ra + half * N;
+        if (t === 0) for (let c = 0; c < N; c++) { const a = ra + c, b = rb + c, xr = re[b], xi = im[b]; re[b] = re[a] - xr; im[b] = im[a] - xi; re[a] += xr; im[a] += xi; }
+        else for (let c = 0; c < N; c++) { const a = ra + c, b = rb + c, xr = re[b] * wr - im[b] * wi, xi = re[b] * wi + im[b] * wr; re[b] = re[a] - xr; im[b] = im[a] - xi; re[a] += xr; im[a] += xi; }
+      }
+    }
+  }
+}
+
 class Cascade {
   constructor(ci) {
     const C = CASC[ci], N = C.N, R = C.R;
@@ -118,32 +145,7 @@ class Cascade {
     }
     this.m0 = m0; this.mss = mss;
   }
-  ifft(re, im) {
-    const N = this.N, cosT = this.cosT, sinT = this.sinT, rows = this.rows;
-    for (let q = 0; q < rows.length; q++) {
-      const o = rows[q] * N;
-      for (let len = 2; len <= N; len <<= 1) {
-        const half = len >> 1, step = N / len;
-        for (let i = 0; i < N; i += len) {
-          for (let j = 0, t = 0; j < half; j++, t += step) {
-            const wr = cosT[t], wi = sinT[t], a = o + i + j, b = a + half;
-            const xr = re[b] * wr - im[b] * wi, xi = re[b] * wi + im[b] * wr;
-            re[b] = re[a] - xr; im[b] = im[a] - xi; re[a] += xr; im[a] += xi;
-          }
-        }
-      }
-    }
-    for (let len = 2; len <= N; len <<= 1) {
-      const half = len >> 1, step = N / len;
-      for (let i = 0; i < N; i += len) {
-        for (let j = 0, t = 0; j < half; j++, t += step) {
-          const wr = cosT[t], wi = sinT[t], ra = (i + j) * N, rb = ra + half * N;
-          if (t === 0) for (let c = 0; c < N; c++) { const a = ra + c, b = rb + c, xr = re[b], xi = im[b]; re[b] = re[a] - xr; im[b] = im[a] - xi; re[a] += xr; im[a] += xi; }
-          else for (let c = 0; c < N; c++) { const a = ra + c, b = rb + c, xr = re[b] * wr - im[b] * wi, xi = re[b] * wi + im[b] * wr; re[b] = re[a] - xr; im[b] = im[a] - xi; re[a] += xr; im[a] += xi; }
-        }
-      }
-    }
-  }
+  ifft(re, im) { ifft2(this.N, this.cosT, this.sinT, this.rows, re, im); }
   // t anındaki yüzey. phys: Float32Array(3 NN) = yükseklik, x kayması, z kayması (geometri ölçeklerinde dışarı verilir).
   // tex1/tex2: yarım duyarlıklı RGBA dokular, bütün kademeleriyle (yoksa doldurulmaz).
   run(t, phys, tex1, tex2) {
@@ -170,9 +172,14 @@ class Cascade {
   }
   // dört alanı RGBA'ya dizer, kademeleri (2x2 ortalama) üretir, yarım duyarlığa çevirir. sq: dördüncü kanal = eğimin karesi
   // (kademelerde ortalaması alınır; süzülmüş eğimle farkı, pikselin altında kalan dalgaların pürüzünü verir).
-  pack(dst, f0, f1, f2, sq) {
-    const N = this.N, NN = this.NN, m = this.mip;
-    for (let i = 0, o = 0; i < NN; i++, o += 4) { const a = f0[i], b = f1[i]; m[o] = a; m[o + 1] = b; m[o + 2] = f2[i]; m[o + 3] = sq ? a * a + b * b : 1; }
+  pack(dst, f0, f1, f2, sq) { packTex(this.N, this.mip, dst, f0, f1, f2, sq); }
+}
+// dört alanı RGBA'ya dizer, kademeleri (2x2 ortalama) üretir, yarım duyarlığa çevirir. sq true ise dördüncü kanal eğimin karesi,
+// bir dizi ise o alan, yoksa 1.
+function packTex(N, m, dst, f0, f1, f2, sq) {
+  {
+    const NN = N * N, f3 = sq && sq !== true ? sq : null;
+    for (let i = 0, o = 0; i < NN; i++, o += 4) { const a = f0[i], b = f1[i]; m[o] = a; m[o + 1] = b; m[o + 2] = f2[i]; m[o + 3] = f3 ? f3[i] : sq ? a * a + b * b : 1; }
     let src = 0, w = N;
     for (let lv = 1; lv < LEVELS; lv++) {
       const dst0 = src + w * w * 4, h = w >> 1;
@@ -190,12 +197,87 @@ class Cascade {
 }
 export function texLen(N) { let n = 0, w = N; for (let l = 0; l < LEVELS; l++) { n += w * w * 4; w >>= 1; } return n; }
 
+// ---- Teknenin yarattığı dalgalar (iz) ----
+// Tekne suyun içinde bir çukur açar (taşırdığı hacim kadar). Durgunken çukur gövdenin altında kalır ve yüzey düzdür; tekne
+// yürüyünce çukur da yürür ve suyu yerinden eder. Yüzeyin buna tepkisi her dalga bileşeni için ayrı çözülür: bileşen, çukurun
+// kendi katsayısındaki değişimle itilir ve kendi frekansıyla (dağılma bağıntısı) serbestçe salınır. Teknenin hızıyla aynı fazda
+// ilerleyebilen bileşenler birikir: pruva dalgası, arkadaki V biçimli iz (yarı açısı hızdan bağımsız 19,5°) ve enine dalgalar
+// kendiliğinden oluşur; dalga boyu hızın karesiyle büyür, dönüşte iz kıvrılır, tekne durunca dalgalar uzaklaşıp söner.
+// Alan dünyaya sabit, döşemeli bir kafeste tutulur (kenarı 80 K metre, K = tekne boyu / 7,6); çizim onu yalnız teknenin çevresinde kullanır.
+export const WAKE = { N: 128, R: 48, L0: 80, TAU: 14, NU: 0.02, C: NOC, SRC: 8, MAXSRC: 5 };
+class WakeField {
+  constructor() {
+    const N = WAKE.N, R = WAKE.R; this.N = N; this.NN = N * N;
+    const bits = Math.log2(N), rev = new Uint16Array(N);
+    for (let i = 0; i < N; i++) { let r = 0; for (let b = 0; b < bits; b++) if (i & (1 << b)) r |= 1 << (bits - 1 - b); rev[i] = r; }
+    this.cosT = new Float32Array(N / 2); this.sinT = new Float32Array(N / 2);
+    for (let i = 0; i < N / 2; i++) { this.cosT[i] = Math.cos(TAU * i / N); this.sinT[i] = Math.sin(TAU * i / N); }
+    const L = [];
+    for (let mz = 0; mz <= R; mz++) for (let mx = -R; mx <= R; mx++) { if ((mz === 0 && mx <= 0) || mx * mx + mz * mz > R * R) continue; L.push([mx, mz]); }
+    const n = this.n = L.length, F = (k) => new Float32Array(k);
+    this.mx = Int16Array.from(L, (v) => v[0]); this.mz = Int16Array.from(L, (v) => v[1]);
+    this.iP = Uint32Array.from(L, (v) => rev[(v[1] + N) % N] * N + rev[(v[0] + N) % N]); this.iN = Uint32Array.from(L, (v) => rev[(N - v[1]) % N] * N + rev[(N - v[0]) % N]);
+    this.kx = F(n); this.kz = F(n); this.kk = F(n); this.om = F(n); this.dmp = F(n);
+    this.Wr = F(n); this.Wi = F(n); this.Br = F(n); this.Bi = F(n); this.Dr = F(n); this.Di = F(n);      // dalga, hız / frekans, çukurun önceki katsayısı
+    const rows = []; for (let m = -R; m <= R; m++) rows.push(rev[(m + N) % N]);
+    this.rows = Uint16Array.from(rows.sort((p, q) => p - q));
+    this.w = [F(this.NN), F(this.NN), F(this.NN), F(this.NN)]; this.mip = F(4 * (this.NN + this.NN / 3 | 0) + 64);
+    this.K = 0; this.reset = true; this.prev = new Map();
+  }
+  setScale(K) {
+    if (K === this.K) return;
+    this.K = K; const dk = TAU / (WAKE.L0 * K);
+    for (let j = 0; j < this.n; j++) { const kx = dk * this.mx[j], kz = dk * this.mz[j], k = Math.hypot(kx, kz); this.kx[j] = kx; this.kz[j] = kz; this.kk[j] = k; this.om[j] = Math.sqrt(GRAV * k); this.dmp[j] = 1 / (WAKE.TAU * Math.sqrt(K)) + WAKE.NU * k * k; }
+    this.reset = true;
+  }
+  // src: kaynak başına 8 sayı [x, z, baş yönü x, baş yönü z, hacim, boyuna yayılım, enine yayılım, boyuna aralık]; ids: kaynak kimlikleri.
+  // tex: yarım duyarlıklı RGBA doku (eğim x, eğim z, sıkışma, yükseklik), bütün kademeleriyle.
+  step(dt, K, src, ids, tex) {
+    this.setScale(K);
+    const n = this.n, ns = ids.length, S = WAKE.SRC, L = WAKE.L0 * K, iL2 = 1 / (L * L);
+    // ışınlanma (konum sıçraması) ya da yeni kaynak: sıçramanın dalgası olmasın
+    const seen = new Map(); let jump = this.reset;
+    for (let q = 0; q < ns; q++) { const p = this.prev.get(ids[q]), x = src[q * S], z = src[q * S + 1]; if (p && Math.hypot(x - p[0], z - p[1]) > 6 * K) jump = true; seen.set(ids[q], [x, z]); }
+    this.prev = seen; this.reset = false;
+    const [Ar, Ai, Cr, Ci] = this.w;
+    Ar.fill(0); Ai.fill(0); Cr.fill(0); Ci.fill(0);
+    const Wr = this.Wr, Wi = this.Wi, Br = this.Br, Bi = this.Bi, Dr = this.Dr, Di = this.Di, kxA = this.kx, kzA = this.kz, kkA = this.kk, om = this.om, dmp = this.dmp, iP = this.iP, iN = this.iN;
+    for (let j = 0; j < n; j++) {
+      const kx = kxA[j], kz = kzA[j];
+      let dr = 0, di = 0;
+      for (let q = 0; q < ns; q++) {
+        const o = q * S, hx = src[o + 2], hz = src[o + 3], kl = kx * hx + kz * hz, kb = kz * hx - kx * hz, sl = src[o + 5], sb = src[o + 6];
+        const e = 0.5 * (kl * kl * sl * sl + kb * kb * sb * sb);
+        if (e > 12) continue;
+        const g = src[o + 4] * iL2 * Math.exp(-e) * (0.4 + 0.6 * Math.cos(kl * src[o + 7])), ph = kx * src[o] + kz * src[o + 1];
+        dr += g * Math.cos(ph); di -= g * Math.sin(ph);
+      }
+      let wr = 0, wi = 0, br = 0, bi = 0;
+      if (!jump) { wr = Wr[j] + dr - Dr[j]; wi = Wi[j] + di - Di[j]; br = Br[j]; bi = Bi[j]; }
+      Dr[j] = dr; Di[j] = di;
+      const th = om[j] * dt, c = Math.cos(th), sn = Math.sin(th), f = 1 - Math.min(0.5, dmp[j] * dt);
+      const hr = (wr * c + br * sn) * f, hi = (wi * c + bi * sn) * f;
+      Wr[j] = hr; Wi[j] = hi; Br[j] = (br * c - wr * sn) * f; Bi[j] = (bi * c - wi * sn) * f;
+      if (!tex) continue;
+      const a = iP[j], b = iN[j], lk = CHOP * kkA[j];
+      Ar[a] = hr - lk * hi; Ai[a] = hi + lk * hr; Ar[b] = hr + lk * hi; Ai[b] = lk * hr - hi;
+      Cr[a] = -kx * hi - kz * hr; Ci[a] = kx * hr - kz * hi; Cr[b] = kz * hr - kx * hi; Ci[b] = -kx * hr - kz * hi;
+    }
+    if (!tex) return;
+    ifft2(this.N, this.cosT, this.sinT, this.rows, Ar, Ai); ifft2(this.N, this.cosT, this.sinT, this.rows, Cr, Ci);
+    packTex(this.N, this.mip, tex, Cr, Ci, Ai, Ar);
+  }
+  // sınama için: son hesaplanan yükseklik alanı
+  get height() { return this.w[0]; }
+}
+
 // Çekirdek: bütün ölçeklerin genliklerini bilir (dalga yüksekliğini tam tutturmak için), yalnız kendine verilen ölçekleri hesaplar.
 export class OceanCore {
   constructor(mine) {
     this.casc = CASC.map((_, c) => new Cascade(c));
-    this.mine = mine || CASC.map((_, c) => c);
-    this.st = null; this.key = ''; this.fresh = true; this.pool = CASC.map(() => []);
+    this.mine = mine || CASC.map((_, c) => c).concat([WAKE.C]);
+    this.st = null; this.key = ''; this.fresh = true; this.pool = CASC.map(() => []).concat([[]]);
+    this.wake = this.mine.includes(WAKE.C) ? new WakeField() : null;
     this.stats = { hs: 0, m0: 0, mss: [0, 0, 0, 0], cap: 0.003, bs: 0.002, lamP: 10 };
   }
   // st: { kn, fetch, swellK, dir } (dir: dalgaların gittiği yön, pusula radyanı)
@@ -260,16 +342,22 @@ export class OceanCore {
   }
   alloc(c, gfx) {
     const p = this.pool[c]; if (p.length) return p.pop();
+    if (c === WAKE.C) return { c, phys: null, tex1: null, tex2: new Uint16Array(texLen(WAKE.N)) };
     const K = this.casc[c], n = texLen(K.N);
     return { c, phys: K.C.geom ? new Float32Array(3 * K.NN) : null, tex1: gfx && K.C.geom ? new Uint16Array(n) : null, tex2: gfx ? new Uint16Array(n) : null };
   }
   recycle(o) { if (o && this.pool[o.c].length < 4) this.pool[o.c].push(o); }
-  // bir kare: çıktılar { c, phys, tex1, tex2 } listesi
-  step(dt, t, gfx) {
+  // bir kare: çıktılar { c, phys, tex1, tex2 } listesi. wk: { K, src, ids } teknelerin iz kaynakları (yoksa iz hesaplanmaz).
+  step(dt, t, gfx, wk) {
     if (!this.st) return [];
     this.relax(dt);
     const out = [];
     for (const c of this.mine) {
+      if (c === WAKE.C) {
+        if (!wk) continue;
+        if (gfx) { const o = this.alloc(c, true); this.wake.step(dt, wk.K, wk.src, wk.ids, o.tex2); out.push(o); } else this.wake.step(dt, wk.K, wk.src, wk.ids, null);
+        continue;
+      }
       const K = this.casc[c];
       if (!gfx && !K.C.geom) continue;
       const o = this.alloc(c, gfx);

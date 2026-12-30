@@ -507,16 +507,38 @@ async function boot(saved) {
     pp[3].set(world.lampPos.x, world.lampPos.y, world.lampPos.z, on); pc[3].set(1, 0.92, 0.7).multiplyScalar((world.lampGlow || 0) * 40 * em);
     const ms = WORLD.marks.map((m, i) => [Math.hypot(m[0] - s.x, m[1] - s.z), i]).sort((a, b) => a[0] - b[0]);
     for (let k = 0; k < 2; k++) { const m = WORLD.marks[ms[k][1]], blink = (Math.floor(G.simT + ms[k][1] * 0.37) % 3 === 0) ? 1 : 0; pp[4 + k].set(m[0], 1.7, m[1], on); pc[4 + k].set(1.6, 1.1, 0.15).multiplyScalar(night * blink * em); }
-    // dümen suyu damgaları
+    // Teknenin köpüğü ve karışmış suyu: hızdan, yatmadan ve düşmeden. Ölçü Froude sayısıdır (hız / kök(g x su hattı boyu)):
+    // 0,2'nin altında tekne suyu sessizce yarar; gövde hızına (0,4) yaklaşırken kıç aynalığın ve dümenin ardı köpürür, pruvada
+    // dalga kırılır. Yatınca rüzgâraltı borda suya gömülür ve orada da köpük çıkar. Kaynaklar dardır; iz haritada yayılır ve söner.
     const fx = Math.sin(s.psi), fz = -Math.cos(s.psi), rx = Math.cos(s.psi), rz = Math.sin(s.psi), sp = Math.abs(s.u), st = water.stamps;
-    const spm = sp / Math.sqrt(K);            // 7,6 m'lik tekneye indirgenmiş hız: köpük eşiği tekne boyuyla kayar
-    st[0].set(s.x - fx * 3.5 * K, s.z - fz * 3.5 * K, (1.15 + spm * 0.1) * K, clamp(spm / 2.6, 0, 1) * 0.95);
-    st[1].set(s.x + (fx * 3.0 + rx * 0.45) * K, s.z + (fz * 3.0 + rz * 0.45) * K, 0.7 * K, clamp((spm - 1.2) / 2.6, 0, 1) * 0.8);
-    st[2].set(s.x + (fx * 3.0 - rx * 0.45) * K, s.z + (fz * 3.0 - rz * 0.45) * K, 0.7 * K, clamp((spm - 1.2) / 2.6, 0, 1) * 0.8);
-    st[3].set(s.x - fx * 1.0 * K, s.z - fz * 1.0 * K, 1.3 * K, clamp(Math.abs(s.v) / Math.sqrt(K) / 1.2, 0, 1) * 0.6);
+    const Fn = sp / Math.sqrt(9.81 * 0.84 * BD.spec.boy), lee = s.phi >= 0 ? 1 : -1, hl = Math.abs(s.phi);
+    const kS = smoothstep(0.15, 0.40, Fn), kQ = smoothstep(0.24, 0.42, Fn), kB = smoothstep(0.27, 0.42, Fn);
+    st[0].set(s.x - fx * 3.7 * K, s.z - fz * 3.7 * K, 0.85 * K, kS * 0.85);                                   // dümen ve aynalık ardı
+    st[1].set(s.x + (-fx * 3.3 + rx * 0.7) * K, s.z + (-fz * 3.3 + rz * 0.7) * K, 0.42 * K, kQ * 0.5);          // omuzluklar: akış gövdeden ayrılır
+    st[2].set(s.x + (-fx * 3.3 - rx * 0.7) * K, s.z + (-fz * 3.3 - rz * 0.7) * K, 0.42 * K, kQ * 0.5);
+    st[3].set(s.x + (fx * 3.7 + rx * 0.28) * K, s.z + (fz * 3.7 + rz * 0.28) * K, 0.42 * K, kB * 0.6);          // pruva dalgası
+    st[4].set(s.x + (fx * 3.7 - rx * 0.28) * K, s.z + (fz * 3.7 - rz * 0.28) * K, 0.42 * K, kB * 0.6);
+    const kL = Math.max(smoothstep(0.24, 0.52, hl) * smoothstep(0.18, 0.36, Fn) * 0.55, clamp(Math.abs(s.v) / Math.sqrt(K) / 1.2, 0, 1) * 0.5);
+    st[5].set(s.x + (fx * 0.4 + rx * lee * 1.05) * K, s.z + (fz * 0.4 + rz * lee * 1.05) * K, 0.9 * K, kL);     // rüzgâraltı borda (yatma, düşme)
     const near = world.ai.map((b, i) => [Math.hypot(b.x - s.x, b.z - s.z), i]).sort((a, b) => a[0] - b[0]);
-    for (let k = 0; k < 4; k++) { const b = world.ai[near[k][1]]; st[4 + k].set(b.x - Math.sin(b.psi) * 3.5 * b.k, b.z + Math.cos(b.psi) * 3.5 * b.k, 1.2 * b.k, near[k][0] < 110 ? 0.8 : 0); }
+    for (let k = 0; k < 2; k++) { const b = world.ai[near[k][1]]; st[6 + k].set(b.x - Math.sin(b.psi) * 3.7 * b.k, b.z + Math.cos(b.psi) * 3.7 * b.k, 0.7 * b.k, near[k][0] < 110 ? 0.6 : 0); }
     audio.update(G, dt);
+  }
+
+  // Teknelerin iz dalgaları için kaynaklar (ocean.js, WakeField): her tekne taşırdığı hacim kadar bir çukurla suyu iter.
+  // Oyuncunun teknesi ve çevresindeki en yakın yapay tekneler; uzaktakiler alana yavaşça girer ve çıkar.
+  // Hacim: yüklü deplasman (boş ağırlığın 1,35 katı: mürettebat, su, yakıt, kumanya) / deniz suyu yoğunluğu.
+  const _wl = [], WAKE_X = +((/[?&]wake=([\d.]+)/.exec(location.search) || [])[1] || 1);      // sınama: izi büyütüp yerini ve biçimini görmek için
+  function wakeSources() {
+    const fx = Math.sin(s.psi), fz = -Math.cos(s.psi), lwl = 0.84 * BD.spec.boy, L = 80 * K;
+    _wl.length = 0;
+    _wl.push([s.x + org.x + fx * 0.25 * K, s.z + org.z + fz * 0.25 * K, fx, fz, BD.spec.dep * 1.35 / 1025 * WAKE_X, 0.12 * lwl, 0.22 * BD.spec.en, 0.28 * lwl, 0]);
+    for (let i = 0; i < world.ai.length && _wl.length < 5; i++) {
+      const b = world.ai[i], d = Math.hypot(b.x - s.x, b.z - s.z); if (d > 0.38 * L) continue;
+      const w = 1 - smoothstep(0.30 * L, 0.38 * L, d);
+      _wl.push([b.x + org.x, b.z + org.z, Math.sin(b.psi), -Math.cos(b.psi), 1.98 * b.k * b.k * b.k * w, 0.77 * b.k, 0.56 * b.k, 1.8 * b.k, 1 + i]);
+    }
+    waves.setWake(K, _wl, s.x, s.z);
   }
 
   // ---------------- döngü ----------------
@@ -576,6 +598,7 @@ async function boot(saved) {
     G.t += dtReal;
     if (G.started && !G.paused) simulate(dtReal);
     U.uTime.value = G.simT;
+    wakeSources();
     waves.update(G.paused ? 0 : dtReal, G.simT);
     if (!G.paused) water.updatePatterns(dtReal, U.uWindVec.value.x, U.uWindVec.value.y);
     updateEnv(dtReal);
@@ -598,7 +621,7 @@ async function boot(saved) {
   }
   G.particles = particles; G.camSnap = () => { for (let i = 0; i < 40; i++) updateCamera(0.2); post.resetHistory(); };
   G.setScale = (v) => { probing = false; dynScale = v; maxScale = Math.max(maxScale, v); resize(); post.resetHistory(); };
-  G.ff = (secs) => { const n = Math.round(secs * 60); for (let i = 0; i < n; i++) { simulate(1 / 60); waves.update(1 / 60, G.simT, true); } };
+  G.ff = (secs) => { const n = Math.round(secs * 60); for (let i = 0; i < n; i++) { simulate(1 / 60); wakeSources(); waves.update(1 / 60, G.simT, true); } };
   G.frame = frame; G.renderer = renderer; G.post = post; G.world = world; G.water = water; G.terrain = terrain; G.towns = towns; G.landmarks = landmarks; G.rebase = rebase; G.jumpTo = jumpTo; G.rig = rig; G.model = model; G.waves = waves; G.camera = camera;
   G.apply = { weather: applyWeather, time: applyTime, wind: applyWind, features: applyFeatures, quality: applyQuality };
   G.saveSettings = () => store('set', Object.assign({}, G.set, { quality: userQ }));      // otomatik düşürülen düzey değil, seçilen düzey saklanır
