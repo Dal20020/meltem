@@ -14,7 +14,8 @@ import { createTerrain } from './terrain.js';
 import { createTowns } from './town.js';
 import { createLandmarks } from './landmarks.js';
 import { createParticles } from './particles.js';
-import { createBoatState, stepBoat, haulLine, presetSailing, presetMoored, BOAT, KN, REEF_MARK, LINE_KEYS, boomDegToSheet } from './physics.js';
+import { createBoatState, stepBoat, haulLine, presetSailing, presetMoored, BOAT, KN, REEF_MARK, LINE_KEYS, boomDegToSheet, setBoat } from './physics.js';
+import { BOATS, boatById, derive } from './boats.js';
 import { initUI } from './ui.js';
 import { createTutorial } from './tutorial.js';
 import { createAudio } from './audio.js';
@@ -31,6 +32,7 @@ const QUALITY = { ultra: { ad: 'Ultra', pr: 3, scale: 0.67, steps: 10 }, yuksek:
 const G = window.__sim = {
   ready: false, started: false, paused: false, demo: true, manualLoop: !!window.__manual, mode: 'seyir', t: 0, simT: 0,
   set: { weather: 'acik', time: 'altin', windKn: 11, windDir: 25, quality: 'ultra', tillerMode: 'simit', sound: true, labels: 0,
+    boat: 'b76',
     feat: { model: true, tex: true, normal: true, pbr: true, inst: true, emissive: true, refl: true, particles: true, volfog: true, rt: true, pt: true, taa: true } },
   env: { sunEl: 13, sunAz: 252, turb: 3, cloud: 0.38, dark: 0, haze: 2e-4, fog: 0.004, fogH: 8, patch: 0.8, cov: 0.36, rain: 0 },
   L: { exposure: 0.4, night: 0 }, s: null, cam: { mode: 'takip', yaw: 0.35, pitch: 0.2, dist: 17, heading: 0 },
@@ -79,8 +81,10 @@ async function boot(saved) {
   const mastLight = new THREE.PointLight(0xfff0d8, 0, 40, 2), cabinLight = new THREE.PointLight(0xffb060, 0, 9, 2); scene.add(mastLight, cabinLight);
 
   await step('Tekne donatılıyor…');
-  const model = createBoatModel(renderer); scene.add(model.root);
-  const rig = createRig(model, scene);
+  // tekne: seçilen tekneye göre kurulur; tekne değişince model ve arma yeniden kurulur (applyBoat)
+  let BD = derive(boatById('b76'));
+  let model = createBoatModel(renderer, BD); scene.add(model.root);
+  let rig = createRig(model, scene);
   await step('Dünya kuruluyor…');
   const org = G.org;
   const world = createWorld(scene, renderer, (x, z) => geo.sd(x + org.x, z + org.z));
@@ -191,17 +195,46 @@ async function boot(saved) {
   window.addEventListener('resize', resize);
   window.addEventListener('orientationchange', () => setTimeout(resize, 250));
 
+  // ---------------- tekne seçimi ----------------
+  // On tekne (boats.js). Her birinin gövde formu, arması, ağırlığı ve dengesi ayrıdır. K = boy / 7,6: fizik (physics.js),
+  // kamera, dümen suyu, şamandıra halatı ve karaya oturma buna göre ölçeklenir; model eninde ve yüksekliğinde ayrıca ölçeklenir.
+  let K = 1;
+  function applyBoat(id) {
+    const spec = boatById(id);
+    if (BD.spec.id !== spec.id) {
+      BD = derive(spec);
+      const old = model;
+      scene.remove(old.root); rig.dispose();
+      old.root.traverse((o) => { if (o.geometry) o.geometry.dispose(); });
+      model = createBoatModel(renderer, BD, old); scene.add(model.root);
+      rig = createRig(model, scene); rig.setMooring(world.moor.position);
+      G.model = model; G.rig = rig; applyFeatures();
+    }
+    K = BD.K; setBoat(BD); s.K = K; G.boat = spec.id; G.BD = BD;
+  }
+  G.BOATS = BOATS; G.boatSpec = (id) => derive(boatById(id)); G.boat = 'b76'; G.BD = BD; s.K = 1;
+  // Tekne değiştir. Seyirde: konum, rota ve halat ayarları kalır, hız yeni boya göre ölçeklenir. Açılış ekranında: seçilen tekne şamandırada görünür.
+  G.changeBoat = (id) => {
+    if (!G.demo && G.mode === 'egitim') { say('Eğitim 7,6 m\'lik teknede sürer. Seçtiğin tekne seyirde kullanılır.', 'info', 5); return false; }
+    const k0 = K; applyBoat(id); const r = Math.sqrt(K / k0);
+    s.u *= r; s.v *= r; s.sog *= r; s.om /= r; s.dy = 0; s.y *= K / k0;
+    if (s.moored) { const dx = -Math.sin(wind.dir), dz = Math.cos(wind.dir), d = (BOAT.mooringLine + BOAT.xBow - 0.4) * K; s.moorLen = BOAT.mooringLine * K; s.x = s.moorX + dx * d; s.z = s.moorZ + dz * d; }
+    camTarget.set(s.x, 0.37 * BD.spec.mastH, s.z); post.resetHistory();
+    if (!G.demo) { saveVoyage(); say('Tekne: ' + BD.spec.ad + ', ' + String(BD.spec.boy).replace('.', ',') + ' m ' + BD.spec.tip, 'ok', 4); }
+    return true;
+  };
+
   // ---------------- başlangıç düzenleri ----------------
   function placeMoored() {
     presetMoored(s);
-    const dx = -Math.sin(wind.dir), dz = Math.cos(wind.dir), d = BOAT.mooringLine + BOAT.xBow - 0.4;
+    const dx = -Math.sin(wind.dir), dz = Math.cos(wind.dir), d = (BOAT.mooringLine + BOAT.xBow - 0.4) * K;
     s.moorX = WORLD.mooring[0]; s.moorZ = WORLD.mooring[1];
     s.x = s.moorX + dx * d; s.z = s.moorZ + dz * d; s.psi = wrapPi(wind.dir + 0.12); s.phi = 0; s.dphi = 0;
     G.cam.heading = s.psi;
   }
   function placeSailing() {
     presetSailing(s);
-    s.psi = wrapPi(wind.dir - 95 * DEG); s.x = WORLD.mooring[0] - 60; s.z = WORLD.mooring[1] + 35; s.u = 2.4; s.v = 0; s.om = 0;
+    s.psi = wrapPi(wind.dir - 95 * DEG); s.x = WORLD.mooring[0] - 60; s.z = WORLD.mooring[1] + 35; s.u = 2.4 * Math.sqrt(K); s.v = 0; s.om = 0;
     s.L.mainSheet = boomDegToSheet(38); s.L.jibS = 1; s.L.jibP = 0.45; s.boom = -0.6; s.jib = -0.7; s.tackSide = -1;
     G.cam.heading = s.psi;
   }
@@ -209,6 +242,8 @@ async function boot(saved) {
     const resume = mode === 'devam' ? loadVoyage() : null;
     if (mode === 'devam') mode = resume ? resume.mode || 'seyir' : 'seyir';
     G.mode = mode; G.started = true; G.paused = false; G.demo = false; s.events.length = 0; tasks.length = 0;
+    // eğitim hep 7,6 m'lik teknede yapılır (adımların hız ve yatma eşikleri ona göre); kayıttan dönüşte kayıttaki tekne
+    applyBoat(mode === 'egitim' ? 'b76' : resume ? resume.boat || 'b76' : G.set.boat);
     jumpTo(HOME[0], HOME[1]); G.track.length = 0; G.dest = null; trackT = 0; saveT = 20;
     if (resume) { restoreVoyage(resume); }
     else if (mode === 'seyir') {
@@ -217,11 +252,12 @@ async function boot(saved) {
       s.autoMain = false; s.x = WORLD.mooring[0] - 60; s.z = WORLD.mooring[1] + 35; s.psi = wrapPi(wind.dir - 95 * DEG); G.cam.heading = s.psi; s.events.length = 0;
     }
     else { placeMoored(); s.autoJib = false; s.autoTune = false; s.autoMain = false; }
-    updateSea(true); camTarget.set(s.x, 3.9, s.z);
+    updateSea(true); camTarget.set(s.x, 0.37 * BD.spec.mastH, s.z);
     G.course.idx = 0; G.course.running = false;
     tutorial.begin(mode === 'egitim');
     audio.start(G.set.sound);
     post.resetHistory();
+    if (mode === 'egitim' && G.set.boat !== 'b76') say('Eğitim 7,6 m\'lik teknede yapılır. Seçtiğin tekne seyirde kullanılır.', 'info', 5);
     if (resume) say('Kaldığın yerden devam: ' + whereText(), 'info', 5);
     else if (mode === 'seyir') { say('Seyir başladı. Dümen ve ana ıskota sende.', 'info', 3.5); say('Halat şeridini aşağı çek: kas. Yukarı kaydır: laşka.', 'info', 4.5); }
     else if (mode === 'tam') { say('Tekne şamandırada. Yelkenleri bas ve ayrıl.', 'info', 3.5); say('Halat şeridini aşağı çek: al. Yukarı kaydır: laşka.', 'info', 4.5); }
@@ -236,7 +272,7 @@ async function boot(saved) {
   function saveVoyage() {
     if (!G.started || G.demo || G.mode === 'egitim') return;
     const L = {}; for (const k of LKEYS) L[k] = +s.L[k].toFixed(4);
-    store('voyage', { v: 1, at: Date.now(), mode: G.mode, x: Math.round(s.x + org.x), z: Math.round(s.z + org.z), psi: +s.psi.toFixed(4), u: +s.u.toFixed(3), L,
+    store('voyage', { v: 1, at: Date.now(), mode: G.mode, boat: G.boat, x: Math.round(s.x + org.x), z: Math.round(s.z + org.z), psi: +s.psi.toFixed(4), u: +s.u.toFixed(3), L,
       moored: s.moored, tack: s.tackSide, autoJib: s.autoJib, autoTune: s.autoTune, autoMain: s.autoMain, simT: Math.round(G.simT), dest: G.dest ? G.dest.ad : null,
       set: { weather: G.set.weather, time: G.set.time, windKn: G.set.windKn, windDir: G.set.windDir }, where: whereText(),
       track: G.track.filter((p, i) => i % Math.max(1, Math.ceil(G.track.length / 300)) === 0) });
@@ -278,8 +314,8 @@ async function boot(saved) {
   };
   G.setRudder = (v) => { s.rudderCmd = clamp(G.set.tillerMode === 'yeke' ? -v : v, -1, 1); };
   G.castOff = () => { if (s.moored) { s.moored = false; say('Baş halatı mola. Şamandıradan ayrıldın.', 'ok'); audio.event('splash'); } };
-  const bowDist = () => Math.hypot(s.x + Math.sin(s.psi) * BOAT.xBow - WORLD.mooring[0], s.z - Math.cos(s.psi) * BOAT.xBow - WORLD.mooring[1]);
-  G.pickUp = () => { if (!s.moored && G.nearMooring) { s.moorLen = Math.max(BOAT.mooringLine, bowDist() + 0.3); s.moored = true; say('Şamandıra alındı, baş halatı volta edildi.', 'ok'); } };
+  const bowDist = () => Math.hypot(s.x + Math.sin(s.psi) * BOAT.xBow * K - WORLD.mooring[0], s.z - Math.cos(s.psi) * BOAT.xBow * K - WORLD.mooring[1]);
+  G.pickUp = () => { if (!s.moored && G.nearMooring) { s.moorLen = Math.max(BOAT.mooringLine * K, bowDist() + 0.3); s.moored = true; say('Şamandıra alındı, baş halatı volta edildi.', 'ok'); } };
   G.reset = () => { G.start(G.mode); };
 
   // mürettebat işleri: halatları gerçek sırayla ve hızda çalıştırır
@@ -323,7 +359,7 @@ async function boot(saved) {
     fetchT -= dt; if (fetchT <= 0) { fetchT = 1.5; updateSea(false); }
     // karaya oturma: salma dibe değince tekne durur. Derinlik ölçüm değil: kıyıya uzaklıktan ve kıyının dikliğinden türetilir.
     {
-      const ax = s.x + org.x, az = s.z + org.z, fxh = Math.sin(s.psi), fzh = -Math.cos(s.psi), draft = 1.5;
+      const ax = s.x + org.x, az = s.z + org.z, fxh = Math.sin(s.psi) * K, fzh = -Math.cos(s.psi) * K, draft = BD.spec.sc - 0.1;
       const sdc = geo.sd(ax, az);
       if (sdc < 1.5) {           // karada (kayıttan dönüş, harita değişikliği): en yakın suya çık
         const gx = geo.sd(ax + 8, az) - geo.sd(ax - 8, az), gz = geo.sd(ax, az + 8) - geo.sd(ax, az - 8), gl = Math.hypot(gx, gz) || 1, push = Math.min(60, 4 - sdc);
@@ -346,7 +382,7 @@ async function boot(saved) {
     if (!G.demo && !s.moored) { trackT -= dt; if (trackT <= 0) { trackT = 20; G.track.push([Math.round(s.x + org.x), Math.round(s.z + org.z)]); if (G.track.length > 1500) G.track.splice(0, 2); } }
     saveT -= dt; if (saveT <= 0) { saveT = 15; saveVoyage(); }
     // şamandıraya yaklaşma
-    const bx = s.x + Math.sin(s.psi) * BOAT.xBow, bz = s.z - Math.cos(s.psi) * BOAT.xBow;
+    const bx = s.x + Math.sin(s.psi) * BOAT.xBow * K, bz = s.z - Math.cos(s.psi) * BOAT.xBow * K;
     G.nearMooring = !s.moored && Math.hypot(bx - WORLD.mooring[0], bz - WORLD.mooring[1]) < 4.5 && s.sog < 2.0 * KN;      // kanca boyu, 2 knot altı
     // rota
     const c = G.course;
@@ -399,17 +435,20 @@ async function boot(saved) {
     const c = G.cam, fx = Math.sin(s.psi), fz = -Math.cos(s.psi);
     c.heading += wrapPi(s.psi - c.heading) * Math.min(1, dt * 1.4);
     if (c.mode === 'dumenci') {
-      const side = -(s.crew || 0) * 0.55;
-      v3.set(side, 1.95, 2.45).applyMatrix4(model.root.matrixWorld);
+      // göz: yekede rüzgârüstü oturakta, simitte simidin arkasında ayakta (çift simitte rüzgârüstündekinde). İnsan boyu tekneyle büyümez.
+      const wh = BD.spec.look.steer, ky = model.k[1], kz = model.k[2], xw = model.wheels.length > 1 ? Math.abs(model.wheels[1].parent.position.x) : 0.55;
+      const side = -(s.crew || 0) * xw;
+      v3.set(side, RIG.travY - RIG.cockpitD + 0.03 + (wh === 'yeke' ? 1.46 : 1.62) / ky, wh === 'yeke' ? 2.45 : 2.42 + 0.5 / kz).applyMatrix4(model.root.matrixWorld);
       camPos.lerp(v3, Math.min(1, dt * 14));
       const az = s.psi + c.yaw, pt = clamp(c.pitch - 0.25, -1.1, 1.0);
       camera.position.copy(camPos);
       camera.rotation.set(-pt * 0.9 + s.pitch * 0.5, -az, -s.phi * 0.45, 'YXZ');
     } else {
       const drone = c.mode === 'kusbakisi';
-      v3.set(s.x, s.y + (drone ? 2 : 3.9), s.z);
+      v3.set(s.x, s.y + (drone ? 2 * K : 0.37 * BD.spec.mastH), s.z);
       camTarget.lerp(v3, Math.min(1, dt * 9));
-      const dist = drone ? c.dist * 3.2 : c.dist, pitch = drone ? clamp(c.pitch + 0.55, 0.15, 1.5) : clamp(c.pitch, -0.08, 1.35);
+      const camK = Math.max(K, BD.spec.mastH / 10.6);          // çerçeve: boy ve direk yüksekliğinden büyük olana göre
+      const dist = (drone ? c.dist * 3.2 : c.dist) * camK, pitch = drone ? clamp(c.pitch + 0.55, 0.15, 1.5) : clamp(c.pitch, -0.08, 1.35);
       const az = (drone ? 0 : c.heading) + Math.PI + c.yaw;
       v3.set(camTarget.x + Math.sin(az) * Math.cos(pitch) * dist, camTarget.y + Math.sin(pitch) * dist, camTarget.z - Math.cos(az) * Math.cos(pitch) * dist);
       const wy = Math.max(waves.height(v3.x, v3.z, G.simT) + 0.7, geo.height(v3.x + org.x, v3.z + org.z) + 2.5); if (v3.y < wy) v3.y = wy;
@@ -428,7 +467,7 @@ async function boot(saved) {
     root.position.set(s.x, s.y, s.z); root.rotation.set(s.pitch, -s.psi, -s.phi, 'YXZ'); root.updateMatrixWorld(true);
     boatMat.copy(root.matrixWorld);
     U.uBoatMat.value.copy(boatMat); U.uBoatInv.value.copy(boatMat).invert();
-    v3.set(0, 4.6, -0.3).applyMatrix4(boatMat); U.uBoatSphere.value.set(v3.x, v3.y, v3.z, 7.4);
+    v3.set(0, 0.434 * RIG.mastTop[1], -0.3).applyMatrix4(boatMat); U.uBoatSphere.value.set(v3.x, v3.y, v3.z, Math.max(7.4 * K, 0.62 * BD.spec.mastH + 0.9));
     U.uBoatSpeed.value = Math.abs(s.u);
     rig.update(s, dt, G.simT, boatMat);
     world.update(dt, G.simT, waves, { dir: wind.dir + wind.shift, speed: wind.speed }, camera, G.L.night, s);
@@ -458,12 +497,13 @@ async function boot(saved) {
     for (let k = 0; k < 2; k++) { const m = WORLD.marks[ms[k][1]], blink = (Math.floor(G.simT + ms[k][1] * 0.37) % 3 === 0) ? 1 : 0; pp[4 + k].set(m[0], 1.7, m[1], on); pc[4 + k].set(1.6, 1.1, 0.15).multiplyScalar(night * blink * em); }
     // dümen suyu damgaları
     const fx = Math.sin(s.psi), fz = -Math.cos(s.psi), rx = Math.cos(s.psi), rz = Math.sin(s.psi), sp = Math.abs(s.u), st = water.stamps;
-    st[0].set(s.x - fx * 3.5, s.z - fz * 3.5, 1.15 + sp * 0.1, clamp(sp / 2.6, 0, 1) * 0.95);
-    st[1].set(s.x + fx * 3.0 + rx * 0.45, s.z + fz * 3.0 + rz * 0.45, 0.7, clamp((sp - 1.2) / 2.6, 0, 1) * 0.8);
-    st[2].set(s.x + fx * 3.0 - rx * 0.45, s.z + fz * 3.0 - rz * 0.45, 0.7, clamp((sp - 1.2) / 2.6, 0, 1) * 0.8);
-    st[3].set(s.x - fx * 1.0, s.z - fz * 1.0, 1.3, clamp(Math.abs(s.v) / 1.2, 0, 1) * 0.6);
+    const spm = sp / Math.sqrt(K);            // 7,6 m'lik tekneye indirgenmiş hız: köpük eşiği tekne boyuyla kayar
+    st[0].set(s.x - fx * 3.5 * K, s.z - fz * 3.5 * K, (1.15 + spm * 0.1) * K, clamp(spm / 2.6, 0, 1) * 0.95);
+    st[1].set(s.x + (fx * 3.0 + rx * 0.45) * K, s.z + (fz * 3.0 + rz * 0.45) * K, 0.7 * K, clamp((spm - 1.2) / 2.6, 0, 1) * 0.8);
+    st[2].set(s.x + (fx * 3.0 - rx * 0.45) * K, s.z + (fz * 3.0 - rz * 0.45) * K, 0.7 * K, clamp((spm - 1.2) / 2.6, 0, 1) * 0.8);
+    st[3].set(s.x - fx * 1.0 * K, s.z - fz * 1.0 * K, 1.3 * K, clamp(Math.abs(s.v) / Math.sqrt(K) / 1.2, 0, 1) * 0.6);
     const near = world.ai.map((b, i) => [Math.hypot(b.x - s.x, b.z - s.z), i]).sort((a, b) => a[0] - b[0]);
-    for (let k = 0; k < 4; k++) { const b = world.ai[near[k][1]]; st[4 + k].set(b.x - Math.sin(b.psi) * 3.5, b.z + Math.cos(b.psi) * 3.5, 1.2, near[k][0] < 110 ? 0.8 : 0); }
+    for (let k = 0; k < 4; k++) { const b = world.ai[near[k][1]]; st[4 + k].set(b.x - Math.sin(b.psi) * 3.5 * b.k, b.z + Math.cos(b.psi) * 3.5 * b.k, 1.2 * b.k, near[k][0] < 110 ? 0.8 : 0); }
     audio.update(G, dt);
   }
 
@@ -536,23 +576,24 @@ async function boot(saved) {
   G.particles = particles; G.camSnap = () => { for (let i = 0; i < 40; i++) updateCamera(0.2); post.resetHistory(); };
   G.setScale = (v) => { probing = false; dynScale = v; maxScale = Math.max(maxScale, v); resize(); post.resetHistory(); };
   G.ff = (secs) => { const n = Math.round(secs * 60); for (let i = 0; i < n; i++) { simulate(1 / 60); waves.update(1 / 60, G.simT); } };
-  G.frame = frame; G.renderer = renderer; G.post = post; G.world = world; G.terrain = terrain; G.towns = towns; G.landmarks = landmarks; G.rebase = rebase; G.jumpTo = jumpTo; G.rig = rig; G.model = model; G.waves = waves; G.camera = camera;
+  G.frame = frame; G.renderer = renderer; G.post = post; G.world = world; G.water = water; G.terrain = terrain; G.towns = towns; G.landmarks = landmarks; G.rebase = rebase; G.jumpTo = jumpTo; G.rig = rig; G.model = model; G.waves = waves; G.camera = camera;
   G.apply = { weather: applyWeather, time: applyTime, wind: applyWind, features: applyFeatures, quality: applyQuality };
   G.saveSettings = () => store('set', Object.assign({}, G.set, { quality: userQ }));      // otomatik düşürülen düzey değil, seçilen düzey saklanır
 
   // kayıtlı ayarlar
   const sv = store('set');
-  if (sv) { Object.assign(G.set.feat, sv.feat || {}); for (const k of ['weather', 'time', 'windKn', 'windDir', 'quality', 'tillerMode', 'sound']) if (sv[k] !== undefined) G.set[k] = sv[k]; }
+  if (sv) { Object.assign(G.set.feat, sv.feat || {}); for (const k of ['weather', 'time', 'windKn', 'windDir', 'quality', 'tillerMode', 'sound', 'boat']) if (sv[k] !== undefined) G.set[k] = sv[k]; }
   if (saved && saved.set) Object.assign(G.set, saved.set);
   G.course.best = store('best');
   jumpTo(HOME[0], HOME[1]);
   applyWeather(true); applyTime(true); applyWind(true); applyQuality(); applyFeatures();
+  applyBoat(G.set.boat);                                             // açılışta seçili tekne
   placeSailing(); s.autoJib = s.autoTune = s.autoMain = true;       // açılış ekranının arkasında tekne seyirde görünür
   for (let i = 0; i < 240; i++) stepBoat(s, physEnv, H, 0);
   s.events.length = 0;
   const ui = initUI(G);
   G.ui = ui;
-  camTarget.set(s.x, 3.9, s.z); updateEnv(1); updateVisuals(0.016); updateCamera(1); camPos.copy(camera.position);
+  camTarget.set(s.x, 0.37 * BD.spec.mastH, s.z); updateEnv(1); updateVisuals(0.016); updateCamera(1); camPos.copy(camera.position);
   await step('Gölgelendiriciler derleniyor…');
   G.started = true;
   frame(performance.now());

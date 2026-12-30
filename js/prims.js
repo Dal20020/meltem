@@ -54,21 +54,47 @@ float cloudShadow(vec3 w) {
   return 1.0 - uCloudK * smoothstep(covT, covT + 0.22, cn);
 }`;
 
+// Örnek yerel konumu. Evler kusursuz kutu değildir: köşeler yerinden oynar (plan tam dikdörtgen olmaz), duvarlar hafifçe yatıktır,
+// saçak hizası düz değildir, mahya ortada durmaz ve bir ucu düşüktür. Apartmanlarda etki dörtte bir; fener ve tapınak parçalarında yok.
+// (Gölge haritası çizimi de aynı işlevi kullanır.)
+export const PRIM_LOCAL = /* glsl */`
+float primHash(float n, float seed) { return fract(sin(n * 12.9898 + seed * 78.233) * 43758.5453); }
+vec3 primLocal(vec3 pos, float part, vec4 size, float seed, float flag) {
+  vec3 l = vec3(pos.x * size.x, pos.y * size.y, pos.z * size.z);
+  if (part > 2.5) {                                    // silindir başlığı: koni (w > 0) ya da kubbe (w < 0)
+    float t = pos.y - 1.0, rr = size.w < 0.0 ? sqrt(max(1.0 - t * t, 0.0)) : 1.0 - t;
+    l.xz = pos.xz * size.xz * rr * 1.04; l.y = size.y + t * abs(size.w);
+    return l;
+  }
+  bool roof = part > 0.5 && part < 1.5;
+  if (roof) {                                          // kırma çatı; düz çatılı yapıda gövdenin içine gömülür
+    l.xz *= 1.07;
+    l.y = size.w > 0.05 ? size.y - 0.12 + (pos.y - 1.0) * size.w : size.y - 0.4;
+  }
+  float k = flag < 0.5 ? 1.0 : (flag < 1.5 ? 0.25 : 0.0);
+  if (k > 0.0) {
+    float cid = step(0.0, pos.x) + 2.0 * step(0.0, pos.z);
+    if (roof && pos.y > 1.5) {                         // mahya: yana kaymış, bir ucu düşük
+      l.z += (primHash(31.0, seed) - 0.5) * 0.9 * k;
+      l.y += (primHash(33.0 + step(0.0, pos.x), seed) - 0.6) * 0.55 * k;
+    } else {
+      l.xz += (vec2(primHash(cid + 1.0, seed), primHash(cid + 5.0, seed)) - 0.5) * 0.9 * k;
+      if (pos.y > 0.5) l.y += (primHash(cid + 20.0, seed) - 0.5) * 0.34 * k;
+    }
+    l.x += (primHash(11.0, seed) - 0.5) * 0.034 * k * l.y; l.z += (primHash(12.0, seed) - 0.5) * 0.034 * k * l.y;
+  }
+  return l;
+}`;
+
 const VERT = /* glsl */`
 attribute float aPart;
 attribute vec3 iPos; attribute vec4 iSize; attribute vec4 iCol; attribute vec4 iRoof; attribute float iFlag;
 uniform vec3 uKeyDir;
-varying vec3 vL, vW, vWall, vRoofC; varying float vPart, vSeed, vTop, vFlag, vSh;
+varying vec3 vL, vW; varying float vPart; flat varying vec3 vWall, vRoofC; flat varying float vSeed, vTop, vFlag, vSh;
 ${TERRAIN_SHADOW}
+${PRIM_LOCAL}
 void main() {
-  vec3 l = vec3(position.x * iSize.x, position.y * iSize.y, position.z * iSize.z);
-  if (aPart > 0.5 && aPart < 1.5) {                    // kırma çatı; düz çatılı yapıda gövdenin içine gömülür
-    l.xz *= 1.07;
-    l.y = iSize.w > 0.05 ? iSize.y - 0.12 + (position.y - 1.0) * iSize.w : iSize.y - 0.4;
-  } else if (aPart > 2.5) {                            // silindir başlığı: koni (w > 0) ya da kubbe (w < 0)
-    float t = position.y - 1.0, rr = iSize.w < 0.0 ? sqrt(max(1.0 - t * t, 0.0)) : 1.0 - t;
-    l.xz = position.xz * iSize.xz * rr * 1.04; l.y = iSize.y + t * abs(iSize.w);
-  }
+  vec3 l = primLocal(position, aPart, iSize, iRoof.w, iFlag);
   float c = cos(iCol.w), s = sin(iCol.w);
   vec3 base = iPos + modelMatrix[3].xyz;
   vec3 w = vec3(l.x * c + l.z * s, l.y, -l.x * s + l.z * c) + base;
@@ -80,7 +106,7 @@ void main() {
 const FRAG = /* glsl */`
 uniform vec3 uKeyDir, uKeyColor, uSkyAmb; uniform vec2 uCloudWind; uniform sampler2D uNoiseTex;
 uniform float uTime, uCloud, uCloudK, uNight, uTexOn;
-varying vec3 vL, vW, vWall, vRoofC; varying float vPart, vSeed, vTop, vFlag, vSh;
+varying vec3 vL, vW; varying float vPart; flat varying vec3 vWall, vRoofC; flat varying float vSeed, vTop, vFlag, vSh;
 const float PI = 3.14159265;
 float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
 ${CLOUD_SHADOW}
@@ -97,10 +123,14 @@ void main() {
   if (vFlag < 0.5) {
     // ---- ada evi: küçük pencereler, panjurlar, kiremit ----
     if (roofPart) {
-      float rows = 0.84 + 0.16 * step(0.45, fract(vL.y * 3.4 + hz * 0.15));
+      float rw = texture(uNoiseTex, vec2(hz * 0.05 + vSeed, vL.y * 0.05)).g;
+      float rows = 0.84 + 0.16 * step(0.45, fract(vL.y * 3.4 + hz * 0.15 + rw * 1.5));        // sıralar dalgalı: eski çatı
       float wth = fract(vSeed * 2.17);                                             // eskimiş kiremit: soluk ve grimsi
       vec3 tile = mix(vRoofC, vec3(dot(vRoofC, vec3(0.4))) * vec3(1.15, 1.0, 0.9), wth * 0.45) * (0.82 + 0.36 * wth);
-      alb = tile * mix(1.0, rows, 1.0 - smoothstep(0.1, 0.6, fwidth(vL.y * 3.4))) * (0.84 + 0.32 * nz.g);
+      float rfade = 1.0 - smoothstep(0.1, 0.6, fwidth(vL.y * 3.4));
+      alb = tile * mix(1.0, rows, rfade) * (0.84 + 0.32 * nz.g);
+      alb = mix(alb, alb * vec3(0.50, 0.56, 0.42), smoothstep(0.52, 0.8, texture(uNoiseTex, vec2(hz, vL.y) * 0.085 + vSeed).b) * 0.7 * wth);      // yosun ve is
+      alb *= 1.0 + 0.4 * step(0.93, hash(floor(vec2(hz / 0.85, vL.y * 1.7)) + vSeed)) * rfade;                                               // sonradan değişmiş kiremitler
     } else if (abs(nl.y) > 0.7) {
       alb = vWall * 0.82 * (0.9 + 0.2 * nz.r);                                  // düz dam: badanalı teras
     } else {
@@ -112,6 +142,17 @@ void main() {
       float sk = fract(vSeed * 3.71);
       vec3 shutC = sk < 0.4 ? vec3(0.07, 0.15, 0.30) : sk < 0.65 ? vec3(0.06, 0.16, 0.10) : sk < 0.85 ? vec3(0.16, 0.10, 0.06) : vec3(0.30, 0.33, 0.35);
       alb = vWall * (0.88 + 0.24 * nz.r);
+      // ---- yıpranma: solmuş boya, zeminden yürüyen nem, saçak altı akıntı izi, dökük sıva, çatlak ----
+      float age = fract(vSeed * 4.13), hgd = vL.y - 1.5, m2 = 1.0 - smoothstep(0.03, 0.2, fw * 3.0);
+      vec2 wuv = vec2(hz, vL.y);
+      vec4 w1 = texture(uNoiseTex, wuv * 0.031 + vSeed * 0.7), w2 = texture(uNoiseTex, wuv * 0.14 + vSeed * 1.3);
+      alb *= 0.90 + 0.20 * w1.b;
+      alb = mix(alb, alb * vec3(0.62, 0.66, 0.58), (1.0 - smoothstep(0.1, 0.8 + 1.1 * w2.g, hgd)) * (0.2 + 0.6 * age));
+      float streak = texture(uNoiseTex, vec2(hz * 0.85 + vSeed, vL.y * 0.025)).r;
+      alb *= 1.0 - 0.26 * age * smoothstep(vTop - 2.6, vTop - 0.3, vL.y) * smoothstep(0.5, 0.78, streak);
+      float patchK = smoothstep(0.66 - 0.14 * age, 0.72 - 0.14 * age, w1.g * 0.55 + w2.r * 0.45) * step(0.4, age);
+      alb = mix(alb, vec3(0.38, 0.34, 0.28) * (0.75 + 0.5 * w2.b), patchK * 0.65);
+      alb *= 1.0 - 0.5 * (1.0 - smoothstep(0.0, 0.010, abs(texture(uNoiseTex, wuv * 0.06 + vSeed * 1.9).a - 0.5))) * age * m2;
       alb = mix(alb, shutC, shut * fade + (1.0 - fade) * has * 0.05);
       alb = mix(alb, vec3(0.035, 0.045, 0.055), win * fade + (1.0 - fade) * has * 0.06);
       float lit = step(0.60, hash(cell + vSeed * 17.0 + 3.1));
@@ -133,6 +174,9 @@ void main() {
       float ak = fract(vSeed * 5.3 + cell.x * 0.37);
       vec3 awnC = ak < 0.45 ? vec3(0.07, 0.22, 0.12) : ak < 0.75 ? vec3(0.50, 0.24, 0.07) : vec3(0.55, 0.50, 0.38);
       vec3 wall = vWall * (0.9 + 0.2 * nz.r);
+      // balkon altlarından inen akıntı izleri, yama yama solmuş boya
+      wall *= 1.0 - 0.22 * smoothstep(0.5, 0.8, texture(uNoiseTex, vec2(hz * 0.6 + vSeed, vL.y * 0.02)).r) * (0.4 + 0.6 * fract(vSeed * 4.13));
+      wall *= 0.90 + 0.20 * texture(uNoiseTex, vec2(hz, vL.y) * 0.02 + vSeed).b;
       vec3 det = wall;
       det = mix(det, wall * 1.08, slab);
       det = mix(det, wall * 0.90, rail);

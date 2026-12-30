@@ -6,8 +6,9 @@ import { sOfZ, sheerY, halfBeam, zOfS } from './hull.js';
 import { REEF_MARK, sheetToBoomDeg, DEG } from './physics.js';
 
 const sub = (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
-const LUFF = sub(RIG.mainHead, RIG.mainTack), JLUFF = sub(RIG.jibHead, RIG.jibTack);
-const mainChord = (v) => RIG.mainFoot * (1 - v) + 0.50 * Math.sin(Math.PI * v) * (1 - 0.35 * v) + 0.16 * v;
+// Arma ölçüleri tekneye göre değişir (boatmodel.js setRig): yaka vektörleri her tekne kurulurken yeniden hesaplanır.
+let LUFF = sub(RIG.mainHead, RIG.mainTack), JLUFF = sub(RIG.jibHead, RIG.jibTack);
+const mainChord = (v) => RIG.mainFoot * (1 - v) + RIG.roach * Math.sin(Math.PI * v) * (1 - 0.35 * v) + RIG.headW * v;
 const jibChord = (v) => Math.max(0.03, RIG.jibFoot * Math.pow(1 - v, 0.95) - 0.10 * Math.sin(Math.PI * v));
 function camberProfile(u, draft) { const a = draft / (1 - draft); return Math.pow(u, a) * (1 - u) / (Math.pow(a / (1 + a), a) / (1 + a)); }
 
@@ -106,7 +107,8 @@ class Rope {
 }
 
 export function createRig(model, scene) {
-  const { root, M, geo } = model;
+  const { root, M, geo } = model, [kx, ky, kz] = model.k;
+  LUFF = sub(RIG.mainHead, RIG.mainTack); JLUFF = sub(RIG.jibHead, RIG.jibTack);
   const st = { boom: 0, twist: 0.15, side: 1, camber: 0, depth: 0.12, depthLow: 0.12, depthUp: 0.12, draft: 0.44, drop: 1, luff: 0, t: 0, reefSlack: 0, lift: 0, wrinkle: 0,
     jib: 0, jtwist: 0.2, jside: 1, jcamber: 0, jdepth: 0.13, jluff: 0, out: 0 };
   // --- bumba ---
@@ -196,7 +198,7 @@ export function createRig(model, scene) {
   const FN = 10, FM = 6, flagGeo = new THREE.PlaneGeometry(1, 1, FN, FM);
   flagGeo.attributes.position.setUsage(THREE.DynamicDrawUsage);
   const flag = new THREE.Mesh(flagGeo, M.flag); flag.frustumCulled = false; root.add(flag);
-  const flagTop = [0.357, sheerY(0) + 1.2, zOfS(0) + 0.212];
+  const flagTop = [model.flagTop[0] - 0.003, model.flagTop[1] - 0.05 / ky, model.flagTop[2] - 0.008], flagW = 0.62 / Math.sqrt(kz), flagH = 0.42 / Math.sqrt(ky);      // bayrak teknenin boyuyla aynı oranda büyümez
 
   const P = {}, w = new THREE.Vector3(), L = (name) => (P[name] || (P[name] = [0, 0, 0]));
   const mLoc = [[0, 0, 0], [0, 0, 0], [0, 0, 0], [0, 0, 0]], jLoc = [[0, 0, 0], [0, 0, 0], [0, 0, 0], [0, 0, 0]];
@@ -341,13 +343,16 @@ export function createRig(model, scene) {
         const f = i / FN, g = j / FM, o = (j * (FN + 1) + i) * 3;
         const wv = Math.sin(f * 7 - t * (6 + 5 * str) + g * 1.5) * 0.06 * f * (0.3 + str);
         const droop = (1 - str) * f * f * 0.45;
-        fp[o] = flagTop[0] + fdx * f * 0.62 * (1 - droop * 0.5) + fdz * wv;
-        fp[o + 1] = flagTop[1] - g * 0.42 - droop * (0.5 + 0.3 * g) + 0.02 * Math.sin(f * 5 - t * 7) * f;
-        fp[o + 2] = flagTop[2] + fdz * f * 0.62 * (1 - droop * 0.5) - fdx * wv;
+        fp[o] = flagTop[0] + fdx * f * flagW * (1 - droop * 0.5) + fdz * wv;
+        fp[o + 1] = flagTop[1] - g * flagH - droop * (0.5 + 0.3 * g) * flagH / 0.42 + 0.02 * Math.sin(f * 5 - t * 7) * f;
+        fp[o + 2] = flagTop[2] + fdz * f * flagW * (1 - droop * 0.5) - fdx * wv;
       }
       flagGeo.attributes.position.needsUpdate = true; flagGeo.computeVertexNormals();
-      model.rudder.rotation.y = s.rudder * 0.6;
+      for (const rd of model.rudders) rd.rotation.y = s.rudder * 0.6;
+      for (const wh of model.wheels) wh.rotation.z = -s.rudder * 2.4;          // simit: bir yandan öbür yana bir buçuk tur
     },
+    // tekne değişirken: sahneye doğrudan eklenenleri ve bu armaya özgü malzemeyi bırak (gerisi tekne kökünün altında)
+    dispose() { scene.remove(R.moor.mesh); R.moor.geo.dispose(); ttMat.dispose(); },
     // eğitimdeki etiketler: tekne eksenindeki nokta (güncel)
     anchor(key, out) {
       const a = P[key] || STATIC[key];

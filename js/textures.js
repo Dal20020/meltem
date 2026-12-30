@@ -204,18 +204,21 @@ function canvasHeight(c) {
 }
 
 // Borda: u boyunca tekne boyu (sol yarı sancak, sağ yarı iskele), v yükseklik (-0.6 .. 1.15 m)
-export function makeHullTex(name) {
+// look: { hull, foul, stripe, line, ink, hullWin } — borda boyası, zehirli boya, su hattı şeridi, ince çizgi, ad rengi, borda penceresi
+export function makeHullTex(name, look = {}) {
   const W = 2048, H = 256, c = canvas(W, H), g = c.getContext('2d');
   const yOf = (m) => H - ((m + 0.6) / 1.75) * H;       // metre -> piksel (v yukarı)
   const rng = mulberry32(9);
-  g.fillStyle = '#f2f1ec'; g.fillRect(0, 0, W, H);                       // jelkot beyazı
-  g.fillStyle = '#7a1d1d'; g.fillRect(0, yOf(0.035), W, H - yOf(0.035)); // zehirli boya (karina)
-  g.fillStyle = '#14294a'; g.fillRect(0, yOf(0.135), W, yOf(0.035) - yOf(0.135)); // su hattı şeridi
-  g.fillStyle = '#b8892f'; g.fillRect(0, yOf(0.155), W, 2);
+  const hullCol = look.hull || '#f2f1ec', lum = (() => { const v = parseInt(hullCol.slice(1), 16); return (0.3 * (v >> 16 & 255) + 0.59 * (v >> 8 & 255) + 0.11 * (v & 255)) / 255; })(), darkHull = lum < 0.5;
+  g.fillStyle = hullCol; g.fillRect(0, 0, W, H);                         // jelkot
+  g.fillStyle = look.foul || '#7a1d1d'; g.fillRect(0, yOf(0.035), W, H - yOf(0.035)); // zehirli boya (karina)
+  g.fillStyle = look.stripe || '#14294a'; g.fillRect(0, yOf(0.135), W, yOf(0.035) - yOf(0.135)); // su hattı şeridi
+  g.fillStyle = look.line || '#b8892f'; g.fillRect(0, yOf(0.155), W, 2);
+  if (darkHull) { g.fillStyle = look.line || '#c9a24a'; g.fillRect(0, yOf(0.74), W, 2); }      // koyu bordada küpeşte altı süs çizgisi
   // hafif kir ve akıntı izleri
   for (let i = 0; i < 260; i++) {
     const x = rng() * W, y0 = yOf(0.2 + rng() * 0.5), len = 8 + rng() * 40;
-    g.fillStyle = `rgba(90,96,100,${0.015 + rng() * 0.03})`; g.fillRect(x, y0, 1 + rng() * 2, len);
+    g.fillStyle = darkHull ? `rgba(214,218,220,${0.02 + rng() * 0.04})` : `rgba(90,96,100,${0.015 + rng() * 0.03})`; g.fillRect(x, y0, 1 + rng() * 2, len);
   }
   for (let i = 0; i < 1400; i++) {
     g.fillStyle = `rgba(${rng() < 0.5 ? '50,70,60' : '120,50,40'},${0.03 + rng() * 0.07})`;
@@ -224,18 +227,98 @@ export function makeHullTex(name) {
   // tekne adı: kıç omuzluklarda, iki bordada da düz okunur
   g.font = 'italic 700 34px Georgia, "Times New Roman", serif'; g.textBaseline = 'middle';
   const yT = yOf(0.52);
-  g.fillStyle = '#14294a';
+  g.fillStyle = look.ink || '#14294a';
   g.textAlign = 'left'; g.fillText(name, W * 0.5 * 0.085, yT);
   g.textAlign = 'right'; g.fillText(name, W - W * 0.5 * 0.085, yT);
+
+  // ---- yıpranma: birkaç sezon denizde kalmış tekne. Pürüzlülük (rc) ve yükseklik (hc) haritaları da aynı izleri taşır:
+  // çizik ve sürtünme yerleri mat kalır, yansıma orada bozulur. Baş x = W/2'de, kıçlar iki uçta.
+  const rc = canvas(W, H), rg = rc.getContext('2d'), hc = canvas(W, H), hg = hc.getContext('2d'), rw = mulberry32(21), pn = makePerm(53);
+  rg.fillStyle = 'rgb(0,71,0)'; rg.fillRect(0, 0, W, H);                  // G: pürüzlülük 0,28 (jelkot)
+  rg.fillStyle = 'rgb(0,190,0)'; rg.fillRect(0, yOf(0.035), W, H);        // zehirli boya mat
+  // kalıp izi: bordanın yansımasını hafifçe dalgalandıran geniş kabarıklıklar
+  { const ST = 8, GW = W / ST + 2, GH = H / ST + 2, gm = new Float32Array(GW * GH);          // geniş kabarıklık: 8 piksellik ızgaradan okunur
+    for (let j = 0; j < GH; j++) for (let i = 0; i < GW; i++) gm[j * GW + i] = 128 + 46 * fbm2(i * ST / W * 16, j * ST / H * 2, 16, 3, pn);
+    const id = hg.createImageData(W, H);
+    for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) { const gi = x / ST, gj = y / ST, i0 = gi | 0, j0 = gj | 0, fu = gi - i0, fv = gj - j0, q = j0 * GW + i0;
+      const v = (gm[q] * (1 - fu) + gm[q + 1] * fu) * (1 - fv) + (gm[q + GW] * (1 - fu) + gm[q + GW + 1] * fu) * fv; const i = (y * W + x) * 4; id.data[i] = id.data[i + 1] = id.data[i + 2] = v; id.data[i + 3] = 255; }
+    hg.putImageData(id, 0, 0); }
+  const both = (fn) => { fn(g, 1); fn(rg, 2); fn(hg, 3); };
+  // borda pencereleri (modern gezi tekneleri): koyu, parlak, hafif gömük cam şeritleri
+  if (look.hullWin) for (const half of [0, 1]) for (const [sa, sb] of [[0.36, 0.47], [0.49, 0.60]]) {
+    const xa = half ? W - 0.5 * W * sb : 0.5 * W * sa, wd = 0.5 * W * (sb - sa), y0 = yOf(0.60), hh = yOf(0.46) - y0, r = hh * 0.45;
+    both((cx, k) => { cx.fillStyle = k === 1 ? '#0e151c' : k === 2 ? 'rgb(0,20,0)' : 'rgb(96,96,96)'; cx.beginPath(); cx.moveTo(xa + r, y0); cx.arcTo(xa + wd, y0, xa + wd, y0 + hh, r); cx.arcTo(xa + wd, y0 + hh, xa, y0 + hh, r); cx.arcTo(xa, y0 + hh, xa, y0, r); cx.arcTo(xa, y0, xa + wd, y0, r); cx.closePath(); cx.fill(); });
+    g.strokeStyle = 'rgba(190,196,202,0.5)'; g.lineWidth = 1; g.stroke();
+  }
+  // 1) güverte kenarından inen akıntı izleri (yağmur kiri): küpeşte dibinden aşağı, solarak
+  for (let i = 0; i < 150; i++) {
+    const x = rw() * W, y0 = yOf(1.04 - rw() * 0.1), len = (0.15 + rw() * 0.6) / 1.75 * H, wd = 1 + rw() * 3, a = 0.05 + rw() * 0.14;
+    const sc = darkHull ? '216,220,222' : '66,70,68';      // koyu bordada tuz izi açık renk kalır
+    const gr = g.createLinearGradient(0, y0, 0, y0 + len); gr.addColorStop(0, `rgba(${sc},${a * (darkHull ? 0.7 : 1)})`); gr.addColorStop(1, `rgba(${sc},0)`);
+    g.fillStyle = gr; g.fillRect(x, y0, wd, len);
+  }
+  // 2) pas akıntıları: çarmıh landalarının, baş ve kıç donanımının altında
+  for (const half of [-1, 1]) for (const uu of [0.03, 0.40, 0.45, 0.50, 0.96]) {
+    const x = W / 2 + half * uu * W / 2 + (rw() - 0.5) * 10, y0 = yOf(1.02), len = (0.18 + rw() * 0.4) / 1.75 * H;
+    const gr = g.createLinearGradient(0, y0, 0, y0 + len); gr.addColorStop(0, `rgba(150,82,28,${0.22 + rw() * 0.2})`); gr.addColorStop(1, 'rgba(150,82,28,0)');
+    g.fillStyle = gr; g.fillRect(x, y0, 2 + rw() * 2.5, len);
+  }
+  // 3) su hattı kiri: şeridin üstünde sarı kahverengi iz, başta "bıyık"; zehirli boyanın üst kenarında yosun
+  for (let i = 0; i < 5200; i++) {
+    const x = rw() * W, bow = Math.exp(-Math.pow((x - W / 2) / (W * 0.09), 2)), m = 0.16 + Math.pow(rw(), 2.2) * (0.14 + 0.34 * bow);
+    g.fillStyle = `rgba(150,128,70,${0.022 + 0.03 * rw() + 0.03 * bow})`; g.beginPath(); g.ellipse(x, yOf(m), 3 + rw() * 9, 1 + rw() * 2.5, 0, 0, 7); g.fill();
+  }
+  for (let i = 0; i < 2600; i++) { g.fillStyle = `rgba(${rw() < 0.7 ? '46,84,44' : '96,104,60'},${0.06 + rw() * 0.12})`; g.fillRect(rw() * W, yOf(0.14 - rw() * rw() * 0.2), 1 + rw() * 5, 1 + rw() * 3); }
+  // zehirli boya: solmuş yamalar, eski katın mavisi, kekamoz
+  for (let i = 0; i < 90; i++) { g.fillStyle = `rgba(${rw() < 0.6 ? '170,96,88' : '40,60,110'},${0.05 + rw() * 0.08})`; g.beginPath(); g.ellipse(rw() * W, yOf(-0.05 - rw() * 0.5), 6 + rw() * 40, 3 + rw() * 10, 0, 0, 7); g.fill(); }
+  for (let i = 0; i < 700; i++) { g.fillStyle = `rgba(214,210,196,${0.25 + rw() * 0.4})`; g.fillRect(rw() * W, yOf(-0.02 - rw() * 0.55), 1 + rw() * 1.6, 1 + rw() * 1.6); }
+  // 4) çizikler: çoğu yatay (iskele, yanaşan tekne); başta zincir ve demirden dikine. Kirli çizik koyu, taze çizik açık ve mat.
+  for (let i = 0; i < 520; i++) {
+    const bowish = rw() < 0.18, x = bowish ? W / 2 + (rw() - 0.5) * W * 0.07 : rw() * W, m = 0.06 + Math.pow(rw(), 1.4) * 0.92, y = yOf(m);
+    const len = 5 + rw() * rw() * (bowish ? 40 : 150), ang = bowish ? 1.2 + (rw() - 0.5) * 0.7 : (rw() - 0.5) * 0.22, wd = 0.5 + rw() * 0.9, dark = rw() < 0.55;
+    const x1 = x + Math.cos(ang) * len, y1 = y + Math.sin(ang) * len * (bowish ? 1 : 0.3);
+    both((cx, k) => {
+      cx.lineCap = 'round'; cx.lineWidth = k === 1 ? wd : wd + 0.8;
+      cx.strokeStyle = k === 1 ? (dark && !darkHull ? `rgba(58,60,64,${0.10 + rw() * 0.22})` : `rgba(255,255,255,${(darkHull ? 0.12 : 0.3) + rw() * (darkHull ? 0.3 : 0.4)})`) : k === 2 ? `rgba(0,${150 + Math.floor(rw() * 90)},0,0.9)` : 'rgba(40,40,40,0.8)';
+      cx.beginPath(); cx.moveTo(x, y); cx.lineTo(x1, y1); cx.stroke();
+    });
+  }
+  // 5) usturmaça ve iskele sürtünmeleri: en geniş yerde, lastik karası ya da karşı teknenin boyası; orada jelkot matlaşır
+  for (let i = 0; i < 9; i++) {
+    const x = W / 2 + (rw() < 0.5 ? -1 : 1) * W * (0.14 + rw() * 0.26), y = yOf(0.32 + rw() * 0.4), len = 30 + rw() * 110, col = rw() < 0.55 ? '26,28,32' : rw() < 0.5 ? '40,62,118' : '130,36,30', a = 0.07 + rw() * 0.13, wd = 2 + rw() * 6;
+    both((cx, k) => { cx.lineCap = 'round'; cx.lineWidth = wd; cx.strokeStyle = k === 1 ? `rgba(${col},${a})` : k === 2 ? 'rgba(0,170,0,0.6)' : 'rgba(118,118,118,0.5)'; cx.beginPath(); cx.moveTo(x, y); cx.quadraticCurveTo(x + len / 2, y + (rw() - 0.5) * 10, x + len, y + (rw() - 0.5) * 6); cx.stroke(); });
+  }
+  // 6) jelkot tamiri: tonu tutmamış bir yama; sararmış geniş bölgeler
+  { const x = W * 0.5 + W * 0.21, y = yOf(0.78), w2 = 58, h2 = 30; g.fillStyle = darkHull ? 'rgba(255,255,255,0.07)' : 'rgba(252,252,255,0.55)'; g.fillRect(x, y, w2, h2); g.strokeStyle = 'rgba(150,150,146,0.35)'; g.lineWidth = 1; g.strokeRect(x, y, w2, h2); rg.fillStyle = 'rgba(0,120,0,0.8)'; rg.fillRect(x, y, w2, h2); }
+  // açık bordada sararma, koyu bordada tebeşirlenme
+  for (let i = 0; i < 26; i++) { g.fillStyle = darkHull ? `rgba(226,228,232,${0.012 + rw() * 0.025})` : `rgba(214,196,130,${0.02 + rw() * 0.035})`; g.beginPath(); g.ellipse(rw() * W, yOf(0.25 + rw() * 0.7), 40 + rw() * 160, 10 + rw() * 30, 0, 0, 7); g.fill(); }
   const t = colorTex(c); t.flipY = true;
-  return t;
+  const rough = new THREE.CanvasTexture(rc); rough.flipY = true; rough.anisotropy = 4;
+  const normal = heightToNormal(canvasHeight(hc), W, H, 1.1, false); normal.flipY = true;
+  return { map: t, rough, normal };
 }
 
 // Güverte: plan görünüşü. regions(x, z) -> 0 jelkot, 1 kaymaz, 2 tik
+// Tekne değişince yeniden üretilir; hızlı olsun diye gürültü alanları piksel başına hesaplanmaz:
+// kir alanları 8 piksellik ızgaradan, tik lifi 256x256'lık döşenebilir tablodan çift doğrusal okunur (bir kez üretilir, saklanır).
+let DECK_NOISE = null;
+function deckNoise(W, H, xHalf, zMin, zMax) {
+  if (DECK_NOISE) return DECK_NOISE;
+  const p = makePerm(31), p2 = makePerm(77), ST = 8, GW = W / ST + 2, GH = H / ST + 2, g1 = new Float32Array(GW * GH), g2 = new Float32Array(GW * GH);
+  for (let j = 0; j < GH; j++) for (let i = 0; i < GW; i++) {
+    const mx = (i * ST / W * 2 - 1) * xHalf, mz = zMin + (j * ST / H) * (zMax - zMin);
+    g1[j * GW + i] = fbm2(mx * 1.1 + 3.1, mz * 1.1, 256, 3, p2) * 0.5 + 0.5; g2[j * GW + i] = fbm2(mx * 5.5, mz * 5.5 + 7.7, 256, 2, p2) * 0.5 + 0.5;
+  }
+  const TN = 256, grain = new Float32Array(TN * TN);          // lif: 32 birimlik döşenebilir alan, birim başına 8 örnek
+  for (let j = 0; j < TN; j++) for (let i = 0; i < TN; i++) grain[j * TN + i] = fbm2(i / 8, j / 8, 32, 3, p) * 0.5 + 0.5;
+  return (DECK_NOISE = { ST, GW, g1, g2, TN, grain });
+}
 export function makeDeckTex(regions, xHalf, zMin, zMax) {
   const W = 1024, H = 2816, c = canvas(W, H), g = c.getContext('2d'), h = new Float32Array(W * H);
   const img = g.createImageData(W, H), rc = canvas(W, H), rg = rc.getContext('2d'), rimg = rg.createImageData(W, H);
-  const p = makePerm(31), p2 = makePerm(77);
+  const NZ = deckNoise(W, H, xHalf, zMin, zMax), { ST, GW, g1, g2, TN, grain: GT } = NZ;
+  const grainAt = (u, v) => { u = ((u * 8) % TN + TN) % TN; v = ((v * 8) % TN + TN) % TN; const i0 = u | 0, j0 = v | 0, fu = u - i0, fv = v - j0, i1 = (i0 + 1) % TN, j1 = (j0 + 1) % TN;
+    return (GT[j0 * TN + i0] * (1 - fu) + GT[j0 * TN + i1] * fu) * (1 - fv) + (GT[j1 * TN + i0] * (1 - fu) + GT[j1 * TN + i1] * fu) * fv; };
   for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
     const mx = (x / W * 2 - 1) * xHalf, mz = zMin + (y / H) * (zMax - zMin), i = (y * W + x) * 4;
     const reg = regions(mx, mz);
@@ -244,7 +327,7 @@ export function makeDeckTex(regions, xHalf, zMin, zMax) {
       // tik kaplama: 50 mm çıta, siyah derz, lif dokusu
       const plank = mx / 0.05, pi = Math.floor(plank), pf = plank - pi;
       const seam = pf < 0.08 || pf > 0.92;
-      const grain = fbm2(mx * 70 + pi * 7.3, mz * 6, 256, 3, p) * 0.5 + 0.5;
+      const grain = grainAt(mx * 70 + pi * 7.3, mz * 6);
       const tone = 0.90 + 0.10 * (((pi * 9301 + 49297) % 233) / 233) + (grain - 0.5) * 0.22;
       const butt = Math.abs(((mz + pi * 0.63) % 2.3 + 2.3) % 2.3 - 1.15) < 0.003;
       if (seam || butt) { r = 44; gg = 38; b = 33; hgt = 0.3; rough = 0.7; }
@@ -257,11 +340,42 @@ export function makeDeckTex(regions, xHalf, zMin, zMax) {
       const v = 216 + bump * 7;
       r = v * 0.98; gg = v * 0.99; b = v * 0.97; hgt = 0.38 + bump * 0.4; rough = 0.78;
     } else { r = 238; gg = 238; b = 234; hgt = 0.5; rough = 0.32; }
+    // yıpranma: kir köşelerde ve geniş lekeler hâlinde birikir; tik güneşte ağarır, su lekesi koyulaşır; kirli yer mattır
+    const gi = x / ST, gj = y / ST, i0 = gi | 0, j0 = gj | 0, fu = gi - i0, fv = gj - j0, q = j0 * GW + i0;
+    const gr1 = (g1[q] * (1 - fu) + g1[q + 1] * fu) * (1 - fv) + (g1[q + GW] * (1 - fu) + g1[q + GW + 1] * fu) * fv;
+    const gr2 = (g2[q] * (1 - fu) + g2[q + 1] * fu) * (1 - fv) + (g2[q + GW] * (1 - fu) + g2[q + GW + 1] * fu) * fv;
+    const grime = Math.min(1, Math.max(0, gr1 * 0.7 + gr2 * 0.3 - 0.40) * 2.2);
+    if (reg === 2) {
+      const grey = (r + gg + b) / 3 * 1.06, k = 0.18 + 0.55 * gr1;
+      r += (grey - r) * k; gg += (grey - gg) * k; b += (grey + 5 - b) * k;
+      const dk = 1 - 0.28 * grime; r *= dk; gg *= dk; b *= dk;
+    } else if (reg === 1) { const dk = 1 - 0.17 * grime; r *= dk; gg *= dk * 0.995; b *= dk * 0.97; }
+    else { const dk = 1 - 0.10 * grime; r *= dk; gg *= dk * 0.995; b *= dk * 0.96; }
+    rough = Math.min(1, rough + 0.16 * grime);
     img.data[i] = r; img.data[i + 1] = gg; img.data[i + 2] = b; img.data[i + 3] = 255;
     h[y * W + x] = hgt;
     rimg.data[i] = 255; rimg.data[i + 1] = rough * 255; rimg.data[i + 2] = 0; rimg.data[i + 3] = 255;
   }
   g.putImageData(img, 0, 0); rg.putImageData(rimg, 0, 0);
+  // ayakkabı izleri, sürtünme çizikleri, donanım diplerinde pas lekesi
+  {
+    const rw = mulberry32(88), X = (m) => (m / xHalf + 1) / 2 * W, Z = (m) => (m - zMin) / (zMax - zMin) * H;
+    g.lineCap = 'round';
+    for (let i = 0; i < 70; i++) {            // koyu taban izi: kısa kavisli çizgi
+      const mx = (rw() - 0.5) * 2 * xHalf * 0.8, mz = zMin + rw() * (zMax - zMin), a = rw() * 6.28, len = 6 + rw() * 22;
+      g.strokeStyle = `rgba(30,30,32,${0.05 + rw() * 0.10})`; g.lineWidth = 1.5 + rw() * 3; g.beginPath(); g.moveTo(X(mx), Z(mz)); g.quadraticCurveTo(X(mx) + Math.cos(a) * len * 0.5 + (rw() - 0.5) * 8, Z(mz) + Math.sin(a) * len * 0.5, X(mx) + Math.cos(a) * len, Z(mz) + Math.sin(a) * len); g.stroke();
+    }
+    for (let i = 0; i < 160; i++) {           // ince çizikler (vinç kolu, şakıllar, zincir)
+      const mx = (rw() - 0.5) * 2 * xHalf * 0.9, mz = zMin + rw() * (zMax - zMin), a = rw() * 6.28, len = 4 + rw() * rw() * 60;
+      g.strokeStyle = rw() < 0.5 ? `rgba(70,70,72,${0.08 + rw() * 0.14})` : `rgba(255,255,255,${0.12 + rw() * 0.2})`; g.lineWidth = 0.6 + rw() * 0.8; g.beginPath(); g.moveTo(X(mx), Z(mz)); g.lineTo(X(mx) + Math.cos(a) * len, Z(mz) + Math.sin(a) * len); g.stroke();
+      rg.strokeStyle = 'rgba(255,215,0,0.7)'; rg.lineWidth = 1.4; rg.beginPath(); rg.moveTo(X(mx), Z(mz)); rg.lineTo(X(mx) + Math.cos(a) * len, Z(mz) + Math.sin(a) * len); rg.stroke();
+    }
+    for (let i = 0; i < 22; i++) {            // pas: bir noktadan kıça doğru akan iz
+      const side = rw() < 0.5 ? -1 : 1, mx = side * xHalf * (0.55 + rw() * 0.38), mz = zMin + rw() * (zMax - zMin), x = X(mx), y = Z(mz), rr = 3 + rw() * 7;
+      const gd = g.createRadialGradient(x, y, 0, x, y, rr); gd.addColorStop(0, `rgba(150,80,26,${0.25 + rw() * 0.25})`); gd.addColorStop(1, 'rgba(150,80,26,0)');
+      g.fillStyle = gd; g.beginPath(); g.ellipse(x, y, rr, rr * (1.5 + rw() * 2), 0, 0, 7); g.fill();
+    }
+  }
   const map = colorTex(c); map.flipY = false;
   const normal = heightToNormal(h, W, H, 1.6, false);
   const rough = new THREE.CanvasTexture(rc); rough.flipY = false; rough.anisotropy = 4;
@@ -314,6 +428,31 @@ export function makeSailTex(kind, back = false) {
   // köşe takviyeleri
   g.fillStyle = 'rgba(200,196,182,0.85)';
   g.beginPath(); g.moveTo(0, H); g.lineTo(W * 0.24, H); g.lineTo(0, H * 0.9); g.fill();
+  // ---- yıpranma: birkaç sezonluk yelken. Orsa yakası x = 0, güngörmez x = W, altabaşo y = H. ----
+  {
+    const rs = mulberry32(kind === 'main' ? 41 : 42);
+    // güneşte sararma: güngörmeze doğru artar
+    const gr = g.createLinearGradient(W * 0.5, 0, W, 0); gr.addColorStop(0, 'rgba(188,166,104,0)'); gr.addColorStop(1, 'rgba(188,166,104,0.15)'); g.fillStyle = gr; g.fillRect(0, 0, W, H);
+    // katlama izleri: bumbaya katlanan yelkende kalan yatay kırıklar
+    for (let i = 0; i < 16; i++) {
+      const y = H * (0.05 + i * 0.057 + rs() * 0.02), j = (rs() - 0.5) * 10;
+      g.strokeStyle = `rgba(112,108,96,${0.06 + rs() * 0.09})`; g.lineWidth = 1; g.beginPath(); g.moveTo(0, y); for (let x = 32; x <= W; x += 32) g.lineTo(x, y + j * x / W + (rs() - 0.5) * 4); g.stroke();
+      hg.strokeStyle = 'rgba(84,84,84,0.55)'; hg.lineWidth = 2; hg.beginPath(); hg.moveTo(0, y); hg.lineTo(W, y + j); hg.stroke();
+    }
+    // köşelerden yayılan kırışıklar (ıskota ve karula köşesi)
+    for (let i = 0; i < 30; i++) {
+      const clew = i % 2 === 0, x0 = clew ? W : 0, a = clew ? Math.PI + 0.12 + rs() * 1.0 : -0.15 - rs() * 1.1, len = 70 + rs() * 300, x1 = x0 + Math.cos(a) * len, y1 = H + Math.sin(a) * len;
+      g.strokeStyle = `rgba(118,114,102,${0.05 + rs() * 0.08})`; g.lineWidth = 1; g.beginPath(); g.moveTo(x0, H - rs() * 30); g.lineTo(x1, y1); g.stroke();
+      hg.strokeStyle = `rgba(${rs() < 0.5 ? '170,170,170' : '90,90,90'},0.4)`; hg.lineWidth = 2.5; hg.beginPath(); hg.moveTo(x0, H - rs() * 30); hg.lineTo(x1, y1); hg.stroke();
+    }
+    // küf benekleri (alt yaka, katların içi) ve su lekeleri
+    for (let i = 0; i < 1100; i++) { g.fillStyle = `rgba(74,84,72,${0.05 + rs() * 0.10})`; g.fillRect(rs() * W, H - Math.pow(rs(), 2.2) * H * 0.3, 1 + rs() * 2, 1 + rs() * 2); }
+    for (let i = 0; i < 14; i++) { const x = rs() * W, y = rs() * H, rr = 14 + rs() * 50; g.strokeStyle = `rgba(150,138,104,${0.05 + rs() * 0.07})`; g.lineWidth = 1.2; g.beginPath(); g.ellipse(x, y, rr, rr * (0.5 + rs() * 0.6), rs() * 3, 0, 7); g.stroke(); }
+    // pas lekeleri: matafyon gözlerinin ve köşe halkalarının çevresinde
+    for (let i = 0; i < 12; i++) { const x = rs() < 0.6 ? 24 + Math.floor(rs() * 11) * 44 : rs() * W, y = rs() < 0.6 ? H * (1 - (rs() < 0.5 ? 0.15 : 0.30)) : H - rs() * 40, rr = 4 + rs() * 8; const gd = g.createRadialGradient(x, y, 0, x, y, rr); gd.addColorStop(0, `rgba(160,86,30,${0.20 + rs() * 0.2})`); gd.addColorStop(1, 'rgba(160,86,30,0)'); g.fillStyle = gd; g.beginPath(); g.ellipse(x, y + rr * 0.6, rr * 0.8, rr * 1.6, 0, 0, 7); g.fill(); }
+    // yama: tonu daha beyaz bir dikdörtgen, çevresinde zikzak dikiş
+    { const x = W * (0.48 + rs() * 0.2), y = H * (0.66 + rs() * 0.1), w2 = 54, h2 = 40; g.fillStyle = 'rgba(248,247,242,0.85)'; g.fillRect(x, y, w2, h2); g.strokeStyle = 'rgba(120,118,110,0.55)'; g.lineWidth = 1; g.beginPath(); for (let q = 0; q <= 2 * (w2 + h2); q += 4) { const e = q % 8 === 0 ? 1.6 : -1.6; let px, py; if (q < w2) { px = x + q; py = y + e; } else if (q < w2 + h2) { px = x + w2 + e; py = y + q - w2; } else if (q < 2 * w2 + h2) { px = x + w2 - (q - w2 - h2); py = y + h2 + e; } else { px = x + e; py = y + h2 - (q - 2 * w2 - h2); } if (q) g.lineTo(px, py); else g.moveTo(px, py); } g.stroke(); hg.fillStyle = 'rgba(150,150,150,0.8)'; hg.fillRect(x, y, w2, h2); }
+  }
   const map = colorTex(c); map.flipY = true;
   const normal = heightToNormal(canvasHeight(hc), W, H, 1.6, false); normal.flipY = true;
   return { map, normal };

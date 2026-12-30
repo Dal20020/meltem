@@ -20,9 +20,11 @@ export function initRTUniforms() {
   uni('uLhA', new THREE.Vector4(0, -100, 0, 1)); uni('uLhB', new THREE.Vector4(0, -90, 0, 1));
   uni('uRTOn', 1); uni('uSailTrans', 0.22); uni('uFrame', 0); uni('uSoft', 1);
   uni('uSailUp', new THREE.Vector2(1, 1));     // ana yelken / flok basılı mı (0..1)
+  // tekneye göre değişenler: boy ölçeği (direk ve bumba kalınlığı için), yelken bezi, borda ve karina boyası
+  uni('uBoatK', 1); uni('uSailCol', new THREE.Vector3(0.86, 0.85, 0.80)); uni('uHullCol', new THREE.Vector3(0.88, 0.88, 0.85)); uni('uFoulCol', new THREE.Vector3(0.30, 0.055, 0.05));
 }
 export const RT_UNIS = ['uTri', 'uBoatInv', 'uBoatMat', 'uBoatSphere', 'uMastA', 'uMastB', 'uBoomA', 'uBoomB', 'uHullC', 'uHullR',
-  'uKeelC', 'uKeelR', 'uObjSph', 'uObjCol', 'uLhA', 'uLhB', 'uRTOn', 'uSailTrans', 'uFrame', 'uSoft', 'uSailUp'];
+  'uKeelC', 'uKeelR', 'uObjSph', 'uObjCol', 'uLhA', 'uLhB', 'uRTOn', 'uSailTrans', 'uFrame', 'uSoft', 'uSailUp', 'uHf0', 'uHf1', 'uHf2', 'uBoatK', 'uSailCol', 'uHullCol', 'uFoulCol'];
 
 export const RT_GLSL = HULL_GLSL + /* glsl */`
 uniform vec3 uTri[12];
@@ -31,7 +33,8 @@ uniform vec4 uBoatSphere;
 uniform vec3 uMastA, uMastB, uBoomA, uBoomB, uHullC, uHullR, uKeelC, uKeelR;
 uniform vec4 uObjSph[6]; uniform vec3 uObjCol[6];
 uniform vec4 uLhA, uLhB;
-uniform float uRTOn, uSailTrans, uFrame, uSoft;
+uniform float uRTOn, uSailTrans, uFrame, uSoft, uBoatK;
+uniform vec3 uSailCol, uHullCol, uFoulCol;
 uniform vec2 uSailUp;
 
 float rtNoise(vec2 p) { return fract(52.9829189 * fract(dot(p, vec2(0.06711056, 0.00583715)))); }
@@ -101,8 +104,8 @@ float rtShadow(vec3 p, vec3 L, vec2 px, int mask) {
     if (t > 0.0) vis = min(vis, mix(1.0, uSailTrans, smoothstep(0.0, 0.015, e)));
   }
   if ((mask & 4) != 0) {
-    if (rayCapsule(p, Ld, uMastA, uMastB, 0.065) > 0.0) vis = min(vis, 0.04);
-    if (rayCapsule(p, Ld, uBoomA, uBoomB, 0.085) > 0.0) vis = min(vis, 0.04);
+    if (rayCapsule(p, Ld, uMastA, uMastB, 0.065 * uBoatK) > 0.0) vis = min(vis, 0.04);
+    if (rayCapsule(p, Ld, uBoomA, uBoomB, 0.085 * uBoatK) > 0.0) vis = min(vis, 0.04);
   }
   if ((mask & 8) != 0) {
     vec3 n; vec3 lo = (uBoatInv * vec4(p, 1.0)).xyz, ld = mat3(uBoatInv) * Ld;
@@ -114,7 +117,7 @@ vec3 rtShadeSail(vec3 n, vec3 rd, vec3 keyDir, vec3 keyCol, vec3 amb) {
   if (dot(n, rd) > 0.0) n = -n;
   float ndl = dot(n, keyDir);
   // dolaylı ışık: düşey yüzey ufuk parlaklığını ve denizden/güverteden seken ışığı da alır (doğrudan görünümle aynı düzey)
-  return vec3(0.86, 0.85, 0.80) * (keyCol * (max(ndl, 0.0) * 0.30 + max(-ndl, 0.0) * 0.11 + 0.05) + amb * 1.5);
+  return uSailCol * (keyCol * (max(ndl, 0.0) * 0.30 + max(-ndl, 0.0) * 0.11 + 0.05) + amb * 1.5);
 }
 // en yakın kesişim: rgb = ışıma, a = isabet
 vec4 rtTrace(vec3 p, vec3 R, vec3 keyDir, vec3 keyCol, vec3 amb) {
@@ -128,13 +131,13 @@ vec4 rtTrace(vec3 p, vec3 R, vec3 keyDir, vec3 keyCol, vec3 amb) {
       float t = rayTri(p, R, a, b, c, e);
       if (t > 0.0 && t < tBest) { tBest = t; col = rtShadeSail(normalize(cross(b - a, c - a)), R, keyDir, keyCol, amb); }
     }
-    float tm = rayCapsule(p, R, uMastA, uMastB, 0.075);
+    float tm = rayCapsule(p, R, uMastA, uMastB, 0.075 * uBoatK);
     if (tm > 0.0 && tm < tBest) { tBest = tm; col = vec3(0.60, 0.62, 0.66) * (keyCol * 0.14 + amb * 1.4); }
     vec3 n; vec3 lo = (uBoatInv * vec4(p, 1.0)).xyz, ld = mat3(uBoatInv) * R;
     float th = rayEllipsoid(lo, ld, uHullC, uHullR, n);
     if (th > 0.0 && th < tBest) {
-      tBest = th; vec3 hp = lo + ld * th; vec3 nw = mat3(uBoatMat) * n;
-      vec3 alb = hp.y > 0.16 ? vec3(0.88, 0.88, 0.85) : vec3(0.05, 0.09, 0.17);        // borda beyazı, altında su hattı şeridi
+      tBest = th; vec3 hp = lo + ld * th; vec3 nw = normalize(n * mat3(uBoatInv));         // tekne eksenlere göre farklı ölçeklenmiş olabilir: normal ters devrikle döner
+      vec3 alb = hp.y > 0.16 ? uHullCol : vec3(0.05, 0.09, 0.17);                         // borda boyası, altında su hattı şeridi
       col = alb * (keyCol * (max(dot(nw, keyDir), 0.0) * 0.30 + 0.05) + amb * 1.5);
     }
   }
@@ -153,25 +156,26 @@ vec4 rtTrace(vec3 p, vec3 R, vec3 keyDir, vec3 keyCol, vec3 amb) {
 }
 // kırılan ışın: su altındaki karina, salma ve bulb. rgb = renk, a = görünürlük
 vec4 rtUnder(vec3 p, vec3 T, vec3 keyCol, vec3 amb) {
-  if (uRTOn < 0.5 || !rtNearBoat(p, T, -1.5)) return vec4(0.0);
+  if (uRTOn < 0.5 || !rtNearBoat(p, T, -1.5 * uBoatK)) return vec4(0.0);
+  // lo, ld tekne ekseninde (model ölçüsü); ld boylanmadığı için t dünya metresidir. Adımlar tekne boyuyla büyür.
   vec3 lo = (uBoatInv * vec4(p, 1.0)).xyz, ld = mat3(uBoatInv) * T;
   float tHit = -1.0; vec3 col = vec3(0.0);
-  float t = 0.03;
+  float t = 0.03 * uBoatK;
   for (int i = 0; i < 14; i++) {
     vec3 q = lo + ld * t;
     float s = (3.55 - q.z) / 7.6;
     float hw = hullHalfWidth(s, q.y);
     if (hw > 0.0 && abs(q.x) < hw) { tHit = t; break; }
     float dEst = hw > 0.0 ? abs(q.x) - hw : 0.25;
-    t += clamp(dEst * 0.7, 0.035, 0.3);
-    if (t > 3.2) break;
+    t += clamp(dEst * 0.7, 0.035, 0.3) * uBoatK;
+    if (t > 3.2 * uBoatK) break;
   }
   vec3 n;
   float tk = rayEllipsoid(lo, ld, uKeelC, uKeelR, n);
-  vec3 alb = vec3(0.30, 0.055, 0.05);
-  if (tk > 0.0 && (tHit < 0.0 || tk < tHit)) { tHit = tk; alb = vec3(0.22, 0.05, 0.05); }
+  vec3 alb = uFoulCol;
+  if (tk > 0.0 && (tHit < 0.0 || tk < tHit)) { tHit = tk; alb = uFoulCol * 0.75; }
   if (tHit < 0.0) return vec4(0.0);
-  float depth = max(-(lo.y + ld.y * tHit), 0.0);
+  float depth = max(-(lo.y + ld.y * tHit), 0.0) * uBoatK;
   vec3 tint = exp(-vec3(0.55, 0.14, 0.10) * (tHit + depth * 1.3));
   col = alb * (keyCol * 0.16 + amb * 0.9) * tint;
   return vec4(col, exp(-tHit * 0.22));

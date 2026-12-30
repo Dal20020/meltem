@@ -73,7 +73,9 @@ export function createWorld(scene, renderer, landDist) {
   const ai = [];
   for (let i = 0; i < NAI; i++) {
     const a = rng() * 6.283, r = 260 + rng() * 900;
-    ai.push({ x: Math.cos(a) * r, z: Math.sin(a) * r, psi: 0, tack: rng() < 0.5 ? 1 : -1, leg: 200 + rng() * 500, sp: 2.2 + rng() * 1.3, heel: 0, turn: 0, y: 0, ph: rng() * 6 });
+    // başka yelkenliler de farklı boyda: 5,5 m'den 13,7 m'ye (hız boyun kareköküyle artar)
+    const k = [1, 1.37, 0.72, 1.8, 1, 0.72, 1.37, 1, 1.8][i];
+    ai.push({ x: Math.cos(a) * r, z: Math.sin(a) * r, psi: 0, tack: rng() < 0.5 ? 1 : -1, leg: 200 + rng() * 500, sp: (2.2 + rng() * 1.3) * Math.sqrt(k), k, heel: 0, turn: 0, y: 0, ph: rng() * 6 });
     aiH.setColorAt(i, col.setHex(hullCols[i]));
   }
   aiH.instanceColor.needsUpdate = true;
@@ -160,10 +162,10 @@ export function createWorld(scene, renderer, landDist) {
         }
         let rel = wdir - b.psi; rel = Math.atan2(Math.sin(rel), Math.cos(rel));
         const side = rel >= 0 ? 1 : -1;                       // rüzgâr sancaktan: iskeleye yatar
-        b.heel += (-side * 0.2 * clamp(wind.speed / 6, 0.3, 1.5) * (turning ? 0.3 : 1) - b.heel) * Math.min(1, dt * 1.5);
+        b.heel += (-side * 0.2 / Math.sqrt(b.k) * clamp(wind.speed / 6, 0.3, 1.5) * (turning ? 0.3 : 1) - b.heel) * Math.min(1, dt * 1.5);
         b.y = waves.height(b.x, b.z, t);
-        dm.position.set(b.x, b.y, b.z); dm.rotation.set(Math.sin(t * 0.9 + b.ph) * 0.03, -b.psi, -b.heel, 'YXZ'); dm.scale.set(1, 1, 1); dm.updateMatrix(); aiH.setMatrixAt(i, dm.matrix);
-        dm.scale.set(side, 1, 1); dm.updateMatrix(); aiS.setMatrixAt(i, dm.matrix);
+        dm.position.set(b.x, b.y, b.z); dm.rotation.set(Math.sin(t * 0.9 / Math.sqrt(b.k) + b.ph) * 0.03 / b.k, -b.psi, -b.heel, 'YXZ'); dm.scale.set(b.k, b.k, b.k); dm.updateMatrix(); aiH.setMatrixAt(i, dm.matrix);
+        dm.scale.set(side * b.k, b.k, b.k); dm.updateMatrix(); aiS.setMatrixAt(i, dm.matrix);
       }
       dm.scale.set(1, 1, 1); dm.rotation.order = 'XYZ';
       aiH.instanceMatrix.needsUpdate = true; aiS.instanceMatrix.needsUpdate = true;

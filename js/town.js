@@ -5,9 +5,9 @@
 // Evler yamaçta yüzünü aşağıya, kıyıda denize döner. Ağaçlar bitki örtüsü haritasından: çam, zeytin, selvi, maki.
 // Tekne 250 m yol alınca liste birkaç kareye yayılarak yenilenir.
 import { THREE, U, pick, clamp } from './lib.js';
-import { boxGeometry, makePrims, primMaterial, TERRAIN_SHADOW, CLOUD_SHADOW } from './prims.js';
+import { boxGeometry, makePrims, primMaterial, TERRAIN_SHADOW, CLOUD_SHADOW, PRIM_LOCAL } from './prims.js';
 
-const MAXH = 17000, MAXT = 15000;
+const MAXH = 30000, MAXT = 15000;
 const OCC_N = 1280, OCC_S = 2880;          // gölge haritası: 2880 m'lik kare, 2,25 m çözünürlük
 const TILE = [[0.40, 0.19, 0.11], [0.46, 0.24, 0.14], [0.34, 0.16, 0.10], [0.43, 0.22, 0.15]];
 // biçemler: en, derinlik, kat aralıkları; kırma çatı oranı ve yüksekliği; duvar renkleri (doğrusal) ve ağırlıkları; yoğunluk çarpanı
@@ -30,7 +30,7 @@ const PASSES = [
 const TREE_VERT = /* glsl */`
 attribute vec3 iPos; attribute vec4 iDim; attribute vec3 iTint;
 uniform vec3 uKeyDir;
-varying vec3 vN, vW, vL, vTint; varying float vH, vSh, vSeed;
+varying vec3 vN, vW, vL; varying float vH; flat varying vec3 vTint; flat varying float vSh, vSeed;
 ${TERRAIN_SHADOW}
 void main() {
   vec3 p = position; float seed = iDim.w;
@@ -45,7 +45,7 @@ void main() {
 const TREE_FRAG = /* glsl */`
 uniform vec3 uKeyDir, uKeyColor, uSkyAmb; uniform vec2 uCloudWind; uniform sampler2D uNoiseTex;
 uniform float uTime, uCloud, uCloudK, uNight, uTexOn;
-varying vec3 vN, vW, vL, vTint; varying float vH, vSh, vSeed;
+varying vec3 vN, vW, vL; varying float vH; flat varying vec3 vTint; flat varying float vSh, vSeed;
 const float PI = 3.14159265;
 ${CLOUD_SHADOW}
 void main() {
@@ -68,11 +68,11 @@ void main() {
 
 // Gölge haritası çizimi: üstten bakış, renk = yüzeyin deniz seviyesinden yüksekliği (en yüksek kazanır)
 const OCC_HOUSE = /* glsl */`
-attribute float aPart; attribute vec3 iPos; attribute vec4 iSize; attribute vec4 iCol;
+attribute float aPart; attribute vec3 iPos; attribute vec4 iSize; attribute vec4 iCol; attribute vec4 iRoof; attribute float iFlag;
 uniform vec4 uOccC; varying float vY;
+${PRIM_LOCAL}
 void main() {
-  vec3 l = vec3(position.x * iSize.x, position.y * iSize.y, position.z * iSize.z);
-  if (aPart > 0.5 && aPart < 1.5) { l.xz *= 1.07; l.y = iSize.w > 0.05 ? iSize.y - 0.12 + (position.y - 1.0) * iSize.w : iSize.y - 0.4; }
+  vec3 l = primLocal(position, aPart, iSize, iRoof.w, iFlag);
   float c = cos(iCol.w), s = sin(iCol.w);
   vec3 w = vec3(l.x * c + l.z * s, l.y, -l.x * s + l.z * c) + iPos + modelMatrix[3].xyz;
   vY = w.y; gl_Position = vec4((w.xz - uOccC.xy) * uOccC.z, 1.0 - w.y / 700.0, 1.0);
@@ -177,8 +177,27 @@ export function createTowns(geo, scene, renderer) {
     if (lo < 0.35 || hi - lo > 9) return 0;                                   // köşesi suda ya da zemin fazla dik: yapı yok
     const hgt = fl * 2.95 + 0.75 + (hi - lo) + 1.5, hip = !far && u5 < st.hip ? st.rise * (0.8 + 0.4 * u1) * Math.min(1, d / 9) : 0;
     const wc = pickW(st, hash2(ix, iz, k0 + 6)), tc = TILE[(hash2(ix, iz, k0 + 7) * TILE.length) | 0], tone = 0.9 + 0.2 * hash2(ix, iz, k0 + 8);
-    houses.write(hA, n, x - ox, lo - 1.5, z - oz, w, hgt, d, hip, [wc[0] * tone, wc[1] * tone, wc[2] * tone], yaw, tc, 1 + u1 * 96, pass > 0 ? 1 : 0);
-    return 1;
+    const wall = [wc[0] * tone, wc[1] * tone, wc[2] * tone], seed = 1 + u1 * 96;
+    houses.write(hA, n, x - ox, lo - 1.5, z - oz, w, hgt, d, hip, wall, yaw, tc, seed, pass > 0 ? 1 : 0);
+    let m = 1;
+    const put = (lx, lz, by, sx, sy, sz, cap, col, flag, k) => { if (n + m >= MAXH) return; houses.write(hA, n + m, x + lx * c + lz * s - ox, by, z - lx * s + lz * c - oz, sx, sy, sz, cap, col, yaw, tc, 1 + ((seed * 7.7 + k * 13.1) % 96), flag); m++; };
+    if (pass === 0) {
+      // ek yapı: yana ya da öne yaslanmış tek katlı bölüm (plan L biçimi alır); bazısı teras damlı
+      const a1 = hash2(ix, iz, 61), a2 = hash2(ix, iz, 62), a3 = hash2(ix, iz, 63);
+      if (a1 < 0.42) {
+        const w2 = w * (0.42 + 0.22 * a2), d2 = d * (0.5 + 0.3 * a3), side = a2 < 0.5 ? -1 : 1, front = a1 < 0.14;
+        const lx = front ? (a3 - 0.5) * w * 0.4 : side * (w / 2 + w2 / 2 - 0.5), lz = front ? d / 2 + d2 / 2 - 0.5 : (a3 - 0.5) * (d - d2);
+        const gh = geo.height(x + lx * c + lz * s, z - lx * s + lz * c);
+        if (gh > 0.35 && Math.abs(gh - lo) < 4.5) put(lx, lz, Math.min(gh, lo) - 1.5, w2, 3.4 + 1.5 + Math.max(0, gh - lo) * 0.5, d2, a3 < 0.4 && hip > 0 ? st.rise * 0.6 : 0, wall, 0, 1);
+      }
+      // baca
+      if (hip > 0 && hash2(ix, iz, 64) < 0.45) put((hash2(ix, iz, 65) - 0.5) * w * 0.5, (hash2(ix, iz, 66) - 0.5) * d * 0.35, lo - 1.5 + hgt - 0.3, 0.6, hip * 0.75 + 0.9, 0.6, 0, [wall[0] * 0.85, wall[1] * 0.83, wall[2] * 0.8], 2, 2);
+    } else if (pass === 1) {
+      // dam çıkması (merdiven ve asansör kulesi), bazısında su deposu
+      if (hash2(ix, iz, 61) < 0.8) put((hash2(ix, iz, 62) - 0.5) * w * 0.5, (hash2(ix, iz, 63) - 0.5) * d * 0.5, lo - 1.5 + hgt - 0.2, 3.4 + 2 * u2, 2.7, 3.0 + 2 * u3, 0, [wall[0] * 0.92, wall[1] * 0.92, wall[2] * 0.92], 2, 1);
+      if (hash2(ix, iz, 64) < 0.4) put((hash2(ix, iz, 65) - 0.5) * w * 0.6, (hash2(ix, iz, 66) - 0.5) * d * 0.6, lo - 1.5 + hgt - 0.2, 1.6, 1.5, 1.6, 0, [0.55, 0.56, 0.58], 2, 2);
+    }
+    return m;
   }
   const TREES = [   // yarıçap, boy, renk (doğrusal), tabanın yerden yüksekliği (boyun oranı)
     { r: [2.6, 4.4], h: [5.5, 9.5], c: [0.085, 0.140, 0.055], lift: 0.16 },   // çam
@@ -229,7 +248,7 @@ export function createTowns(geo, scene, renderer) {
         const ix = bx0 + (J.i % side) - N, iz = bz0 + ((J.i / side) | 0) - N, dist = Math.hypot(ix * cell - cx, iz * cell - cz);
         if (dist > Pp.R || (Pp.R0 && dist <= Pp.R0)) continue;
         if (Pp.kind !== 'agac') {
-          if (J.nh >= MAXH) continue;
+          if (J.nh >= MAXH - 4) continue;
           const L = lot(J.pass, ix, iz); if (L) J.nh += emitHouse(L, J.pass, J.nh, J.ox, J.oz, ix, iz);
         } else {
           if (J.nt >= MAXT - 4) continue;

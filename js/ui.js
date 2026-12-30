@@ -208,6 +208,19 @@ export function initUI(G) {
   const bindChips = (box, get, set) => { const mark = () => box.querySelectorAll('.chip').forEach((b) => b.classList.toggle('on', String(get()) === b.dataset.v)); box.querySelectorAll('.chip').forEach((b) => b.addEventListener('click', () => { set(b.dataset.v); marks.forEach((m) => m()); })); marks.push(mark); mark(); };
   bindChips($('c-tiller'), () => G.set.tillerMode, (v) => { G.set.tillerMode = v; G.saveSettings(); });
   bindChips($('st-tiller'), () => G.set.tillerMode, (v) => { G.set.tillerMode = v; G.saveSettings(); });
+  // tekne: açılışta ve menüde on tekne (boats.js). Seçilen tekne hemen kurulur; seyirde bulunduğu yerde o tekneyle sürer.
+  const boatTxt = () => {
+    const d = G.boatSpec(G.set.boat), r = d.real, sp = d.spec, f = (v, n = 1) => v.toFixed(n).replace('.', ',');
+    const t = `${sp.ad} · ${f(r.boy)} m ${sp.tip}\nEn ${f(r.en, 2)} m · su çekimi ${f(r.suCekimi, 2)} m · ${r.deplasman >= 1000 ? f(r.deplasman / 1000) + ' t' : r.deplasman + ' kg'} · yelken ${Math.round(r.yelken)} m² · direk ${f(r.direk)} m · gövde hızı ${f(r.govdeHizi)} kn\n${sp.oz} ${sp.not}`;
+    for (const id of ['st-boat-txt', 'c-boat-txt']) $(id).style.whiteSpace = 'pre-line';
+    $('st-boat-txt').textContent = t; $('c-boat-txt').textContent = t + '\nEğitim hep 7,6 m\'lik MELTEM ile yapılır.';
+    $('st-boat-name').textContent = f(r.boy) + ' m ' + sp.tip;
+  };
+  const boatItems = G.BOATS.map((b) => [b.id, String(b.boy).replace('.', ',')]);
+  const pickBoat = (v) => { if (v === G.set.boat) return; G.set.boat = v; G.saveSettings(); boatTxt(); G.changeBoat(v); marks.forEach((m) => m()); };
+  marks.push(chips($('st-boat'), boatItems, () => G.set.boat, pickBoat));
+  marks.push(chips($('c-boat'), boatItems, () => G.set.boat, pickBoat));
+  boatTxt();
   bindChips($('c-sound'), () => (G.set.sound ? 1 : 0), (v) => { G.set.sound = v === '1'; G.audioMute && G.audioMute(!G.set.sound); G.saveSettings(); });
   const BEAU = [[1, 'sakin'], [4, 'hafif esinti'], [7, 'hafif rüzgâr'], [11, 'tatlı rüzgâr'], [17, 'mutedil rüzgâr'], [22, 'sert rüzgâr'], [28, 'kuvvetli rüzgâr'], [34, 'fırtınamsı'], [99, 'fırtına']];
   const COMP = ['K', 'KKD', 'KD', 'DKD', 'D', 'DGD', 'GD', 'GGD', 'G', 'GGB', 'GB', 'BGB', 'B', 'BKB', 'KB', 'KKB'];

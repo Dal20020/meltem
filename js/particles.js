@@ -85,14 +85,14 @@ export function createParticles(sprite) {
     update(dt, t, s, wv, waves, cam, night, rain) {
       const fx = Math.sin(s.psi), fz = -Math.cos(s.psi), rx = Math.cos(s.psi), rz = Math.sin(s.psi);
       // pruva serpintisi: hızla ve pruvanın suya vuruşuyla artar
-      const sp = Math.abs(s.u), slam = Math.min(1.5, s.slam);
-      sprayAcc += dt * (Math.max(0, sp - 1.6) * 26 + slam * slam * 420);
-      const bx = s.x + fx * 3.25, bz = s.z + fz * 3.25;
+      const K = s.K || 1, sp = Math.abs(s.u) / Math.sqrt(K), slam = Math.min(1.5, s.slam);      // sp: 7,6 m'lik tekneye indirgenmiş hız
+      sprayAcc += dt * (Math.max(0, sp - 1.6) * 26 + slam * slam * 420) * K;
+      const bx = s.x + fx * 3.25 * K, bz = s.z + fz * 3.25 * K;
       while (sprayAcc > 1 && n < MAX - 200) {
         sprayAcc -= 1;
         const sd = rng() < 0.5 ? 1 : -1, k = rng();
-        const out = (0.8 + rng() * 1.8) * (0.5 + 0.3 * sp) * sd, upv = 0.8 + rng() * (1.4 + 2.2 * slam) + sp * 0.25;
-        emit(bx + rx * sd * 0.25 - fx * k * 1.2, s.y + 0.05 + rng() * 0.15, bz + rz * sd * 0.25 - fz * k * 1.2,
+        const out = (0.8 + rng() * 1.8) * (0.5 + 0.3 * sp) * sd * Math.sqrt(K), upv = (0.8 + rng() * (1.4 + 2.2 * slam) + sp * 0.25) * Math.sqrt(K);
+        emit(bx + (rx * sd * 0.25 - fx * k * 1.2) * K, s.y + 0.05 + rng() * 0.15, bz + (rz * sd * 0.25 - fz * k * 1.2) * K,
           rx * out + fx * sp * 0.55, upv, rz * out + fz * sp * 0.55, 0.035 + rng() * 0.09, 0.55 + rng() * 0.8, 1, 1, 1, 0.5 + rng() * 0.4, 0.06, 0, 9.8, 0.9);
       }
       sprayAcc = Math.min(sprayAcc, 40);
@@ -108,7 +108,7 @@ export function createParticles(sprite) {
       bioAcc += dt * night * Math.max(0, sp - 0.6) * 22;
       while (bioAcc > 1 && n < MAX - 50) {
         bioAcc -= 1;
-        const aft = rng() < 0.45, k = aft ? -(3.4 + rng() * 5) : 2.6 - rng() * 5.5, sd = (rng() - 0.5) * (aft ? 1.6 : 2.6);
+        const aft = rng() < 0.45, k = (aft ? -(3.4 + rng() * 5) : 2.6 - rng() * 5.5) * K, sd = (rng() - 0.5) * (aft ? 1.6 : 2.6) * K;
         const x = s.x + fx * k + rx * sd, z = s.z + fz * k + rz * sd;
         emit(x, waves.height(x, z, t) + 0.03, z, (rng() - 0.5) * 0.3, 0, (rng() - 0.5) * 0.3, 0.02 + rng() * 0.035, 0.8 + rng() * 1.6, 0.25, 2.6, 2.2, 0.9, 0, 1, 0, 0);
       }

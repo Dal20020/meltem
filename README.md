@@ -1,6 +1,6 @@
 # Meltem yelken simülatörü
 
-Telefonda oynanan üç boyutlu yelkenli simülatörü. Saronik Körfezi'nde, Pire açığından başlar; Egina, Poros, Hydra, Spetses gerçek yerlerinde. 7,6 m bir sloop: mandar, ıskota, bumba baskısı, kıç ıstralya, camadan… her halat parmakla çekilir. Başında adım adım yelken eğitimi var.
+Telefonda oynanan üç boyutlu yelkenli simülatörü. Saronik Körfezi'nde, Pire açığından başlar; Egina, Poros, Hydra, Spetses gerçek yerlerinde. 5,5 m'den 15,2 m'ye on yelkenli: mandar, ıskota, bumba baskısı, kıç ıstralya, camadan… her halat parmakla çekilir. Başında adım adım yelken eğitimi var (7,6 m'lik eğitim teknesiyle).
 
 ## Telefona ekleme (iPhone)
 
@@ -10,6 +10,7 @@ Sitenin adresini Safari'de aç → Paylaş → Ana Ekrana Ekle → Ekle. Simgede
 
 - `index.html`: sayfa, arayüz ve stil
 - `js/`: oyun (fizik, tekne modeli, arma, deniz, gökyüzü, ışın izleme, arayüz, eğitim, ses)
+- `js/boats.js`, `js/hull.js`: filo (on tekne) ve gövde formu; ayrıntı aşağıda
 - `js/geodem.js`, `js/geodata.js`, `js/geo.js`, `js/terrain.js`, `js/chart.js`: Saronik haritası (ölçülmüş yükseklik, kıyı, arazi, harita ekranı); ayrıntı aşağıda
 - `js/prims.js`, `js/town.js`, `js/landmarks.js`: evler, ağaçlar, gölge haritası, fenerler ve tapınaklar
 - `tools/geo/`: harita verisini üreten betikler; `vendor/srtm/NOTICE.txt`: veri kaynakları ve yapılan değişiklikler
@@ -40,6 +41,17 @@ python3 tools/geo/dem.py <.hgt karolarının klasörü> /tmp/saronik_dem
 python3 tools/geo/build.py /tmp/saronik_dem js /tmp/onizleme
 ```
 
+## Tekneler
+
+On tekne `js/boats.js` içinde tanımlıdır: 5,5 m sportif günlük tekne, 6,5 m çift salmalı küçük gezi teknesi, 7,6 m eğitim sloopu, 8,6 m klasik gezi teknesi, 9,5 m modern aile teknesi, 10,4 m performans gezi teknesi, 11,6 m gezi teknesi, 12,5 m klasik açık deniz teknesi, 13,7 m modern büyük gezi teknesi, 15,2 m performans yatı.
+
+- Hiçbiri gerçek bir markanın ya da modelin kopyası değildir. Ölçüler ve oranlar o boydaki teknelerde alışılmış aralıklardan seçilmiştir (yelken alanı / deplasman, deplasman / su hattı boyu, safra oranı); çizgiler iki ana akımı izler: klasik (uzun bodoslamalar, su hattı boyun üçte ikisi kadar, dar kıç, belirgin küpeşte hattı, uzun salma) ve modern (dik baş, kıça kadar geniş gövde, sintine köşesi, çift simit, çift dümen, baş bastonu, borda penceresi).
+- Görüntü: gövde formu parametreleri (`hull.js`: en geniş yer, kıç daralması, baş dolgunluğu, bodoslama dikliği, kesit köşeliliği, küpeşte hattı) ve arma oranları tekneye göre değişir; model eninde, yüksekliğinde ve boyunda ayrı ölçeklenir. Korkuluk, kaporta, simit, vinç gibi insan boyundaki parçalar tekneyle birlikte büyümez. Tekne değişince model ve arma yeniden kurulur.
+- Fizik: tekne boy ölçeğiyle (K = boy / 7,6) 7,6 m'lik model tekneye indirgenir (Froude benzerliği: uzunluk K, hız ve süre √K, kuvvet K³). Kütle, yelken alanı, kuvvet merkezlerinin yüksekliği, salma alanı ve açıklık oranı, direnç, atalet her tekne için gerçek değerinden hesaplanır.
+- Yatma: doğrultma momenti = deplasman × GZ(φ). GM gövdenin kendi hidrostatiğinden çıkar (su hattı ataleti / deplasman hacmi + hacim merkezi − ağırlık merkezi; ağırlık merkezi safra oranı, salma tipi, borda ve direk yüksekliği, mürettebattan). Geniş modern gövde biçim dengesiyle az yatar; dar klasik gövde çabuk yatar, safrasıyla durur. Küpeşte suya girince biçim dengesi artmayı keser. Tek ayar katsayısı taban teknenin dengesine oturtulmuştur.
+- Dalga: aynı deniz küçük tekne için model ölçüsünde daha büyüktür (Hs / K): küçük tekne daha çok baş kıç vurur, daha sık dalar, dalgada daha çok yol kaybeder; büyük tekne yarıp geçer.
+- Varsayımlar: ağırlık merkezi ve safra dağılımı tahmindir; planya (kayma) modellenmez; çift dümen ve çift salmanın etkisi katsayılarla verilir.
+
 ## Geliştirme
 
 1. Dosyaları değiştir.
@@ -64,4 +76,9 @@ MELTEM_ROOT="$(pwd)" python3 tools/tests/t_lights.py    # fenerlerin çakma düz
 MELTEM_ROOT="$(pwd)" python3 tools/tests/t_live.py     # gerçek döngüyle açılış
 MELTEM_ROOT="$(pwd)" python3 tools/tests/t_safe.py dikey   # çentik paylarıyla düzen (yatay için: yatay)
 node tools/tests/trim_table.mjs                         # her ince ayar halatının hız, yatma ve dümene etkisi (tarayıcı gerekmez)
+node tools/tests/t_fleet.mjs                            # on teknenin hız ve yatma tablosu (tarayıcı gerekmez)
+MELTEM_ROOT="$(pwd)" python3 tools/tests/t_boats.py yan   # on teknenin görüntüleri (guverte, basust, dumen, alt; STORM=1 fırtınada, LIFT=1 susuz)
+MELTEM_ROOT="$(pwd)" python3 tools/tests/t_fleet_storm.py # aynı fırtınada teknelerin savrulması
+MELTEM_ROOT="$(pwd)" python3 tools/tests/t_start.py     # açılışta tekne seçimi, yeniden kurma, bellek
+MELTEM_ROOT="$(pwd)" python3 tools/tests/t_moor.py      # şamandırada ve seyirde tekne değişimi, kayıt
 ```
