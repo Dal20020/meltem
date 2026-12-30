@@ -409,6 +409,8 @@ async function boot(saved) {
     U.uFogWind.value.set(-Math.sin(wind.dir) * 0.012, 0.002, Math.cos(wind.dir) * 0.012);
     U.uCloudWind.value.set(-Math.sin(wind.dir) * 0.0035, Math.cos(wind.dir) * 0.0035);
     U.uCloudK.value = 0.45 * (1 - e.dark);
+    // su rengi: açık havada Ege mavisi; kapalı ve fırtınalı havada gri yeşile döner (köpük ve tortu, dağınık ışık)
+    U.uWaterAlb.value.set(lerp(0.0035, 0.0065, e.dark), lerp(0.034, 0.031, e.dark), lerp(0.090, 0.044, e.dark));
     const kn = waves.windKn;
     U.uRipple.value = 0.10 + 0.012 * kn; U.uCapMss.value = 0.004 + 0.0009 * kn; U.uFoamJ.value = clamp(0.36 + 0.0175 * kn, 0.3, 0.86);
     U.uHs.value = waves.hs; physEnv.seaHs = waves.hs; physEnv.seaDir = waves.seaDir;

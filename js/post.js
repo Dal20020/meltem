@@ -213,6 +213,10 @@ void main() {
   c = mat3(1.60475, -0.10208, -0.00327, -0.53108, 1.10813, -0.07276, -0.07367, -0.00605, 1.07602) * c;
   c = clamp(c, 0.0, 1.0);
   c = mix(c * 12.92, 1.055 * pow(c, vec3(0.41666)) - 0.055, step(0.0031308, c));
+  // renk: film eğrisinin soldurduğu doygunluğu ve orta ton kontrastını geri ver (gölgeler ve parlaklar yerinde kalır)
+  float lum = dot(c, vec3(0.2126, 0.7152, 0.0722));
+  c = clamp(mix(vec3(lum), c, 1.14), 0.0, 1.0);
+  c = mix(c, c * c * (3.0 - 2.0 * c), 0.16);
   vec2 q = vUv - 0.5;
   c *= 1.0 - uVignette * pow(dot(q, q) * 2.2, 1.4);
   c += (fract(52.9829189 * fract(dot(gl_FragCoord.xy + mod(uTime, 10.0) * 61.0, vec2(0.06711056, 0.00583715)))) - 0.5) * (1.6 / 255.0);
@@ -246,7 +250,7 @@ export function createPost(renderer) {
   const preMat = mk(BLOOM_PRE, { uSrc: { value: null }, uTexel: { value: new THREE.Vector2() }, uExposure: U.uExposure });
   const downMat = mk(BLOOM_DOWN, { uSrc: { value: null }, uTexel: { value: new THREE.Vector2() } });
   const upMat = mk(BLOOM_UP, { uSrc: { value: null }, uAdd: { value: null }, uTexel: { value: new THREE.Vector2() }, uSpread: { value: 1 } });
-  const finalMat = mk(FINAL_FRAG, { uSrc: { value: null }, uBloom: { value: null }, uTexel: { value: new THREE.Vector2() }, uExposure: U.uExposure, uBloomK: { value: 0.06 }, uTime: U.uTime, uSharp: { value: 0.45 }, uVignette: { value: 0.32 } });
+  const finalMat = mk(FINAL_FRAG, { uSrc: { value: null }, uBloom: { value: null }, uTexel: { value: new THREE.Vector2() }, uExposure: U.uExposure, uBloomK: { value: 0.06 }, uTime: U.uTime, uSharp: { value: 0.70 }, uVignette: { value: 0.20 } });
 
   const P = {
     pass, taa: true, bloomOn: true, bloomK: 0.06, photo: false,

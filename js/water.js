@@ -19,13 +19,14 @@ void main() {
   vec2 xz = uGridOrigin.xz + r * vec2(sin(ang), -cos(ang));
   float spacing = max((r + ${R0.toFixed(1)}) * uGridSpace.x, r * uGridHalf * uGridSpace.y);
   vec3 disp = vec3(0.0);
+  vec2 xw = waveWarp(xz);
   for (int i = 0; i < NG; i++) {
     vec4 dk = uWaveDK[i], ap = uWaveAP[i];
     float lam = 6.2831853 / dk.z;
     float w = 1.0 - smoothstep(lam * 0.11, lam * 0.26, spacing);
-    float th = dk.z * dot(dk.xy, xz) + ap.z;
-    disp.y += ap.x * sin(th) * w;
-    disp.xz += dk.xy * (ap.y * cos(th) * w);
+    float th = dk.z * dot(dk.xy, xw) + ap.z, gm = waveGroup(i, xw);
+    disp.y += ap.x * sin(th) * w * gm;
+    disp.xz += dk.xy * (ap.y * cos(th) * w * min(gm, 1.0));          // yatay kayma büyütülmez: sırt kendi üstüne katlanmasın
   }
   // kıyıya yaklaştıkça dalga söner (fizikle aynı bağıntı)
   disp *= mix(0.22, 1.0, smoothstep(8.0, 260.0, textureLod(uGeoTex, xz * uGeoUV.z + uGeoUV.xy, clamp(log2(max(spacing / uGeoUV.w, 1.0)), 0.0, 7.0)).g));
@@ -45,6 +46,12 @@ uniform vec4 uPLPos[6]; uniform vec3 uPLCol[6];
 varying vec3 vP0; varying vec3 vWorld;
 const float PI = 3.14159265;
 
+// tamsayı karma: büyük koordinatlarda da düzgün (sin tabanlı karma telefonda çizgi çizgi bozulur)
+vec2 hashCell(ivec2 c, int t) {
+  uvec3 v = uvec3(c, t) * uvec3(1664525u, 22695477u, 2891336453u) + 1013904223u;
+  v.x += v.y * v.z; v.y += v.z * v.x; v.z += v.x * v.y; v ^= v >> 16u; v.x += v.y * v.z; v.y += v.z * v.x;
+  return vec2(v.xy & 65535u) / 65535.0;
+}
 vec2 equirectUV(vec3 d) { return vec2(atan(d.z, d.x) * 0.15915494 + 0.5, asin(clamp(d.y, -1.0, 1.0)) * 0.31830989 + 0.5); }
 float ggxSpec(vec3 N, vec3 V, vec3 L, float a2, float NoV) {
   vec3 H = normalize(V + L);
@@ -85,18 +92,20 @@ void main() {
   vec4 grpB = texture(uNoiseTex, p * 0.014 + 0.5 + uPA[1]);
   float sdw = texture(uGeoTex, p * uGeoUV.z + uGeoUV.xy).g;
   float att = mix(0.22, 1.0, smoothstep(8.0, 260.0, sdw));
+  vec2 pwp = waveWarp(p);
   for (int i = 0; i < NW; i++) {
     vec4 dk = uWaveDK[i], ap = uWaveAP[i];
     float lam = 6.2831853 / dk.z;
     float w = 1.0 - smoothstep(lam * 0.20, lam * 0.55, fp);
     float gm = 1.0;
     if (i >= NG) { int ch = (i >> 1) % 3; if (ch == 2) ch = 3; gm = 0.35 + 1.3 * (((i & 1) == 0) ? grpA[ch] : grpB[ch]); }
-    float th = dk.z * dot(dk.xy, p) + ap.z;
+    else gm = waveGroup(i, pwp);
+    float th = dk.z * dot(dk.xy, pwp) + ap.z;
     float s = sin(th), c = cos(th);
     slope += dk.xy * (ap.w * c * w * gm);
-    float qs = ap.y * dk.z * s * w * gm;
+    float qs = ap.y * dk.z * s * w * (i < NG ? min(gm, 1.0) : gm);
     pinch += qs; jxx += dk.x * dk.x * qs; jzz += dk.y * dk.y * qs; jxz += dk.x * dk.y * qs;
-    h += ap.x * s * w;
+    h += ap.x * s * w * (i < NG ? gm : 1.0);
     mss += ap.w * ap.w * gm * gm * 0.5 * (1.0 - w * w);
   }
   slope *= att; pinch *= att; jxx *= att; jzz *= att; jxz *= att; h *= att; mss *= att * att;
@@ -137,7 +146,11 @@ void main() {
   float cn = texture(uNoiseTex, cuv * 0.11).r * 0.56 + 0.215;
   float covT = mix(0.80, 0.30, uCloud);
   float cloudSh = 1.0 - uCloudK * smoothstep(covT, covT + 0.22, cn);
-  float sh = rtShadow(vWorld + vec3(0.0, 0.03, 0.0), uKeyDir, gl_FragCoord.xy, 15) * cloudSh;
+  float shB = rtShadow(vWorld + vec3(0.0, 0.03, 0.0), uKeyDir, gl_FragCoord.xy, 15);
+  float sh = shB * cloudSh;
+  // Teknenin gölgesi derin suda soluktur: suyun rengi yüzeyden değil, metrelerce derinlikten saçılan ışıktan gelir ve gölgenin
+  // altındaki su yanlardan aydınlanır. Gölge asıl güneş parlamasını ve köpüğü keser.
+  float shBody = cloudSh * mix(1.0, shB, 0.36);
   float ao = 1.0 - 0.55 * exp(-max(hullD, 0.0) * 1.5);
 
   // yansıma: gök haritası + ışın izlenen nesneler
@@ -168,9 +181,9 @@ void main() {
     float band = smoothstep(0.55, 0.95, sin(sdw * 0.9 - uTime * 1.1 + sn * 7.0) * 0.5 + 0.5);
     shore = exp(-max(sdw, 0.0) / (3.0 + 7.0 * clamp(uHs, 0.1, 1.6))) * (0.35 + 0.65 * band) * clamp(0.35 + uHs, 0.0, 1.0) + smoothstep(2.5, 0.0, sdw);
   }
-  vec3 Ein = uKeyColor * max(uKeyDir.y, 0.0) * sh + uSkyAmb * PI * 0.62 * ao;
+  vec3 Ein = uKeyColor * max(uKeyDir.y, 0.0) * shBody + uSkyAmb * PI * 0.62 * ao;
   vec3 alb = mix(uWaterAlb, uShallowAlb, shallow * shallow);
-  alb = mix(alb, vec3(0.018, 0.085, 0.095), clamp(wk * 0.45, 0.0, 1.0));
+  alb = mix(alb, vec3(0.030, 0.150, 0.155), clamp(wk * 0.75, 0.0, 1.0));          // dümen suyu: hava kabarcıklı su açık turkuaz
   vec3 body = alb * Ein * 0.3183;
   float crest = smoothstep(-0.15, 0.9, h / max(uHs, 0.12));
   float sss = pow(max(dot(V, -normalize(uKeyDir + N * 0.5)), 0.0), 3.0) * crest;
@@ -185,7 +198,18 @@ void main() {
   }
 
   // güneş / ay parlaması ve yerel ışıkların sudaki izleri
-  vec3 spec = uKeyColor * ggxSpec(N, V, uKeyDir, a2, NoV) * sh;
+  float specB = ggxSpec(N, V, uKeyDir, a2, NoV);
+  // Güneş pulları: piksel altındaki küçük yüzlerden yalnız güneşi tam göze yansıtanlar parlar. Her hücre (bir buçuk piksel kadar)
+  // çırpıntı dağılımından rastgele bir eğim alır ve saniyede birkaç kez değişir; ortalaması geniş parlamayla aynı enerjidedir.
+  float gcs = max(0.045, fp * 1.6);
+  ivec2 gcell = ivec2(floor(p / gcs));
+  vec2 gph = hashCell(gcell, 7919);
+  vec2 grn = hashCell(gcell, int(floor(uTime * 4.5 + gph.x * 8.0)));
+  float grr = sqrt(-2.0 * log(max(grn.x, 1e-4))), gra = 6.2831853 * grn.y;
+  vec2 gsl = slope + vec2(cos(gra), sin(gra)) * (grr * sqrt(a2 * 0.5));
+  vec3 Ng = normalize(vec3(-gsl.x, max(1.0 - pinch, 0.25), -gsl.y));
+  float specG = ggxSpec(Ng, V, uKeyDir, 0.0010, max(dot(Ng, V), 0.03));
+  vec3 spec = uKeyColor * mix(specB, specG, 0.72 * uNormalOn) * sh;
   if (uNight > 0.02) {
     for (int i = 0; i < 6; i++) {
       vec4 pl = uPLPos[i];
@@ -213,7 +237,7 @@ void main() {
   float streak = max(wc - 0.45, 0.0) * 0.5 * smoothstep(0.52, 0.85, texture(uNoiseTex, pws * vec2(0.0035, 0.045) + uPA[6]).g);
   float hullFoam = exp(-max(hullD, 0.0) * 4.5) * clamp(uBoatSpeed * 0.42, 0.0, 1.0) * (0.35 + 0.9 * smoothstep(0.5, 0.97, hullS));
   // tepe köpüğü hiçbir zaman dolu beyaz olmaz: köpük dokusu onu dantel gibi böler
-  float cov = clamp(min(crestFoam * 1.15 + capFoam * 0.72 + streak, 0.8) + smoothstep(0.55, 0.95, wk) * 0.9 + hullFoam + shore * 0.9, 0.0, 1.0);
+  float cov = clamp(min(crestFoam * 1.15 + capFoam * 0.72 + streak, 0.8) + smoothstep(0.42, 0.90, wk) * 0.9 + hullFoam + shore * 0.9, 0.0, 1.0);
   if (cov > 0.01) {
     // köpük rüzgâr boyunca uzar (rüzgâr şeritleri)
     vec2 pw = vec2(dot(p, uWindVec), dot(p, vec2(-uWindVec.y, uWindVec.x)));
@@ -257,7 +281,7 @@ export function initWaterUniforms() {
   uni('uHs', 0.5); uni('uRipple', 0.24); uni('uCapMss', 0.015); uni('uFoamJ', 0.6); uni('uGustScale', 1 / 900); uni('uGustOff', new THREE.Vector2());
   uni('uWindVec', new THREE.Vector2(0, 1)); uni('uWindKn', 12); uni('uWakeOrigin', new THREE.Vector2()); uni('uWakeSize', 160); uni('uBoatSpeed', 0);
   uni('uReflOn', 1); uni('uNormalOn', 1); uni('uPBROn', 1); uni('uTexOn', 1); uni('uCloudK', 0.45);
-  uni('uWaterAlb', new THREE.Vector3(0.0045, 0.028, 0.055)); uni('uShallowAlb', new THREE.Vector3(0.02, 0.15, 0.13));
+  uni('uWaterAlb', new THREE.Vector3(0.0035, 0.034, 0.090)); uni('uShallowAlb', new THREE.Vector3(0.02, 0.15, 0.13));
   uni('uEnvTex', null); uni('uFoamTex', null); uni('uWaterN', null); uni('uGustTex', null); uni('uWakeTex', null);
   const plp = [], plc = [], pa = [];
   for (let i = 0; i < 9; i++) pa.push(new THREE.Vector2());
@@ -278,7 +302,7 @@ export function createWater(renderer) {
   geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
   geo.setIndex(new THREE.BufferAttribute(idx, 1));
   const mat = new THREE.ShaderMaterial({
-    uniforms: pick('uGridOrigin', 'uGridYaw', 'uGridHalf', 'uGridSpace', 'uTime', 'uWaveDK', 'uWaveAP', 'uNight', 'uHs', 'uRipple', 'uCapMss', 'uFoamJ',
+    uniforms: pick('uGridOrigin', 'uGridYaw', 'uGridHalf', 'uGridSpace', 'uTime', 'uWaveDK', 'uWaveAP', 'uWarpK', 'uWarpA', 'uGrpA', 'uGrpB', 'uNight', 'uHs', 'uRipple', 'uCapMss', 'uFoamJ',
       'uGustScale', 'uGustOff', 'uWindVec', 'uWindKn', 'uWakeOrigin', 'uWakeSize', 'uBoatSpeed', 'uReflOn', 'uNormalOn', 'uPBROn', 'uTexOn', 'uCloud', 'uCloudK', 'uCloudWind',
       'uKeyDir', 'uKeyColor', 'uSkyAmb', 'uWaterAlb', 'uShallowAlb', 'uEnvTex', 'uNoiseTex', 'uFoamTex', 'uWaterN', 'uGustTex', 'uWakeTex', 'uGeoTex', 'uGeoUV', 'uPA', 'uPLPos', 'uPLCol', ...RT_UNIS),
     vertexShader: VERT, fragmentShader: FRAG, side: THREE.DoubleSide,
