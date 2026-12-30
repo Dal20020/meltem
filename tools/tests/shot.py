@@ -1,7 +1,7 @@
 # Başsız Chrome ile sayfayı açar, kare üretir, ekran görüntüsü alır, hataları yazar.
 import sys, json, http.server, socketserver, threading, os, functools, time
 from playwright.sync_api import sync_playwright
-ROOT=os.environ.get('MELTEM_ROOT','/home/claude/meltem'); THREE_DIR=os.path.join(ROOT,'vendor')
+ROOT=os.environ.get('MELTEM_ROOT','/home/claude/meltem'); THREE_DIR='/home/claude/sailtest/node_modules/three/build'
 class Q(http.server.SimpleHTTPRequestHandler):
     def log_message(self,*a): pass
     def end_headers(self):

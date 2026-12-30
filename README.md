@@ -21,7 +21,7 @@ Sitenin adresini Safari'de aç → Paylaş → Ana Ekrana Ekle → Ekle. Simgede
 
 1. Dosyaları değiştir.
 2. `python3 tools/stamp.py` (sürüm tarihini ve dosya özetlerini yazar; içerik değişmediyse hiçbir şey değişmez).
-3. Gönder. Telefondaki uygulama bir sonraki açılışta yeni sürümü indirir.
+3. Gönder: `git push origin main main:gh-pages` (site `gh-pages` dalından yayınlanır: https://dal20020.github.io/meltem/). Telefondaki uygulama bir sonraki açılışta yeni sürümü indirir.
 
 `sw.js` her dosyayı özetiyle doğrular: yarım ya da karışık bir yayın telefona kurulmaz, çalışan sürüm yerinde kalır.
 
@@ -37,4 +37,5 @@ MELTEM_ROOT="$(pwd)" python3 tools/tests/t_ui.py       # dokunma ve menü etkile
 MELTEM_ROOT="$(pwd)" python3 tools/tests/t_touch.py    # ham dokunma hareketleri
 MELTEM_ROOT="$(pwd)" python3 tools/tests/t_live.py     # gerçek döngüyle açılış
 MELTEM_ROOT="$(pwd)" python3 tools/tests/t_safe.py dikey   # çentik paylarıyla düzen (yatay için: yatay)
+node tools/tests/trim_table.mjs                         # her ince ayar halatının hız, yatma ve dümene etkisi (tarayıcı gerekmez)
 ```

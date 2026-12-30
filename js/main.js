@@ -170,7 +170,13 @@ async function boot(saved) {
     else if (mode === 'tam') { say('Tekne şamandırada. Yelkenleri bas ve ayrıl.', 'info', 3.5); say('Halat şeridini aşağı çek: al. Yukarı kaydır: laşka.', 'info', 4.5); }
     store('mode', mode);
   };
-  G.haul = (key, amt) => { haulLine(s, key, amt); if (key === 'mainSheet') s.autoMain = false; if (key === 'jibP' || key === 'jibS') s.autoJib = false; if (['vang', 'backstay', 'outhaul', 'cunningham', 'traveler'].includes(key)) s.autoTune = false; audio.rope(Math.abs(amt), s.load[key]); };
+  G.haul = (key, amt) => {
+    haulLine(s, key, amt);
+    if (key === 'mainSheet') s.autoMain = false;
+    if ((key === 'jibP' || key === 'jibS') && s.autoJib) { s.autoJib = false; say('Flok artık sende. Mürettebat menüsünden geri verebilirsin.', 'crew', 3.5); }
+    if (['vang', 'backstay', 'outhaul', 'cunningham', 'traveler'].includes(key) && s.autoTune) { s.autoTune = false; say('İnce ayar artık sende. Mürettebat menüsünden geri verebilirsin.', 'crew', 3.5); }
+    audio.rope(Math.abs(amt), s.load[key]);
+  };
   G.setRudder = (v) => { s.rudderCmd = clamp(G.set.tillerMode === 'yeke' ? -v : v, -1, 1); };
   G.castOff = () => { if (s.moored) { s.moored = false; say('Baş halatı mola. Şamandıradan ayrıldın.', 'ok'); audio.event('splash'); } };
   const bowDist = () => Math.hypot(s.x + Math.sin(s.psi) * BOAT.xBow - WORLD.mooring[0], s.z - Math.cos(s.psi) * BOAT.xBow - WORLD.mooring[1]);

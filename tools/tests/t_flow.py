@@ -56,12 +56,21 @@ JS = r"""
   // 8 orsa
   ok = waitStep('Orsa seyri', 90, (i) => { trim(); steerTwa(s.twa < 0 ? -45 : 45); if (i % 100 === 0) info('  beat'); });
   info(ok ? 'beat ok' : 'STUCK beat');
+  // 8b torba: önce düzle, hız otursun, sonra laşka et
+  ok = waitStep('Torba: yelkenin gücü', 150, (i) => {
+    trim(); steerTwa(s.twa < 0 ? -45 : 45);
+    const flatPhase = !task().includes('laşka et');
+    if (flatPhase) { if (s.L.outhaul < 0.98) G.haul('outhaul', 0.06); if (s.L.backstay < 0.98) G.haul('backstay', 0.06); }
+    else { if (s.L.outhaul > 0.2) G.haul('outhaul', -0.06); if (s.L.backstay > 0.1) G.haul('backstay', -0.06); }
+    if (i % 40 === 0) info('  depth ' + (s.depthMain * 100).toFixed(1));
+  });
+  info(ok ? 'depth ok' : 'STUCK depth');
   // 9 tramola
   const side = s.twa < 0 ? 1 : -1; let tMin = 99;
   ok = waitStep('Tramola', 60, (i) => { steerTwa(side * 46); if (Math.sign(s.twa) === side) trim(); tMin = Math.min(tMin, s.sog / KN); if (i % 20 === 0) info('  tack'); });
   info((ok ? 'tack ok' : 'STUCK tack') + ' minKn=' + tMin.toFixed(1));
   // 10 boca ve geniş apaz
-  ok = waitStep('Boca ve geniş apaz', 90, (i) => { trim(); steerTwa(s.twa < 0 ? -145 : 145); if (s.L.vang < 0.5) G.haul('vang', 0.05); if (i % 100 === 0) info('  broad'); });
+  ok = waitStep('Boca ve geniş apaz', 90, (i) => { trim(); steerTwa(s.twa < 0 ? -145 : 145); const dTw = s.twist - s.twistOpt; if (dTw > 3) G.haul('vang', 0.04); else if (dTw < -2) G.haul('vang', -0.04); if (i % 100 === 0) info('  broad twist=' + s.twist.toFixed(0) + ' opt=' + s.twistOpt.toFixed(0) + ' lift=' + (s.boomLift * 57.3).toFixed(1)); });
   info(ok ? 'broad ok' : 'STUCK broad');
   // 11 kavança: önce ıskotayı al
   pulls = 0; while (s.L.mainSheet > 0.38 && pulls < 200) { G.haul('mainSheet', 0.06); pulls++; steerTwa(s.twa < 0 ? -165 : 165); G.ff(0.1); }

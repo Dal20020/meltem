@@ -9,7 +9,8 @@ export function createTutorial(G) {
   const jibOK = () => G.s.areaJib > 0 && G.s.luffJib < 0.4 && G.s.trimJib > -6 && G.s.trimJib < 9;
   const jibWind = () => (G.s.twa < 0 ? G.s.L.jibP : G.s.L.jibS);          // rüzgârüstü taraftaki flok ıskotası
   const backed = () => twaDeg() > 8 && jibWind() < 0.5;
-  let tacked = false, gybe = null, prevWind = 11;
+  let tacked = false, gybe = null, prevWind = 11, flat = 0, flatT = -1, flatKn = 0, flatHeel = 0;
+  const twD = () => G.s.twist - G.s.twistOpt;                              // + : güngörmez rüzgârın istediğinden açık
 
   const STEPS = [
     { title: 'Tekneyi tanı: arma', info: true, labels: 1, cam: [0.9, 0.14, 19],
@@ -46,22 +47,36 @@ export function createTutorial(G) {
       body: 'Dümeni rüzgâra kır (orsa et) ve ıskotaları kas. Tekne rüzgâra 40–45°\'den fazla yaklaşamaz: ötesi rüzgâr gözüdür, yelken yapraklar, tekne durur. Fazla yatarsa arabayı indir, kıç ıstralyayı kas.',
       task: () => (twaDeg() > 55 ? 'Orsa et' : twaDeg() < 36 ? 'Fazla orsa: biraz boca et' : (trimOK() && jibOK() ? `Orsa, ${kn().toFixed(1)} kn: böyle tut` : 'Iskotaları kas')),
       check: () => twaDeg() > 36 && twaDeg() < 54 && kn() > 3.6 && G.s.luffMain < 0.4 && G.s.luffJib < 0.4 },
+    { title: 'Torba: yelkenin gücü', hl: ['outhaul', 'backstay'], hold: 1.5, enter: () => { flat = 0; flatT = -1; },
+      body: 'Orsada kal. Altabaşo yelkenin eteğini, kıç ıstralya direği eğerek üstünü düzler; trim göstergesindeki TORBA bunu gösterir. Düz yelken az yatırır ve rüzgâra yakın gider ama güçsüzdür: sert havanın ayarıdır. Torbalı yelken güçlüdür: hafif havanın ayarıdır. Önce ikisini de kas, hıza ve yatmaya bak; sonra laşka et.',
+      task: () => {
+        const d = Math.round(G.s.depthMain * 100);
+        if (flat === 0) return flatT < 0 ? `Altabaşo ve kıç ıstralyayı kas · torba %${d}, hedef %10` : `Yelken düz · torba %${d} · hız oturuyor: ${kn().toFixed(1)} kn`;
+        return `Düz yelkenle ${flatKn.toFixed(1)} kn, ${flatHeel}° yatma idi. İkisini de laşka et · torba %${d}, hedef %13 · şimdi ${kn().toFixed(1)} kn, ${Math.round(Math.abs(G.s.phi) / DEG)}°`;
+      },
+      check: () => {
+        if (flat === 0) {
+          if (G.s.depthMain <= 0.10) { if (flatT < 0) flatT = G.simT; if (G.simT - flatT > 7) { flat = 1; flatKn = kn(); flatHeel = Math.round(Math.abs(G.s.phi) / DEG); } } else flatT = -1;
+          return false;
+        }
+        return G.s.depthMain >= 0.13;
+      } },
     { title: 'Tramola', hl: ['jibP', 'jibS'], hold: 3, enter: () => { tacked = false; },
       body: '"Tramolaya hazır ol!" Dümeni rüzgâra kır ve bırakma. Flok yapraklayıp faça olunca eski ıskotayı laşka et, yeni taraftakini hızla al. Yelken yüksüzken halat hafiftir; dolunca vinç ağırlığına biner.',
       task: () => (!tacked ? 'Dümeni rüzgâra kır' : (jibOK() ? 'Yeni kontrada yol al' : 'Eski ıskotayı laşka et, yenisini al')),
       check: () => tacked && twaDeg() > 34 && twaDeg() < 65 && jibOK() && kn() > 2.8 },
     { title: 'Boca ve geniş apaz', hl: ['mainSheet', 'jibS', 'jibP', 'vang'], hold: 4,
-      body: 'Dümeni rüzgârdan kaçır (boca et), ıskotaları laşka et. Bumba baskısını kas: ıskota laşkayken güngörmezi baskı tutar, yoksa yelkenin tepesi açılır ve tekne yalpalar.',
-      task: () => (twaDeg() < 125 ? 'Boca et' : twaDeg() > 162 ? 'Biraz orsa et' : (G.s.L.vang < 0.4 ? 'Bumba baskısını kas' : 'Geniş apaz: böyle tut')),
-      check: () => twaDeg() > 125 && twaDeg() < 162 && G.s.L.vang >= 0.4 && kn() > 3 },
+      body: 'Dümeni rüzgârdan kaçır (boca et), ıskotaları laşka et. Iskota laşkayken güngörmezi yalnızca bumba baskısı tutar: boşsa bumba ucu havaya kalkar, yelkenin tepesi açılır, güç kaçar ve tekne yalpalar. Baskıyı kas; trim göstergesinde BURK. yeşile dönsün.',
+      task: () => (twaDeg() < 125 ? 'Boca et' : twaDeg() > 162 ? 'Biraz orsa et' : (twD() > 4 ? `Bumba baskısını kas · burkulma ${Math.round(G.s.twist)}°, tepe açık` : twD() < -3 ? `Baskı fazla, tepe stol: biraz laşka et · burkulma ${Math.round(G.s.twist)}°` : 'Geniş apaz: böyle tut')),
+      check: () => twaDeg() > 125 && twaDeg() < 162 && twD() <= 4 && twD() >= -3 && kn() > 3 },
     { title: 'Kavança', hl: ['mainSheet'], hold: 1, enter: () => { gybe = null; },
       body: 'Kıç rüzgârdan geçecek. Önce ana ıskotayı ortaya doğru al ki bumba kısa yoldan geçsin. Dümeni kır; bumba geçer geçmez ıskotayı laşka et. Iskota laşkayken yapılan kavançada bumba bütün hızıyla savrulur.',
       task: () => (gybe === null ? (G.s.L.mainSheet > 0.5 ? 'Önce ana ıskotayı al' : 'Şimdi dümeni kır: kavança') : (gybe ? 'Bumba sert geçti. Iskotayı daha çok alıp yeniden dene' : 'Yumuşak kavança')),
       check: () => gybe === false },
-    { title: 'Sert hava ve camadan', hl: ['backstay', 'outhaul', 'traveler', 'halyard', 'reef1', 'vang', 'mainSheet'], hold: 6,
+    { title: 'Sert hava ve camadan', hl: ['backstay', 'outhaul', 'cunningham', 'traveler', 'halyard', 'reef1', 'vang', 'mainSheet'], hold: 6,
       enter: () => { prevWind = G.set.windKn; if (G.set.windKn < 20) { G.set.windKn = 20; G.apply.wind(false); } },
       exit: () => { G.set.windKn = prevWind; G.apply.wind(false); },
-      body: 'Rüzgâr 20 knota çıkıyor. Orsaya gel. Tekne fazla bayılırsa: kıç ıstralya ve altabaşoyu kas, arabayı rüzgâraltına indir. Yetmezse camadan vur: ıskota ve baskı laşka, mandarı %85\'e indir, 1. camadan halatını kas, ıskotayı al.',
+      body: 'Rüzgâr 20 knota çıkıyor. Orsaya gel. Tekne fazla bayılırsa: kıç ıstralya, altabaşo ve kaningamı kas, arabayı rüzgâraltına indir. Yetmezse camadan vur: ıskota ve baskı laşka, mandarı %85\'e indir, 1. camadan halatını kas, ıskotayı al.',
       task: () => (twaDeg() > 62 ? 'Orsaya gel' : `Yatma ${Math.round(Math.abs(G.s.phi) / DEG)}° · hedef 24° altı` + (G.s.reefLevel === 1 && G.s.L.reef1 < 0.7 ? ' · camadan halatını kas' : '')),
       check: () => twaDeg() < 62 && Math.abs(G.s.phi) < 24 * DEG && kn() > 3.8 && G.s.luffMain < 0.5 && G.s.tws > 14 * KN },
     { title: 'Şamandıraya dönüş', hold: 0.5, nextLabel: 'Bu adımı geç', canSkip: true,

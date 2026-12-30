@@ -1,6 +1,10 @@
 // Yelken fiziği. Her halat ayrı bir durumdur ve yelkenin şeklini gerçek teknedeki gibi değiştirir:
-// ıskotalar hücum açısını, bumba baskısı burkulmayı (twist), kıç ıstralya / altabaşo / kaningam
-// torba derinliğini ve yerini, mandar ve camadan halatları yelken alanını belirler.
+// ıskotalar hücum açısını, bumba baskısı ve ıskota arabası burkulmayı (twist), altabaşo alt torbayı,
+// kıç ıstralya direk eğimiyle üst torbayı ve baş ıstralya sarkmasını (flok torbasını), kaningam torbanın
+// yerini, mandar ve camadan halatları yelken alanını belirler. Biçim de kuvveti belirler:
+// torbalı yelken güçlü ama sürtünmeli ve erken yapraklar; düz yelken az yatırır ve rüzgâra daha yakın gider;
+// kapalı güngörmez hafif havada tepeyi stol eder, açık güngörmez gücü ve yatırma kolunu düşürür;
+// geriye kaymış torba sürtünmeyi ve orsa kaçmayı artırır.
 // Kuvvetler: yelken kaldırma + sürükleme, omurga ve dümen hidrodinamiği, gövde direnci,
 // yatma dengesi, düşme (leeway), orsa kaçma eğilimi, dalga tepkisi, şamandıra halatı.
 // Tekne ~7,6 m sabit salmalı sloop. Birimler SI.
@@ -86,11 +90,15 @@ export function createBoatState() {
     // türetilmiş
     awa: 0, aws: 0, twa: 0, tws: 0, twd: 0, sog: 0, cog: 0, vmg: 0, leeway: 0,
     areaMain: 0, areaJib: 0, twist: 10, depthMain: 0.12, depthJib: 0.13, draft: 0.44,
+    depthLow: 0.12, depthUp: 0.12, twistOpt: 6, leechBy: 'sheet', boomLift: 0, sag: 0.3, wrinkle: 0, over: 0, rollT: 0,
     alphaMain: 0, alphaJib: 0, alphaOpt: 0, trimMain: 0, trimJib: 0, sheetIdeal: 0.4,
     eMain: 1, reefLevel: 0, slam: 0, tackSide: 1, events: [],
     fMain: 0, fJib: 0, driveN: 0, heelMoment: 0,
   };
 }
+
+// Camadan halatı ancak mandar o camadanın işaretine indirilince kasılabilir.
+export function reefBlocked(s, level) { return s.L.halyard > REEF_MARK[level] + 0.03; }
 
 // Halat çekme / laşka. amt > 0: çek (al), amt < 0: laşka. Yük altında çekmek ağırlaşır (vinç).
 export function haulLine(s, key, amt) {
@@ -104,6 +112,9 @@ export function haulLine(s, key, amt) {
     if (s.L.reef2 > 0.5) nv = Math.min(nv, REEF_MARK[2]);
     else if (s.L.reef1 > 0.5) nv = Math.min(nv, REEF_MARK[1]);
   }
+  // yelken işaretin üstündeyken camadan halatı yalnızca boşunu verir, sonra kaskatı kesilir
+  if (amt > 0 && key === 'reef1' && reefBlocked(s, 1)) nv = Math.min(nv, Math.max(s.L.reef1, 0.12));
+  if (amt > 0 && key === 'reef2' && reefBlocked(s, 2)) nv = Math.min(nv, Math.max(s.L.reef2, 0.12));
   s.L[key] = c01(nv);
 }
 
@@ -171,24 +182,50 @@ export function stepBoat(s, env, dt, t) {
     eClew = 0.55 + 0.45 * reefT;
   }
   s.reefLevel = reefLevel;
-  let depthM = 0.145 - 0.04 * L.outhaul - 0.03 * L.backstay - 0.01 * L.cunningham;
+  // Rüzgâr baskısı bezi gerer: torbayı derinleştirir ve geriye iter, baş ıstralyayı sarkıtır.
+  const press = sm(4, 22, awsKn);
+  // Ana yelken torbası: alt üçte biri altabaşo, orta ve üstü direk eğimi (kıç ıstralya) belirler.
+  const dLow = 0.175 - 0.115 * L.outhaul;
+  const dUp = 0.150 - 0.070 * L.backstay + 0.015 * press * (1 - L.cunningham);
+  let depthM = 0.4 * dLow + 0.6 * dUp;
   if (reefLevel) depthM = 0.19 + (depthM - 0.19) * reefT;
-  const draft = 0.46 - 0.08 * L.cunningham + 0.04 * L.backstay;
+  // Torba yeri: sertleşen rüzgârda geriye kayar, kaningam (orsa yakası gerginliği) öne çeker.
+  const draft = 0.44 + 0.09 * press + 0.03 * L.backstay - 0.12 * L.cunningham;
+  const dOff = draft - 0.44;
+  // Burkulma: ıskota kasılıyken güngörmezi ıskota, laşkayken bumba baskısı tutar. Araba, bumba açısını
+  // güngörmez gerginliğini bozmadan değiştirir; eğilen direk güngörmezi biraz açar.
   const travDeg = L.traveler * 14;
   const boomDegNow = Math.abs(s.boom) / DEG;
-  const leechT = Math.max(L.vang, c01(1 - (boomDegNow - 2 - travDeg) / 24));
-  const twist = 3 + 21 * (1 - leechT);
-  const twN = (twist - 3) / 21;
+  const sheetT = c01(1 - (boomDegNow - 2 - travDeg) / 24);
+  const leechT = Math.max(L.vang, sheetT);
+  const twist = 3 + 21 * (1 - leechT) + 3 * L.backstay;
+  // Rüzgâr yukarıda daha hızlı ve daha kıçtan eser: hafif havada tepe 13° kadar açık olmalı, sertleştikçe 7°.
+  const twOpt = 7 + 6 * (1 - sm(5, 12, awsKn));
+  const twErr = twist - twOpt;
+  const kTwL = twErr < 0 ? 1 + 0.022 * twErr : 1 - 0.012 * twErr;     // kapalı güngörmez tepeyi stol eder, açık güngörmez boşaltır
+  const kTwD = twErr < 0 ? 1 - 0.030 * twErr : 1;
+  const kTwH = twErr > 0 ? 1 - 0.020 * twErr : 1;                       // açık güngörmez kuvvet merkezini indirir
+  const kTwA = twErr > 0 ? 1 - 0.009 * twErr : 1;                       // öne savrulan tepe rüzgâra daha az alan gösterir
   s.twist += (twist - s.twist) * Math.min(1, dt * 4);
-  s.depthMain = depthM; s.draft = draft; s.eMain = eLuff * eClew;
-  const clM = (0.80 + 2.5 * (depthM - 0.065)) * (1 - 0.10 * twN) * eLuff * eClew;
-  const cdM = 0.85 + 1.9 * (depthM - 0.065) + 6 * (draft - 0.43) * (draft - 0.43) + (1 - eLuff * eClew) * 0.5;
-  const ceM = 2.0 + 0.37 * 8.2 * hoist * (1 - 0.16 * twN);
-  const depthJ = 0.15 - 0.045 * L.backstay;
-  s.depthJib = depthJ;
-  const clJ = (0.82 + 2.2 * (depthJ - 0.065)) * (0.85 + 0.15 * jibOut);
-  const cdJ = 0.88 + 1.5 * (depthJ - 0.065) - 0.05 * L.backstay;
+  s.twistOpt = twOpt; s.leechBy = L.vang >= sheetT ? 'vang' : 'sheet';
+  s.depthMain = depthM; s.depthLow = reefLevel ? 0.19 + (dLow - 0.19) * reefT : dLow; s.depthUp = dUp; s.draft = draft; s.eMain = eLuff * eClew;
+  // ıskota laşkayken bumbayı yalnızca baskı aşağıda tutar: baskı boşsa bumba ucu havaya kalkar
+  s.boomLift += ((1 - leechT) * 0.115 * Math.min(1, aws / 4) * (s.areaMain > 0 ? 1 : 0) - s.boomLift) * Math.min(1, dt * 3);
+  // orsa yakası gerginliği rüzgâra yetmiyorsa yaka boyunca yatay kırışıklar çıkar
+  s.wrinkle = c01(1.5 * (press * (1 - L.cunningham) - 0.18) + (1 - eLuff) * 2);
+  const kDepL = 1 + 5.0 * (depthM - 0.133), kDepD = 1 + 6.0 * (depthM - 0.133);          // 0.133: hazır seyir düzenindeki torba
+  const clM = 0.94 * kDepL * kTwL * kTwA * eLuff * eClew;
+  const cdM = (0.95 * kDepD * kTwD * (1 + 14 * dOff * dOff) + (1 - eLuff * eClew) * 0.5) * kTwA;
+  const ceM = 2.0 + 0.37 * 8.2 * hoist * kTwH;
+  const luffLoM = 2.5 + 26 * (depthM - 0.133) * (0.44 / draft);          // torbalı, öne yüklü yelken daha erken yapraklar
+  // Flok: kıç ıstralya boşsa baş ıstralya yük altında rüzgâraltına sarkar; flok torbalanır, girişi kabalaşır.
+  const sag = (1 - 0.85 * L.backstay) * (0.35 + 0.65 * press);
+  const depthJ = 0.10 + 0.07 * sag;
+  s.depthJib = depthJ; s.sag = sag;
+  const clJ = 0.987 * (1 + 5.0 * (depthJ - 0.139)) * (0.85 + 0.15 * jibOut);
+  const cdJ = 0.985 * (1 + 6.0 * (depthJ - 0.139)) * (1 + 0.25 * (sag * press - 0.28));
   const ceJ = 1.2 + 0.36 * 7.4 * Math.sqrt(Math.max(jibOut, 0));
+  const luffLoJ = 2.5 + 40 * (depthJ - 0.139);
 
   // --- mürettebat yardımı ---
   const bestBoom = bestBoomAngle(awaAbs);
@@ -204,10 +241,14 @@ export function stepBoat(s, env, dt, t) {
     L[wk] = approach(L[wk], tgt, 1.2, trimRate, dt);
   }
   if (s.autoTune) {
-    L.backstay = approach(L.backstay, sm(9, 22, awsKn) * up * 0.9 + 0.05, 0.25, 0.25, dt);
-    L.outhaul = approach(L.outhaul, sm(6, 16, awsKn) * (0.4 + 0.6 * up) + 0.1, 0.25, 0.25, dt);
-    L.cunningham = approach(L.cunningham, sm(13, 24, awsKn) * up, 0.25, 0.25, dt);
-    L.vang = approach(L.vang, hoist > 0.5 ? 0.25 + 0.55 * (1 - up) : 0, 0.25, 0.25, dt);
+    // Mürettebat: sertleşen rüzgârda orsada direği eğer ve yelkeni düzler, apazda torbayı bırakır;
+    // torba yerini ortada tutar; ıskota laşkayken baskıyla burkulmayı rüzgârın istediği açıda tutar.
+    s.over += (Math.max(sm(15, 25, heelDeg), sm(17, 27, awsKn)) - s.over) * Math.min(1, dt * 0.5);     // ne kadar fazla güç var
+    L.backstay = approach(L.backstay, (0.1 + 0.9 * s.over) * (0.25 + 0.75 * up), 0.25, 0.25, dt);
+    L.outhaul = approach(L.outhaul, up > 0.5 ? 0.3 + 0.7 * s.over : 0.15 + 0.35 * s.over, 0.25, 0.25, dt);
+    L.cunningham = approach(L.cunningham, c01((0.09 * press + 0.03 * L.backstay) / 0.12), 0.25, 0.25, dt);
+    const wantTw = twOpt + 6 * sm(24, 34, heelDeg);                    // fazla yatınca tepeyi açar
+    L.vang = approach(L.vang, hoist > 0.5 ? c01(1 - (wantTw - 3 - 3 * L.backstay) / 21) : 0, 0.25, 0.25, dt);
     L.traveler = approach(L.traveler, sm(18, 30, heelDeg) * up, 0.2, 0.2, dt);
   }
 
@@ -242,10 +283,10 @@ export function stepBoat(s, env, dt, t) {
 
   // --- yelken kuvvetleri ---
   const aM = (Math.abs(awa) - Math.abs(s.boom)) / DEG;
-  const luffM = s.areaMain > 0 ? 1 - sm(2.5, 9, aM) : 0;
+  const luffM = s.areaMain > 0 ? 1 - sm(luffLoM, luffLoM + 6.5, aM) : 0;
   sailForce(af, ar, s.boom, s.areaMain, clM, cdM, 0.10 * luffM, _m);
   sailForce(af, ar, s.jib, s.areaJib, clJ, cdJ, 0, _j);
-  const luffJ = s.areaJib > 0 ? 1 - sm(2.5, 9, _j.alpha) : 0;
+  const luffJ = s.areaJib > 0 ? 1 - sm(luffLoJ, luffLoJ + 6.5, _j.alpha) : 0;
   if (luffJ > 0) { const q = 0.5 * 1.225 * aws * s.areaJib * 0.10 * luffJ; _j.f += q * af; _j.r += q * ar; }
   const blanket = sm(140, 172, Math.abs(twa) / DEG) * (s.areaMain > 0 ? 1 : 0) * (Math.sign(s.jib) === Math.sign(s.boom) ? 1 : 0.2);
   const jibK = 1 - 0.55 * blanket;
@@ -336,7 +377,8 @@ export function stepBoat(s, env, dt, t) {
   s.u += (X / (mTot * 1.08) + s.v * s.om) * dt;
   s.v += (Y / (mTot * 1.6) - s.u * s.om) * dt;
   const ceAvg = (_m.mag * ceM + _j.mag * ceJ) / Math.max(1, _m.mag + _j.mag);
-  let N = _m.r * cosPhi * B.xMain + _j.r * cosPhi * B.xJib + Ywd * 0.55
+  // torba geriye kaydıkça ana yelkenin kuvveti de kıça kayar: tekne orsaya kaçar
+  let N = _m.r * cosPhi * (B.xMain - 1.2 * dOff) + _j.r * cosPhi * B.xJib + Ywd * 0.55
         + (Yk + Ycf * 0.3) * B.xKeel + Yr * B.xRudder + Nm
         - (_m.f + _j.f) * ceAvg * Math.sin(s.phi)
         - 70 * Math.sin(s.phi) * u * ua;
@@ -348,7 +390,11 @@ export function stepBoat(s, env, dt, t) {
   s.z += (s.u * fz + s.v * rz) * dt;
 
   // --- yatma ---
-  const Mheel = _m.r * (ceM + B.clrDepth) + _j.r * (ceJ + B.clrDepth) + Ywd * 1.4;
+  // Pupa yalpası: bumba baskısı boşken tepe öne savrulur ve rüzgârüstüne çeker; tekne kendi yalpa
+  // periyodunda bir o yana bir bu yana yatar. Baskı kasılınca kesilir.
+  const rollAmp = sm(138, 160, Math.abs(twa) / DEG) * sm(11, 21, s.twist) * (s.areaMain > 2 ? 1 : 0) * Math.min(1.6, aws * aws / 36);
+  s.rollT += dt * 2.05;
+  const Mheel = _m.r * (ceM + B.clrDepth) + _j.r * (ceJ + B.clrDepth) + Ywd * 1.4 + 1500 * rollAmp * Math.sin(s.rollT);
   s.heelMoment = Mheel;
   // mürettebat yatmaya göre rüzgârüstüne asılır (12° yatmada tam asılma)
   const crewT = Math.max(-1, Math.min(1, -s.phi / (12 * DEG)));

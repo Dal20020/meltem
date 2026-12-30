@@ -17,10 +17,14 @@ function mainPoint(u, v, st, o) {
   const c = mainChord(v), ang = st.boom + st.twist * Math.pow(Math.max(vv, 0), 1.2) * st.side;
   const sn = Math.sin(ang), cs = Math.cos(ang);
   const lx = RIG.mainTack[0] + LUFF[0] * (v - drop), ly = RIG.mainTack[1] + LUFF[1] * (v - drop), lz = RIG.mainTack[2] + LUFF[2] * (v - drop);
-  let d = st.depth * c * camberProfile(u, st.draft) * (0.55 + 0.45 * Math.sin(Math.PI * clamp(vv, 0, 1))) * st.camber;
+  // torba: etekte altabaşo, yukarıda direk eğimi belirler; tepeye doğru incelir
+  const vq = clamp(vv, 0, 1), dv = lerp(st.depthLow * 0.9, st.depthUp * (0.62 + 0.38 * Math.sin(Math.PI * vq)), smoothstep(0.0, 0.42, vq));
+  let d = dv * c * camberProfile(u, st.draft) * st.camber;
   d += st.luff * 0.09 * c * (0.25 + 0.75 * u) * Math.sin(6.2832 * (2.1 * u - 4.6 * st.t) + v * 9.0) * (0.6 + 0.4 * Math.sin(st.t * 13.0 + v * 5.0));
+  // orsa yakası gevşekse yakadan geriye uzanan yatay kırışıklar (kaningam ya da mandar gerilince kaybolur)
+  if (st.wrinkle > 0.01) { const q = u / 0.085; d += st.wrinkle * 0.028 * q * Math.exp(1 - q) * Math.sin(6.2832 * (13 * vq - 1.4 * u)) * (0.4 + 0.6 * Math.sin(Math.PI * vq)); }
   o[0] = lx + c * u * sn + cs * d;
-  o[1] = ly + st.reefSlack * 0.32 * u * (1 - clamp(vv, 0, 1)) * (1 - clamp(vv, 0, 1)) - 0.02 * u * (1 - vv);
+  o[1] = ly + st.reefSlack * 0.32 * u * (1 - vq) * (1 - vq) - 0.02 * u * (1 - vv) + Math.sin(st.lift) * c * u * Math.pow(1 - vq, 1.5);
   o[2] = lz + c * u * cs - sn * d;
   return o;
 }
@@ -103,10 +107,10 @@ class Rope {
 
 export function createRig(model, scene) {
   const { root, M, geo } = model;
-  const st = { boom: 0, twist: 0.15, side: 1, camber: 0, depth: 0.12, draft: 0.44, drop: 1, luff: 0, t: 0, reefSlack: 0,
+  const st = { boom: 0, twist: 0.15, side: 1, camber: 0, depth: 0.12, depthLow: 0.12, depthUp: 0.12, draft: 0.44, drop: 1, luff: 0, t: 0, reefSlack: 0, lift: 0, wrinkle: 0,
     jib: 0, jtwist: 0.2, jside: 1, jcamber: 0, jdepth: 0.13, jluff: 0, out: 0 };
   // --- bumba ---
-  const boom = new THREE.Group(); boom.position.set(...RIG.goose); root.add(boom);
+  const boom = new THREE.Group(); boom.position.set(...RIG.goose); boom.rotation.order = 'YXZ'; root.add(boom);
   const bm = new THREE.Mesh(new THREE.CylinderGeometry(0.047, 0.055, RIG.boomLen, 10), M.alu); bm.rotation.x = Math.PI / 2; bm.position.z = RIG.boomLen / 2; bm.scale.set(0.8, 1, 1.15); boom.add(bm);
   const bagGeo = new THREE.CylinderGeometry(1, 1, 1, 12, 14);
   { const p = bagGeo.attributes.position; for (let i = 0; i < p.count; i++) { const y = p.getY(i), k = 1 + 0.16 * Math.sin(y * 31 + p.getX(i) * 3) + 0.1 * Math.sin(y * 57); p.setX(i, p.getX(i) * k); p.setZ(i, p.getZ(i) * k); } bagGeo.computeVertexNormals(); }
@@ -114,7 +118,7 @@ export function createRig(model, scene) {
   const roll = new THREE.Mesh(geo.cyl, M.sailRoll); root.add(roll);
 
   // --- yelkenler ---
-  const main = sailMesh(12, 28, M.sailMain), jib = sailMesh(10, 22, M.sailJib);
+  const main = sailMesh(12, 68, M.sailMain), jib = sailMesh(10, 22, M.sailJib);        // ana yelken dikeyde sık: yaka kırışıkları seçilsin
   root.add(main.mesh, jib.mesh);
   { const b = new THREE.Mesh(main.mesh.geometry, M.sailMainB); b.frustumCulled = false; main.mesh.add(b); }      // aynı örgü, öbür yüz
   const tmp = [0, 0, 0], tmp2 = [0, 0, 0];
@@ -197,7 +201,8 @@ export function createRig(model, scene) {
   const P = {}, w = new THREE.Vector3(), L = (name) => (P[name] || (P[name] = [0, 0, 0]));
   const mLoc = [[0, 0, 0], [0, 0, 0], [0, 0, 0], [0, 0, 0]], jLoc = [[0, 0, 0], [0, 0, 0], [0, 0, 0], [0, 0, 0]];
   const cp = (d, s) => { d[0] = s[0]; d[1] = s[1]; d[2] = s[2]; return d; };
-  const boomPt = (dist, dy, o) => { o[0] = RIG.goose[0] + Math.sin(st.boom) * dist; o[1] = RIG.goose[1] + dy; o[2] = RIG.goose[2] + Math.cos(st.boom) * dist; return o; };
+  // bumba üzerindeki nokta; bumba ucu baskı boşken havaya kalkar (st.lift)
+  const boomPt = (dist, dy, o) => { const h = Math.cos(st.lift) * dist; o[0] = RIG.goose[0] + Math.sin(st.boom) * h; o[1] = RIG.goose[1] + dy + Math.sin(st.lift) * dist; o[2] = RIG.goose[2] + Math.cos(st.boom) * h; return o; };
   const deckFloor = (x, z) => deckY(clamp(sOfZ(z), 0.01, 0.98), x) + 0.012;
   let mooringWorld = null;
 
@@ -208,11 +213,12 @@ export function createRig(model, scene) {
       const Ln = s.L;
       // yelken şekil durumu
       st.t = t; st.boom = s.boom; st.side = Math.sign(s.camber) || Math.sign(s.boom) || 1; st.twist = s.twist * DEG;
-      st.camber = s.camber; st.depth = s.depthMain; st.draft = clamp(s.draft, 0.3, 0.6); st.drop = clamp(1 - Ln.halyard, 0, 0.97); st.luff = s.luffMain * Math.min(1, s.aws / 4);
+      st.camber = s.camber; st.depth = s.depthMain; st.depthLow = s.depthLow; st.depthUp = s.depthUp; st.draft = clamp(s.draft, 0.3, 0.6); st.drop = clamp(1 - Ln.halyard, 0, 0.97); st.luff = s.luffMain * Math.min(1, s.aws / 4);
+      st.lift = s.boomLift; st.wrinkle = s.wrinkle * Math.min(1, Math.abs(s.camber) * 1.5);
       const needReef = Ln.halyard < 0.93; st.reefSlack = needReef ? 1 - (Ln.halyard > 0.78 ? Ln.reef1 : Ln.reef2) : 0;
       st.jib = s.jib; st.jside = Math.sign(s.jibCamber) || Math.sign(s.jib) || 1; st.jcamber = s.jibCamber; st.jdepth = s.depthJib; st.jluff = s.luffJib * Math.min(1, s.aws / 4);
       st.out = clamp(1 - Ln.furl, 0, 1); st.jtwist = (0.12 + 0.25 * clamp(Math.abs(s.jib) / 1.2, 0, 1));
-      boom.rotation.y = s.boom;
+      boom.rotation.y = s.boom; boom.rotation.x = -st.lift;
       const mainUp = Ln.halyard > 0.04, jibUp = st.out > 0.04;
       main.mesh.visible = mainUp; jib.mesh.visible = jibUp;
       if (mainUp) fillSail(main, mainPoint, st.drop, 1, (u, v) => u * mainChord(v) / RIG.mainFoot);
@@ -313,7 +319,7 @@ export function createRig(model, scene) {
         const trim = isJib ? s.trimJib : s.trimMain;
         let lift = 0, stall = 0;
         if (isJib) { if (q.side === wSide) lift = smoothstep(-2.5, -6.5, trim); else stall = smoothstep(5, 10, trim); }
-        else stall = smoothstep(5, 11, trim) + smoothstep(0.85, 1.0, 1 - s.twist / 24) * 0.3;
+        else stall = Math.min(1, smoothstep(5, 11, trim) + smoothstep(1.5, 6, s.twistOpt - s.twist) * (0.35 + 0.65 * q.v));
         const calm = 1 - wind, off = q.side * 0.012;
         for (let i = 0; i <= SEG; i++) {
           const f = i / SEG, len = 0.19 * f;

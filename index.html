@@ -7,7 +7,7 @@
 <meta name="claude:search" content="Üç boyutlu gerçekçi yelkenli simülatörü. Şamandıradan ayrılır, mandarla yelken basar, ıskota, bumba baskısı, kıç ıstralya gibi her halatı parmağınla çekerek tekneyi rüzgârda yürütürsün; başında adım adım yelken eğitimi var. Okyanus, gökyüzü, sis ve ışın izlemeli yansımalarla sinematik görünür. Yelken oyunu, sailing simulator, tekne simülasyonu.">
 <!-- pwa:start  Bu blok yalnızca bağımsız sitede vardır; Claude içindeki sürüm için tools/artifact.py çıkarır. -->
 <meta name="description" content="Üç boyutlu gerçekçi yelkenli simülatörü: her halat elinde, başında adım adım yelken eğitimi var.">
-<meta name="meltem-version" content="30.12.2026 13:04" data-build="22af3ce3d5dc3c2b-301220261304">
+<meta name="meltem-version" content="30.12.2026 13:54" data-build="bde251e6d3f7f189-301220261354">
 <meta name="theme-color" content="#06121c">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -110,6 +110,7 @@ body.info #ctl, body.info #drawer, body.info #trim, body.info #b-lines, body.inf
 .tb.pri { background: var(--signal); border-color: var(--signal); color: #1b0d05; }
 #toast { position: absolute; z-index: 4; left: 50%; bottom: calc(242px + var(--sb)); transform: translateX(-50%); font-family: var(--inst); font-weight: 600; font-size: 18px; letter-spacing: 0.5px; text-align: center; width: max-content; max-width: min(80vw, 330px); background: rgba(7, 19, 29, 0.62); padding: 5px 12px; border-radius: 8px; opacity: 0; transition: opacity 0.25s; pointer-events: none; }
 #toast.show { opacity: 1; } #toast.warn { color: #ffb38f; } #toast.ok { color: #d7ffe9; } #toast.crew { font-size: 16px; font-weight: 500; }
+#toast.cap { font-size: 15.5px; letter-spacing: 0.3px; line-height: 1.25; transition: none; background: rgba(7, 19, 29, 0.78); }      /* çekilen halatın o anki etkisi */
 #marker { position: absolute; left: 0; top: 0; width: 68px; text-align: center; pointer-events: none; font-family: var(--inst); font-weight: 600; font-size: 14px; letter-spacing: 0.6px; display: none; will-change: transform; }
 #marker i { display: block; width: 14px; height: 14px; border: 2px solid var(--signal); border-radius: 50%; margin: 0 auto 2px; box-shadow: 0 0 0 2px rgba(0, 0, 0, 0.35); }
 #labels { position: absolute; inset: 0; pointer-events: none; overflow: hidden; display: none; }
@@ -165,7 +166,7 @@ body.info #ctl, body.info #drawer, body.info #trim, body.info #b-lines, body.inf
 #drawer .rope .rl { font-size: 11.5px; letter-spacing: 0.5px; }
 #drawer .rope .rt { height: 80px; touch-action: pan-x; }
 </style>
-<div id="trim" class="sh"><span>ANA</span><b id="tr-m">—</b><span>FLOK</span><b id="tr-j">—</b></div>
+<div id="trim" class="sh"><span>ANA</span><b id="tr-m">—</b><span>FLOK</span><b id="tr-j">—</b><span>TORBA</span><b id="tr-d">—</b><span>BURK.</span><b id="tr-t">—</b></div>
 <button class="tb" id="b-lines" aria-expanded="false">Halatlar</button>
 <div id="drawer"><div class="scr" id="drawer-scr"></div></div>
 <div id="ctl">
