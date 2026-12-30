@@ -10,8 +10,9 @@ Sitenin adresini Safari'de aç → Paylaş → Ana Ekrana Ekle → Ekle. Simgede
 
 - `index.html`: sayfa, arayüz ve stil
 - `js/`: oyun (fizik, tekne modeli, arma, deniz, gökyüzü, ışın izleme, arayüz, eğitim, ses)
-- `js/geodata.js`, `js/geo.js`, `js/terrain.js`, `js/chart.js`: Saronik haritası (kıyı verisi, arazi, harita ekranı); ayrıntı aşağıda
-- `tools/geo/`: harita verisini üreten betikler; `vendor/gshhg/`: kıyı verisinin kaynağı ve lisansı
+- `js/geodem.js`, `js/geodata.js`, `js/geo.js`, `js/terrain.js`, `js/chart.js`: Saronik haritası (ölçülmüş yükseklik, kıyı, arazi, harita ekranı); ayrıntı aşağıda
+- `js/prims.js`, `js/town.js`, `js/landmarks.js`: evler, ağaçlar, gölge haritası, fenerler ve tapınaklar
+- `tools/geo/`: harita verisini üreten betikler; `vendor/srtm/NOTICE.txt`: veri kaynakları ve yapılan değişiklikler
 - `vendor/three.module.min.js`: three.js r170 (MIT lisansı: `vendor/THREE-LICENSE.txt`)
 - `sw.js`, `manifest.webmanifest`, `icons/`, `splash/`: ana ekran uygulaması, çevrimdışı önbellek ve güncelleme
 - `tools/stamp.py`: sürüm damgası; her yayından önce çalıştırılır
@@ -22,18 +23,21 @@ Sitenin adresini Safari'de aç → Paylaş → Ana Ekrana Ekle → Ekle. Simgede
 ## Harita (Saronik Körfezi)
 
 - Koordinat: x doğu, z güney, metre; başlangıç 37,65°K 23,50°D (enine Merkator, WGS84). Oyun alanı 112 × 112 km.
-- Kıyı çizgisi gerçek veridir: GSHHG tam çözünürlük (Wessel & Smith, LGPL; `vendor/gshhg/NOTICE.txt`). Kaynak yaklaşık 250 m'lik basamaklı olduğu için yumuşatılır; küçük limanlar veride yoktur. Pire ana limanı, Zea, Mikrolimano, Poros boğazı ve Hydra limanı `tools/geo/places.py` içindeki `CUTS` ile elle açılmıştır.
-- Arazi ölçülmüş yükseklik verisi değildir: `tools/geo/places.py` içindeki zirvelerin bilinen yüksekliklerinden, kıyıya uzaklıktan ve akış birikimiyle oyulan vadilerden üretilir (`js/geo.js`).
-- Deniz derinliği kıyıya uzaklıktan türetilir (gerçek harita derinliği değil). Karaya oturma ve sığ su uyarısı bu türetilmiş derinliğe göredir.
+- Yükseklik ölçülmüş veridir: SRTM 3″ (NASA/USGS, yaklaşık 90 m; `vendor/srtm/NOTICE.txt`). Dağlar, vadiler ve burunlar gerçek biçimindedir; zirve yükseklikleri haritada veriden okunur. Verinin altındaki ince doku (kaya, taş) görünüm içindir.
+- Kıyı çizgisi aynı verinin kara/deniz ayrımından çıkar ve yumuşatılır. 100 m'den dar koylar, rıhtımlar ve mendirekler veride yoktur; Zea, Mikrolimano ve Hydra limanı bilinen yerlerine elle açılır (`tools/geo/places.py`, `CUTS`).
+- Su kenarı: kıyıya uzaklık alanından keskin çizilir; yerleşimde rıhtım duvarı, başka yerde kaya basamağı (`js/terrain.js`).
+- Deniz derinliği ölçüm değildir: kıyı ne kadar dikse su o kadar çabuk derinleşir, liman içleri derindir (`js/geo.js`). Karaya oturma ve sığ su uyarısı bu türetilmiş derinliğe göredir.
+- Yerleşimler: yerleri ve mimari biçemleri `tools/geo/places.py` içindedir (`TOWNS`); evler arazinin eğimine oturtulur, yamaçta aşağıya, kıyıda denize bakar. Tek tek gerçek binalar değildir. Ağaçlar bitki örtüsü haritasından dikilir. Evler ve ağaçlar yere ve birbirine gölge düşürür (üstten çizilen yükseklik haritasında güneşe doğru yürüyerek; `js/town.js`, `js/prims.js`).
+- Fenerler: yerleri ve ışık karakterleri gerçek (The Lighthouse Directory); gece karakterine göre çakar, haritada işaretiyle görünür. Nirengi yapıları: Sounion'da Poseidon Tapınağı, Egina'da Aphaia Tapınağı ve Kolona, Atina'da Parthenon, Poros saat kulesi, Hydra manastırının çan kulesi ve değirmenler (`js/landmarks.js`).
 - Deniz durumu rüzgârüstündeki açık su mesafesine (fetch) göre sınırlanır: kıyı altında ve limanda su düzdür, açıldıkça dalga büyür.
 - Görüntü başlangıcı tekneyle birlikte 1000 m'lik adımlarla kayar (tek duyarlıklı gölgelendiricilerde ince dokular bozulmasın diye); harita, dalga fazları ve kayıt mutlak konumu kullanır.
 - Konum 15 saniyede bir ve sayfa kapanırken tarayıcıya kaydedilir (`meltem.voyage`); açılışta "Seyre devam et" çıkar.
 
-Veriyi yeniden üretmek için (`pip install numpy scipy pillow shapely pyproj contourpy basemap-data-hires`):
+Veriyi yeniden üretmek için (`pip install numpy scipy pillow shapely pyproj contourpy`; SRTM karoları `vendor/srtm/NOTICE.txt` içindeki kaynaktan):
 
 ```
-python3 tools/geo/extract.py <.../basemap_data/gshhs_f.dat> <.../basemap_data/gshhsmeta_f.dat> /tmp/saronic_raw.json
-python3 tools/geo/build.py /tmp/saronic_raw.json js/geodata.js /tmp/onizleme
+python3 tools/geo/dem.py <.hgt karolarının klasörü> /tmp/saronik_dem
+python3 tools/geo/build.py /tmp/saronik_dem js /tmp/onizleme
 ```
 
 ## Geliştirme
@@ -55,7 +59,8 @@ MELTEM_ROOT="$(pwd)" python3 tools/tests/t_flow.py     # eğitimin baştan sona 
 MELTEM_ROOT="$(pwd)" python3 tools/tests/t_ui.py       # dokunma ve menü etkileşimleri
 MELTEM_ROOT="$(pwd)" python3 tools/tests/t_touch.py    # ham dokunma hareketleri
 MELTEM_ROOT="$(pwd)" python3 tools/tests/t_chart.py     # harita ekranı, hedef, kayan merkez, kayıt ve devam
-MELTEM_ROOT="$(pwd)" python3 tools/tests/t_map.py       # Pire, Egina, Hydra, Poros görüntüleri
+MELTEM_ROOT="$(pwd)" python3 tools/tests/t_map.py       # Pire, Egina, Hydra, Poros görüntüleri (başka görünümler: mkviews.py)
+MELTEM_ROOT="$(pwd)" python3 tools/tests/t_lights.py    # fenerlerin çakma düzeni ışık karakterine uyuyor mu
 MELTEM_ROOT="$(pwd)" python3 tools/tests/t_live.py     # gerçek döngüyle açılış
 MELTEM_ROOT="$(pwd)" python3 tools/tests/t_safe.py dikey   # çentik paylarıyla düzen (yatay için: yatay)
 node tools/tests/trim_table.mjs                         # her ince ayar halatının hız, yatma ve dümene etkisi (tarayıcı gerekmez)

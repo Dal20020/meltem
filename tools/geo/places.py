@@ -1,6 +1,9 @@
-"""Saronik Körfezi: yer adları, zirveler ve yerleşimler (enlem, boylam). build.py bunları yerel metreye çevirir.
+"""Saronik Körfezi: yer adları, zirve adları, yerleşimler, fenerler ve nirengi yapıları (enlem, boylam).
+build.py bunları yerel metreye çevirir ve ölçülmüş yükseklik verisine (SRTM) oturtur.
 
-Zirve yükseklikleri bilinen değerlerdir; konumlar yaklaşık (±1 km). Arazi bu zirvelerden üretilir (ölçülmüş yükseklik verisi değil).
+Konumlar yaklaşık verilmiştir (±birkaç yüz metre); build.py zirveleri en yakın gerçek tepeye, fenerleri burnun ucuna taşır.
+Fener ışık karakterleri: Russ Rowlett, The Lighthouse Directory (Lighthouses of Southern Greece), 30.12.2026'da okundu.
+Kırmızı/beyaz sektörlü fenerlerin sektör sınırları kaynakta yoktur; oyunda bu fenerler her yönden beyaz görünür.
 """
 
 # ad, enlem, boylam, tür, önem (1 en önemli), hedef olarak seçilebilir mi
@@ -49,73 +52,12 @@ PLACES = [
 ]
 
 # ad, enlem, boylam, yükseklik (m), büyük yarıçap (km), küçük yarıçap (km), büyük eksenin pusula yönü (°)
-PEAKS = [
-    # Attika
-    ('Ymittos', 37.944, 23.816, 1026, 6.5, 2.0, 12),
-    ('Güney Ymittos', 37.872, 23.805, 770, 3.5, 1.6, 12),
-    ('Aigaleo', 38.005, 23.635, 468, 5.0, 1.4, 48),
-    ('Likavittos', 37.982, 23.743, 277, 0.55, 0.45, 0),
-    ('Akropolis', 37.9715, 23.7267, 156, 0.28, 0.2, 80),
-    ('Filopappu', 37.967, 23.721, 147, 0.4, 0.3, 0),
-    ('Turkovunya', 38.010, 23.760, 338, 1.5, 0.7, 20),
-    ('Kastella', 37.9395, 23.6565, 87, 0.42, 0.34, 0),
-    ('Pire yarımadası', 37.9330, 23.6330, 45, 1.1, 0.6, 70),
-    ('Kavuri', 37.823, 23.775, 120, 1.6, 1.0, 20),
-    ('Vari tepeleri', 37.835, 23.815, 330, 2.6, 1.6, 20),
-    ('Paneio', 37.785, 23.935, 648, 4.0, 2.4, 20),
-    ('Merenta', 37.855, 23.955, 613, 3.0, 2.0, 30),
-    ('Attika Olimposu', 37.745, 23.925, 487, 2.6, 1.8, 0),
-    ('Lavreotiki', 37.700, 24.010, 356, 3.5, 2.4, 10),
-    ('Sounion', 37.6506, 24.0244, 65, 0.30, 0.22, 20),
-    ('Makronisos', 37.705, 24.118, 281, 6.0, 1.3, 12),
-    ('Patroklos', 37.652, 23.948, 240, 1.1, 0.9, 80),
-    ('Fleves', 37.770, 23.762, 85, 0.6, 0.45, 30),
-    ('Ag. Georgios', 37.470, 23.928, 300, 3.0, 1.0, 135),
-    ('Atina havzası', 37.990, 23.720, 110, 7.0, 5.0, 30),
-    ('Penteli etekleri', 38.060, 23.860, 700, 5.0, 3.5, 60),
-    # Salamis ve Megaris
-    ('Mavrovuni (Salamis)', 37.905, 23.465, 365, 3.8, 2.6, 60),
-    ('Kuzey Salamis', 37.990, 23.425, 260, 3.2, 2.1, 70),
-    ('Doğu Salamis', 37.935, 23.505, 200, 2.6, 1.7, 20),
-    ('Batı Salamis', 37.935, 23.405, 250, 3.0, 1.8, 100),
-    ('Psyttaleia', 37.941, 23.588, 40, 0.8, 0.35, 70),
-    ('Geraneia', 38.020, 23.130, 1351, 9.0, 4.0, 82),
-    ('Kakia Skala', 37.985, 23.265, 650, 4.0, 2.8, 80),
-    ('Pateras etekleri', 38.090, 23.330, 900, 6.0, 3.5, 80),
-    ('Megara tepeleri', 38.030, 23.400, 300, 3.5, 2.0, 80),
-    # Korint ve Argolis kıyısı
-    ('Oneia', 37.885, 22.985, 562, 5.5, 1.5, 85),
-    ('Sofiko dağları', 37.800, 23.050, 720, 5.5, 3.5, 30),
-    ('Korfos sırtı', 37.745, 23.085, 520, 3.5, 2.2, 10),
-    ('Arachnaio', 37.667, 22.955, 1199, 7.5, 3.0, 85),
-    ('Epidavros dağları', 37.700, 23.060, 820, 5.0, 3.2, 40),
-    ('Epidavros kıyı sırtı', 37.610, 23.110, 560, 4.5, 3.0, 150),
-    ('Ortholithi', 37.550, 23.215, 1107, 5.0, 2.8, 100),
-    ('Didyma', 37.470, 23.180, 1121, 5.0, 3.2, 60),
-    ('Aderes', 37.435, 23.360, 721, 9.0, 3.2, 82),
-    ('Skyli sırtı', 37.440, 23.495, 420, 3.4, 2.2, 82),
-    ('Ermioni sırtı', 37.415, 23.275, 520, 4.2, 2.6, 80),
-    ('Kranidi tepeleri', 37.375, 23.165, 300, 4.5, 2.6, 30),
-    ('Porto Heli', 37.315, 23.125, 110, 2.5, 1.6, 40),
-    ('Argolis içi', 37.560, 22.980, 700, 8.0, 5.0, 0),
-    # Adalar
-    ('Oros (Egina)', 37.7045, 23.4935, 532, 3.2, 2.8, 70),
-    ('Egina yaylası', 37.752, 23.505, 290, 4.5, 3.5, 80),
-    ('Egina batı', 37.735, 23.455, 150, 3.0, 2.2, 0),
-    ('Moni', 37.689, 23.428, 187, 0.9, 0.6, 100),
-    ('Angistri', 37.690, 23.340, 275, 2.8, 2.0, 60),
-    ('Methana (Helona)', 37.615, 23.355, 740, 4.2, 3.8, 0),
-    ('Methana kuzey', 37.640, 23.345, 560, 2.8, 2.4, 0),
-    ('Poros (Vigla)', 37.523, 23.482, 358, 4.2, 2.2, 78),
-    ('Poros (Sferia)', 37.4995, 23.4545, 80, 0.6, 0.45, 60),
-    ('Eros (Hydra)', 37.3275, 23.470, 588, 5.5, 2.3, 66),
-    ('Hydra batı', 37.312, 23.405, 500, 4.0, 2.0, 66),
-    ('Hydra doğu', 37.356, 23.545, 400, 4.0, 1.7, 72),
-    ('Hydra Zourva', 37.366, 23.575, 300, 2.0, 1.2, 72),
-    ('Dokos', 37.337, 23.335, 308, 3.0, 1.6, 85),
-    ('Spetses', 37.252, 23.128, 245, 3.4, 2.6, 135),
-    ('Spetsopoula', 37.218, 23.165, 90, 1.0, 0.7, 140),
-    ('Trikeri', 37.270, 23.292, 120, 1.0, 0.7, 30),
+# Haritada adı ve ölçülmüş yüksekliği gösterilen zirveler: ad, enlem, boylam (yaklaşık), arama yarıçapı km (build.py bu çevredeki en yüksek noktaya taşır)
+SUMMITS = [
+    ('Ymittos', 37.944, 23.816, 2.0), ('Aigaleo', 38.005, 23.635, 3.0), ('Geraneia', 38.020, 23.130, 3.0),
+    ('Arachnaio', 37.667, 22.955, 6.0), ('Ortholithi', 37.550, 23.215, 5.0), ('Didyma', 37.470, 23.180, 6.0), ('Aderes', 37.435, 23.360, 5.0),
+    ('Mavrovuni', 37.905, 23.465, 2.0), ('Oros', 37.7045, 23.4935, 2.0), ('Helona', 37.615, 23.355, 2.5), ('Vigla', 37.523, 23.482, 2.0),
+    ('Eros', 37.3275, 23.470, 2.5), ('Dokos', 37.337, 23.335, 2.5), ('Spetses', 37.252, 23.128, 3.0), ('Paneio', 37.785, 23.935, 4.0),
 ]
 
 # ad, enlem, boylam, yarıçap (km), yoğunluk (0..1), biçem
@@ -164,12 +106,43 @@ TOWNS = [
 
 # Yumuşatmanın kapattığı ya da kaynak veride hiç olmayan liman ağızları ve havuzları: elle açılır (yerel metre: x doğu, z güney).
 # ('kanal', x1, z1, x2, z2, genişlik) ya da ('havuz', x, z, yarıçap). Konumlar bilinen coğrafyaya göre yaklaşık yerleştirilmiştir.
+# Veride (90 m) görünmeyen ya da kapalı kalan liman havuzları: elle açılır. Yerel metre (x doğu, z güney).
+#   ('havuz', x, z, yarıçap)   ('kanal', x1, z1, x2, z2, genişlik)
 CUTS = [
-    ('kanal', 11380, -32270, 12080, -32450, 250),      # Pire ana liman ağzı
-    ('havuz', 13099, -31690, 175), ('kanal', 13099, -31690, 13210, -31330, 115),      # Zea (Paşalimanı)
-    ('havuz', 14198, -31840, 150), ('kanal', 14198, -31840, 14230, -31560, 130),      # Mikrolimano
-    ('kanal', -3640, 17010, -3080, 17570, 230),        # Poros boğazı (Poros kasabası ile Galatas arası)
-    ('havuz', -3012, 33080, 118), ('kanal', -3012, 33080, -3012, 32880, 105),          # Hydra limanı
+    ('havuz', 13060, -31730, 170), ('kanal', 13060, -31730, 13200, -31380, 105),      # Zea (Paşalimanı)
+    ('havuz', 14198, -31840, 140), ('kanal', 14198, -31840, 14240, -31600, 115),      # Mikrolimano
+    ('havuz', -3008, 33250, 108), ('kanal', -3008, 33250, -3008, 33080, 92),           # Hydra limanı (veride çentik var; genişletilir)
+]
+
+# Fenerler. Karakter ve yapı bilgisi The Lighthouse Directory'den; konum burnun adına göre kıyı verisinde bulunur.
+#   ad, enlem, boylam (yaklaşık), arama yarıçapı m, burnun baktığı yön ° (None: en yakın kıyı),
+#   karakter (harita yazısı), renk, grup çakma sayısı, periyot s, uzun çakma süresi s (yoksa None), odak yüksekliği m,
+#   kule ('yuvarlak' | 'kare'), kule boyu m, kule rengi, kubbe rengi, bekçi evi var mı, sınıf ('ana' | 'liman')
+LIGHTS = [
+    ('Psyttaleia', 37.9410, 23.5880, 1500, 105, 'Fl(2) W 15s 47m', 'W', 2, 15, None, 47, 'yuvarlak', 14, 'beyaz', 'yeşil', False, 'ana'),
+    ('Zourva', 37.3660, 23.5800, 2600, 60, 'Fl(3) W 20s 36m 17M', 'W', 3, 20, None, 36, 'kare', 9, 'taş', 'yeşil', True, 'ana'),
+    ('Dana', 37.5170, 23.4220, 3000, 270, 'Fl WR 4s 31m', 'W', 1, 4, None, 31, 'kare', 9, 'taş', 'kırmızı', False, 'ana'),
+    ('Dokos', 37.3370, 23.3450, 2600, 80, 'Fl(2) WR 12s 23m', 'W', 2, 12, None, 23, 'yuvarlak', 9, 'taş', 'beyaz', True, 'ana'),
+    ('Spetses', 37.2635, 23.1695, 700, 50, 'Fl WR 5s 27m', 'W', 1, 5, None, 27, 'yuvarlak', 10, 'beyaz', 'yeşil', False, 'ana'),
+    ('Koghi', 37.8720, 23.4550, 2600, 170, 'Fl W 4s 33m', 'W', 1, 4, None, 33, 'yuvarlak', 12, 'taş', 'yeşil', False, 'ana'),
+    ('Plakakia', 37.7550, 23.4200, 1500, 290, 'Fl(2) W 15s 11m', 'W', 2, 15, None, 11, 'yuvarlak', 6, 'beyaz', 'beyaz', False, 'ana'),
+    ('Ag. Georgios', 37.4700, 23.9300, 5000, 135, 'Fl(2) W 15s 145m', 'W', 2, 15, None, 145, 'yuvarlak', 10, 'beyaz', 'beyaz', True, 'ana'),
+    ('Pire güney mendirek', 37.9368, 23.6238, 500, None, 'LFl G 6s 14m', 'G', 1, 6, 2.0, 14, 'yuvarlak', 10, 'beyaz-yeşil', 'yeşil', False, 'liman'),
+    ('Pire kuzey mendirek', 37.9432, 23.6238, 500, None, 'LFl R 6s 14m', 'R', 1, 6, 2.0, 14, 'yuvarlak', 10, 'beyaz-kırmızı', 'kırmızı', False, 'liman'),
+]
+
+# Nirengi yapıları (denizden tanınan): tür, ad, enlem, boylam, yerleştirme ('tepe': R m içindeki en yüksek nokta | 'kıyı': en yakın kıyı, içeri m), R/içeri
+#   tapınak ölçüleri: uzun kenar m, kısa kenar m, sütun boyu m, uzun kenarda/kısa kenarda sütun sayısı, ayakta kalan oran, uzun eksen yönü °
+LANDMARKS = [
+    ('tapınak', 'Poseidon Tapınağı', 37.6502, 24.0246, 'tepe', 260, dict(L=31.1, W=13.5, H=6.1, nl=13, nw=6, ayakta=0.5, yon=110)),
+    ('tapınak', 'Aphaia Tapınağı', 37.7543, 23.5330, 'tepe', 320, dict(L=28.8, W=13.8, H=5.3, nl=12, nw=6, ayakta=0.8, yon=75)),
+    ('tapınak', 'Parthenon', 37.9715, 23.7267, 'tepe', 260, dict(L=69.5, W=30.9, H=10.4, nl=17, nw=8, ayakta=0.9, yon=80)),
+    ('sütun', 'Kolona', 37.7505, 23.4223, 'kıyı', 70, dict(H=8.0)),
+    ('saat kulesi', 'Poros saat kulesi', 37.4990, 23.4553, 'tepe', 230, dict(H=11.0)),
+    ('çan kulesi', 'Hydra manastır çan kulesi', 37.3492, 23.4657, 'kıyı', 45, dict(H=19.0)),
+    ('değirmen', 'Hydra değirmenleri', 37.3510, 23.4630, 'tepe', 150, dict(adet=2)),
+    ('şapel', 'Ag. Nikolaos (Egina)', 37.7455, 23.4262, 'kıyı', 25, dict()),
+    ('şapel', 'Ag. Georgios (Likavittos)', 37.9819, 23.7433, 'tepe', 300, dict()),
 ]
 
 # Bitki örtüsü yoğunluğu (0 çıplak kaya .. 1 sık çam): enlem, boylam, etki yarıçapı (km), değer. Genel bilgiye dayanır.

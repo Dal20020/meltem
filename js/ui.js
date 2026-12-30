@@ -225,7 +225,7 @@ export function initUI(G) {
   }
   $('m-tabs').querySelectorAll('.chip').forEach((b) => b.addEventListener('click', () => { $('m-tabs').querySelectorAll('.chip').forEach((x) => x.classList.toggle('on', x === b)); document.querySelectorAll('.pane').forEach((p) => p.classList.toggle('show', p.id === b.dataset.pane)); refreshMenu(); }));
   function refreshMenu() {
-    const c = G.world.counts, total = c.marks + c.boats + c.gulls + 60;
+    const c = G.world.counts, total = c.marks + c.boats + c.gulls + 60 + (G.towns ? G.towns.count : 0);
     $('g-stat').textContent = `İç çizim ${G.stats.res || ''} · ${Math.round(G.fps)} kare/sn${G.stats.refresh === 30 ? ' (tarayıcı 30\'a sınırlıyor: düşük güç modu olabilir)' : ''} · ${total} instanced nesne · ${G.stats.particles || 0} parçacık. Kare hızı düşerse iç çözünürlük kendiliğinden iner, toparlanınca yükselir.`;
     $('s-best').textContent = G.course.best ? `En iyi rota süren: ${G.fmtTime(G.course.best)}` : 'Rota: dört turuncu şamandırayı sırayla dön, bağlama şamandırasına geri gel.';
     marks.forEach((m) => m());

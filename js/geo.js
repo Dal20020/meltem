@@ -1,9 +1,10 @@
-// Saronik Körfezi: gerçek kıyı çizgisi, kıyıya uzaklık alanı, bilinen zirvelerden üretilen arazi, yer adları, enlem/boylam.
-// Kıyı çizgisi veriden gelir (js/geodata.js). Arazi yüksekliği ölçüm değildir: zirvelerin bilinen yükseklikleri ve
-// kıyıya uzaklıktan üretilir. Deniz derinliği de kıyıya uzaklıktan türetilir (gerçek harita derinliği değil).
+// Saronik Körfezi: ölçülmüş yükseklik (SRTM, yaklaşık 90 m) ve ondan çıkan kıyı çizgisi, kıyıya uzaklık alanı, yer adları, enlem/boylam.
+// Kıyı çizgisi js/geodata.js, yükseklik js/geodem.js içindedir. Verinin altındaki ince doku (kaya, taş) ölçüm değildir, görünüm içindir.
+// Deniz derinliği ölçüm değildir: kıyıya uzaklıktan türetilir (gerçek harita derinliği değil).
 // Koordinatlar: x doğu, z güney, metre; başlangıç 37.65°K 23.50°D (enine Merkator, WGS84).
 import { THREE, uni, DEG, clamp, smoothstep, mulberry32 } from './lib.js';
 import { GEO, GEO_KIYI } from './geodata.js';
+import { DEM_N, DEM_B64 } from './geodem.js';
 
 export const GEO_N = 2048;
 
@@ -51,6 +52,26 @@ export function decodeRings() {
     rings.push({ n, hole: c < 0, pts, bb: [x0, z0, x1, z1] });
   }
   return rings;
+}
+
+// Yükseklik verisini aç (kodlama: tools/geo/build.py encode_dem). Her hücre sol + üst − sol üst kestiriminden farkıyla yazılıdır.
+export function decodeDem() {
+  const bin = atob(DEM_B64), n = DEM_N, q = new Float32Array(n * n), T = n * n;
+  let i = 0, k = 0;
+  const rv = () => { let v = 0, sft = 0, c; do { c = bin.charCodeAt(i++); v |= (c & 127) << sft; sft += 7; } while (c > 127); return v; };
+  while (k < T) { const v = rv(); if (v === 0) k += rv() + 1; else q[k++] = (v & 1) ? -((v + 1) >> 1) : (v >> 1); }
+  for (let x = 1; x < n; x++) q[x] += q[x - 1];
+  for (let j = 1; j < n; j++) { const o = j * n; q[o] += q[o - n]; for (let x = 1; x < n; x++) q[o + x] += q[o + x - 1] + q[o + x - n] - q[o + x - n - 1]; }
+  return q;
+}
+// n×n ızgarayı N×N'ye büyüt (Catmull-Rom, iki geçiş): veri noktaları korunur, aralar düzgün dolar
+function upsample(src, n, N) {
+  const idx = new Int32Array(N), w = new Float32Array(N * 4), tmp = new Float32Array(n * N), out = new Float32Array(N * N);
+  for (let x = 0; x < N; x++) { const f = (x + 0.5) * n / N - 0.5, i = Math.floor(f), t = f - i, t2 = t * t, t3 = t2 * t; idx[x] = i; w[x * 4] = -0.5 * t + t2 - 0.5 * t3; w[x * 4 + 1] = 1 - 2.5 * t2 + 1.5 * t3; w[x * 4 + 2] = 0.5 * t + 2 * t2 - 1.5 * t3; w[x * 4 + 3] = -0.5 * t2 + 0.5 * t3; }
+  const cl = (v) => v < 0 ? 0 : v > n - 1 ? n - 1 : v;
+  for (let j = 0; j < n; j++) { const o = j * n, p = j * N; for (let x = 0; x < N; x++) { const i = idx[x], q = x * 4; tmp[p + x] = src[o + cl(i - 1)] * w[q] + src[o + cl(i)] * w[q + 1] + src[o + cl(i + 1)] * w[q + 2] + src[o + cl(i + 2)] * w[q + 3]; } }
+  for (let y = 0; y < N; y++) { const i = idx[y], q = y * 4, a = cl(i - 1) * N, b = cl(i) * N, c = cl(i + 1) * N, d = cl(i + 2) * N, p = y * N; for (let x = 0; x < N; x++) out[p + x] = tmp[a + x] * w[q] + tmp[b + x] * w[q + 1] + tmp[c + x] * w[q + 2] + tmp[d + x] * w[q + 3]; }
+  return out;
 }
 
 // Tek boyutlu karesel uzaklık dönüşümü (Felzenszwalb & Huttenlocher)
@@ -111,52 +132,47 @@ export function createGeo() {
   for (let i = 0; i < NN; i++) sd[i] = (Math.sqrt(outer[i]) - Math.sqrt(inner[i])) * cell;
   outer = inner = null;
 
-  // ---- arazi: zirveler + kıyıdan içeri yükselen taban + sırtlı gürültü ----
-  const P = new Float32Array(NN), core = new Float32Array(NN), PL = new Float32Array(NN);
-  // Komşu zirvelerin etekleri üst üste binince tepe noktaları şişer: her zirvenin genliği, kendi merkezinde
-  // toplam alan bilinen yüksekliğe eşit olacak biçimde ayarlanır.
-  const pks = GEO.zirveler.map((p) => p.slice()), amp = pks.map((p) => p[2]);
-  const fieldAt = (x, z) => { let sum = 0; pks.forEach((q, i) => { const sa = Math.sin(q[5] * DEG), ca = Math.cos(q[5] * DEG), dx = x - q[0], dz = z - q[1], u = (dx * sa - dz * ca) / q[3], v = (dx * ca + dz * sa) / q[4], gq = amp[i] * Math.exp(-(u * u + v * v)); sum += gq * gq * Math.sqrt(gq); }); return Math.pow(sum, 0.4); };
-  for (let it = 0; it < 6; it++) pks.forEach((q, i) => { amp[i] *= q[2] / Math.max(1, fieldAt(q[0], q[1])); });
-  pks.forEach((q, i) => { q[2] = amp[i]; });
-  for (const pk of pks) {
-    const [px, pz, ph, ra, rb, az] = pk, sa = Math.sin(az * DEG), ca = Math.cos(az * DEG), R = 2.6 * Math.max(ra, rb), Lk = clamp(0.14 * rb, 45, 320);       // dar kütlelerde kıyı daha dik yükselir
-    const i0 = Math.max(0, Math.floor((px - R - x0) / cell)), i1 = Math.min(N - 1, Math.ceil((px + R - x0) / cell));
-    const j0 = Math.max(0, Math.floor((pz - R - z0) / cell)), j1 = Math.min(N - 1, Math.ceil((pz + R - z0) / cell));
-    for (let j = j0; j <= j1; j++) {
-      const dz = z0 + (j + 0.5) * cell - pz;
-      for (let i = i0; i <= i1; i++) {
-        const k = j * N + i; if (sd[k] > 0) continue;
-        const dx = x0 + (i + 0.5) * cell - px, u = (dx * sa - dz * ca) / ra, v = (dx * ca + dz * sa) / rb, e = u * u + v * v;
-        if (e > 6.5) continue;
-        const gq = ph * Math.exp(-e), g25 = gq * gq * Math.sqrt(gq); P[k] += g25; PL[k] += g25 * Lk;
-        const c = Math.exp(-3.2 * e); if (c > core[k]) core[k] = c;
-      }
-    }
-  }
-  // Yarım çözünürlükte (110 m) gürültü: geniş dalgalanma (2 km), orta (800 m ve 350 m)
-  const M2 = N >> 1, MM = M2 * M2, nA = new Float32Array(MM), nB = new Float32Array(MM), fine = new Float32Array(MM);
-  splineNoise(M2, 20, 11, nA, 1.0); splineNoise(M2, 7.5, 12, nB, 1.0); splineNoise(M2, 3.2, 13, nB, 0.55);
-  splineNoise(M2, 9, 21, fine, 0.5); splineNoise(M2, 4.2, 22, fine, 0.3);
+  // ---- arazi: ölçülmüş yükseklik (SRTM) + verinin çözünürlüğünün altındaki ince doku ----
+  const dem = upsample(decodeDem(), DEM_N, N);
+  // Yarım çözünürlükte (110 m) düzgün gürültü: bitki örtüsü dağılımı (nB) ve ince yüzey dokusu (fine)
+  const M2 = N >> 1, MM = M2 * M2, nB = new Float32Array(MM), fine = new Float32Array(MM);
+  splineNoise(M2, 7.5, 12, nB, 1.0); splineNoise(M2, 3.2, 13, nB, 0.55);
+  splineNoise(M2, 1.6, 21, fine, 0.6); splineNoise(M2, 0.9, 22, fine, 0.4);
   const half = (arr, i, j) => {       // yarım çözünürlüklü ızgaradan çift doğrusal örnek
     const fx = Math.min(M2 - 1.001, Math.max(0, (i - 0.5) * 0.5)), fy = Math.min(M2 - 1.001, Math.max(0, (j - 0.5) * 0.5)), xi = fx | 0, yi = fy | 0, tx = fx - xi, ty = fy - yi, o = yi * M2 + xi;
     return (arr[o] * (1 - tx) + arr[o + 1] * tx) * (1 - ty) + (arr[o + M2] * (1 - tx) + arr[o + M2 + 1] * tx) * ty;
   };
-  const h = new Float32Array(NN), ramp = new Float32Array(NN), dere = new Float32Array(NN);
+  const h = new Float32Array(NN), dere = new Float32Array(NN);
   for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) {
     const k = j * N + i, d = sd[k];
-    if (d > 0) { h[k] = Math.max(-3, -0.08 * d); continue; }
-    const din = -d, B = 14 + Math.min(230, 0.045 * din), b25 = B * B * Math.sqrt(B), R = 1 - Math.exp(-din * (P[k] + b25) / (PL[k] + b25 * 320));
-    const Mm = Math.pow(P[k] + b25, 0.4);
-    const fac = 1 + (0.16 * half(nA, i, j) + 0.09 * half(nB, i, j)) * (1 - core[k]);
-    h[k] = Math.max(0.02 * din, Mm * R * fac); ramp[k] = R;
+    if (d > 0) continue;
+    // Kıyı çizgisinde yükseklik sıfırdan başlar, 60 m içeride veriye kavuşur (veri hücresi 73 m: kıyıdaki yarlar dik kalır).
+    // İnce doku: eğimle artar (kayalık yamaç pürüzlüdür, ova düzdür).
+    const din = -d, il = i > 0 ? k - 1 : k, ir = i < N - 1 ? k + 1 : k, ju = j > 0 ? k - N : k, jd = j < N - 1 ? k + N : k;
+    const sl = Math.hypot(dem[ir] - dem[il], dem[jd] - dem[ju]) / (2 * cell), ramp = 1 - Math.exp(-din / 22);
+    h[k] = Math.max(0.25 + 0.012 * Math.min(din, 150), (dem[k] + half(fine, i, j) * (0.6 + 9 * Math.min(sl, 0.9))) * ramp);
   }
-  // ---- vadiler: su kıyıdan içeri doğru "taşkın" sırasıyla izlenir (çukurda takılmaz), biriken akış kadar oyulur ----
-  // Gerçek akarsu ağı değildir; yamaçlara sırttan kıyıya inen, kollara ayrılan dere yataklarının biçimini verir.
-  // Yarım çözünürlükte hesaplanır, oyma derinliği ince ızgaraya örneklenir.
+  // ---- deniz dibi: ölçüm yok. Kıyı ne kadar dikse su o kadar çabuk derinleşir (yar dibinde derin, kumsal önünde sığ); liman içleri derindir.
+  // Kıyı şeridinin ortalama eğimi yarım çözünürlükte (110 m) hesaplanır ve çevreye yayılır.
+  {
+    let a = new Float32Array(MM), w = new Float32Array(MM), t1 = new Float32Array(MM), t2 = new Float32Array(MM);
+    for (let j = 0; j < M2; j++) for (let i = 0; i < M2; i++) { const k = (j * 2) * N + i * 2, d = sd[k]; if (d <= -50 && d >= -260) { a[j * M2 + i] = h[k] / (20 - d); w[j * M2 + i] = 1; } }
+    const R = 3, blur = (src, dst, step, len, lines, lstep) => { for (let l = 0; l < lines; l++) { const o = l * lstep; let acc = 0; for (let i = -R; i < len; i++) { if (i + R < len) acc += src[o + (i + R) * step]; if (i - R - 1 >= 0) acc -= src[o + (i - R - 1) * step]; if (i >= 0) dst[o + i * step] = acc; } } };
+    blur(a, t1, 1, M2, M2, M2); blur(t1, a, M2, M2, M2, 1); blur(w, t2, 1, M2, M2, M2); blur(t2, w, M2, M2, M2, 1);
+    t1 = t2 = null;
+    const hb = new Uint8Array(MM);
+    for (const p of GEO.yerler) if (p.tur === 'liman' || p.tur === 'marina') { const r = Math.ceil(380 / (cell * 2)), ci = Math.floor((p.x - x0) / (cell * 2)), cj = Math.floor((p.z - z0) / (cell * 2)); for (let j = cj - r; j <= cj + r; j++) for (let i = ci - r; i <= ci + r; i++) if (i >= 0 && j >= 0 && i < M2 && j < M2) hb[j * M2 + i] = 1; }
+    for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) {
+      const k = j * N + i, d = sd[k]; if (d <= 0) continue;
+      const q = (j >> 1) * M2 + (i >> 1), sl = hb[q] ? 0.6 : w[q] > 0.5 ? clamp(a[q] / w[q] * 0.9, 0.035, 0.6) : 0.08;
+      h[k] = -Math.min(1.2 + 120 * (1 - Math.exp(-d / 1400)), 0.4 + d * sl);
+    }
+  }
+  // ---- dere yatakları: su kıyıdan içeri doğru "taşkın" sırasıyla izlenir (çukurda takılmaz), akışın toplandığı yerler bulunur ----
+  // Arazi oyulmaz (vadiler veride vardır); yalnızca bitki örtüsü dere boylarında sıklaşır. Yarım çözünürlükte hesaplanır.
   {
     const M = M2, hh = new Float32Array(MM), isL = new Uint8Array(MM);
-    for (let j = 0; j < M; j++) for (let i = 0; i < M; i++) { const a = (j * 2) * N + i * 2, k = j * M + i; hh[k] = (h[a] + h[a + 1] + h[a + N] + h[a + N + 1]) * 0.25 * (1 + 0.05 * nB[k]) + 1.5 * fine[k]; isL[k] = (sd[a] + sd[a + 1] + sd[a + N] + sd[a + N + 1]) <= 0 ? 1 : 0; }
+    for (let j = 0; j < M; j++) for (let i = 0; i < M; i++) { const a = (j * 2) * N + i * 2, k = j * M + i; hh[k] = (h[a] + h[a + 1] + h[a + N] + h[a + N + 1]) * 0.25; isL[k] = (sd[a] + sd[a + 1] + sd[a + N] + sd[a + N + 1]) <= 0 ? 1 : 0; }
     const fill = new Float32Array(MM), recv = new Int32Array(MM).fill(-1), st = new Uint8Array(MM), heap = new Int32Array(MM), order = new Int32Array(MM);
     let hn = 0, on = 0;
     const push = (k) => { let i = hn++; while (i > 0) { const p = (i - 1) >> 1; if (fill[heap[p]] <= fill[k]) break; heap[i] = heap[p]; i = p; } heap[i] = k; };
@@ -170,18 +186,13 @@ export function createGeo() {
     }
     const acc = new Float32Array(MM);
     for (let q = on - 1; q >= 0; q--) { const k = order[q]; acc[k] += 1; if (recv[k] >= 0) acc[recv[k]] += acc[k]; }
-    let carve = new Float32Array(MM), tmp = new Float32Array(MM);
-    for (let q = 0; q < on; q++) { const k = order[q]; carve[k] = Math.min(150, 20 * (Math.pow(acc[k], 0.40) - 1)); }
+    let wet = new Float32Array(MM), tmp = new Float32Array(MM);
+    for (let q = 0; q < on; q++) { const k = order[q]; wet[k] = Math.min(1, Math.max(0, (Math.pow(acc[k], 0.40) - 1.6) / 3.2)); }
     for (let pass = 0; pass < 2; pass++) {            // dere yatağını yanlara doğru genişlet
-      for (let j = 1; j < M - 1; j++) for (let i = 1; i < M - 1; i++) { const k = j * M + i; tmp[k] = (carve[k] * 2 + carve[k - 1] + carve[k + 1] + carve[k - M] + carve[k + M]) / 6; }
-      const t = carve; carve = tmp; tmp = t;
+      for (let j = 1; j < M - 1; j++) for (let i = 1; i < M - 1; i++) { const k = j * M + i; tmp[k] = (wet[k] * 2 + wet[k - 1] + wet[k + 1] + wet[k - M] + wet[k + M]) / 6; }
+      const t = wet; wet = tmp; tmp = t;
     }
-    for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) {
-      const k = j * N + i; if (sd[k] > 0) continue;
-      const cv0 = half(carve, i, j), hv = h[k], cut = Math.min(0.6 * hv, cv0 * ramp[k] * (1 - 0.45 * core[k]) * Math.min(1, hv / 60));
-      dere[k] = Math.min(1, cv0 / 45);          // dere yatağı: bitki örtüsü burada sıklaşır
-      h[k] = Math.max(0.02 * -sd[k], hv - cut + (2.5 + 0.02 * hv) * half(fine, i, j) * ramp[k]);
-    }
+    for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) { const k = j * N + i; if (sd[k] <= 0) dere[k] = half(wet, i, j); }
   }
   let hmax = 0; for (let k = 0; k < NN; k++) if (h[k] > hmax) hmax = h[k];
 
@@ -194,13 +205,23 @@ export function createGeo() {
   }
   // yerleşimler ince ızgarada doğrudan (küçük kasabalar kaba ızgarada kaybolur)
   const urbF = new Float32Array(NN);
-  for (const t of GEO.yerlesimler) {
-    const R = t.r * 1.9, i0 = Math.max(0, Math.floor((t.x - R - x0) / cell)), i1 = Math.min(N - 1, Math.ceil((t.x + R - x0) / cell)), j0 = Math.max(0, Math.floor((t.z - R - z0) / cell)), j1 = Math.min(N - 1, Math.ceil((t.z + R - z0) / cell));
-    for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) {
-      const k = j * N + i; if (sd[k] > 0) continue;
-      const dx = x0 + (i + 0.5) * cell - t.x, dz = z0 + (j + 0.5) * cell - t.z, v = t.yog * Math.exp(-2.0 * (dx * dx + dz * dz) / (t.r * t.r));
-      if (v > urbF[k]) urbF[k] = v;
-    }
+  // fener ve nirengi yapılarının çevresi: yerleşim sayılmaz, ama arazi burada ince ayrıntı eklemez (yapı zemine otursun)
+  for (const m of GEO.fenerler.concat(GEO.nirengiler)) { const ci = Math.floor((m.x - x0) / cell), cj = Math.floor((m.z - z0) / cell); for (let j = cj - 1; j <= cj + 1; j++) for (let i = ci - 1; i <= ci + 1; i++) if (i >= 0 && j >= 0 && i < N && j < N && sd[j * N + i] <= 0) urbF[j * N + i] = 0.05; }
+  // Bir yerleşimin yoğunluğu yalnızca merkezine karadan bağlı hücrelere yayılır (karşı adaya ya da boğazın öte yakasına taşmaz).
+  {
+    const mark = new Uint16Array(NN), queue = new Int32Array(Math.ceil(Math.PI * Math.pow(Math.max(...GEO.yerlesimler.map((t) => t.r)) * 1.9 / cell + 3, 2)) + 64);
+    GEO.yerlesimler.forEach((t, ti) => {
+      const R = t.r * 1.9, R2 = R * R, ci = clamp(Math.floor((t.x - x0) / cell), 2, N - 3), cj = clamp(Math.floor((t.z - z0) / cell), 2, N - 3);
+      let start = -1, bd = 1e9;
+      for (let j = cj - 6; j <= cj + 6; j++) for (let i = ci - 6; i <= ci + 6; i++) { if (i < 0 || j < 0 || i >= N || j >= N) continue; const k = j * N + i, dd = (i - ci) * (i - ci) + (j - cj) * (j - cj); if (sd[k] <= 0 && dd < bd) { bd = dd; start = k; } }
+      if (start < 0) return;
+      let qh = 0, qt = 0; queue[qt++] = start; mark[start] = ti + 1;
+      while (qh < qt) {
+        const k = queue[qh++], i = k % N, j = (k / N) | 0, dx = x0 + (i + 0.5) * cell - t.x, dz = z0 + (j + 0.5) * cell - t.z, v = t.yog * Math.exp(-2.0 * (dx * dx + dz * dz) / (t.r * t.r));
+        if (v > urbF[k]) urbF[k] = v;
+        for (const q of [k - 1, k + 1, k - N, k + N]) { if (q < 0 || q >= NN || mark[q] === ti + 1 || sd[q] > 0) continue; const qi = q % N; if (Math.abs(qi - i) > 1) continue; const ex = x0 + (qi + 0.5) * cell - t.x, ez = z0 + (((q / N) | 0) + 0.5) * cell - t.z; if (ex * ex + ez * ez > R2) continue; mark[q] = ti + 1; queue[qt++] = q; }
+      }
+    });
   }
   const bil = (arr, n, u, v) => { const fx = clamp(u * n - 0.5, 0, n - 1.001), fy = clamp(v * n - 0.5, 0, n - 1.001), xi = fx | 0, yi = fy | 0, tx = fx - xi, ty = fy - yi, o = yi * n + xi; return (arr[o] * (1 - tx) + arr[o + 1] * tx) * (1 - ty) + (arr[o + n] * (1 - tx) + arr[o + n + 1] * tx) * ty; };
 
@@ -214,8 +235,10 @@ export function createGeo() {
     // 8 bitlik normalde yumuşak yamaçlar şerit şerit görünmesin diye nicemleme rastgele kaydırılır
     nrm[k * 4] = Math.round(clamp(-gx * inv * 0.5 + 0.5, 0, 1) * 255 + dth() - 0.5); nrm[k * 4 + 1] = Math.round(clamp(-gz * inv * 0.5 + 0.5, 0, 1) * 255 + dth() - 0.5);
     const slope = 1 - inv, land = sd[k] <= 0;
-    const vg = land ? clamp((bil(veg, C, (i + 0.5) / N, (j + 0.5) / N) * (0.5 + 1.1 * clamp(half(nB, i, j) * 0.5 + 0.5, 0, 1)) + 0.55 * dere[k]) * (1 - smoothstep(0.32, 0.6, slope)) * (1 - 0.6 * smoothstep(500, 1000, h[k])), 0, 1) : 0;
-    const ub = land ? clamp(urbF[k] * (1 - smoothstep(0.10, 0.34, slope)) * (1 - smoothstep(170, 430, h[k])), 0, 1) : 0;
+    // bitki: bölgesel yoğunluk × dağılım gürültüsü; dere boyları ve kuzeye bakan yamaçlar daha yeşil, sarp ve yüksek yerler çıplak
+    const north = clamp(gz * 2.2, -0.45, 0.6);
+    const vg = land ? clamp((bil(veg, C, (i + 0.5) / N, (j + 0.5) / N) * (0.5 + 1.1 * clamp(half(nB, i, j) * 0.5 + 0.5, 0, 1)) * (1 + north) + 0.5 * dere[k]) * (1 - smoothstep(0.30, 0.58, slope)) * (1 - 0.6 * smoothstep(500, 1000, h[k])), 0, 1) : 0;
+    const ub = land ? (urbF[k] <= 0.05 ? urbF[k] : clamp(urbF[k] * (1 - smoothstep(0.13, 0.36, slope)) * (1 - smoothstep(170, 430, h[k])), 0, 1)) : 0;
     nrm[k * 4 + 2] = Math.round(vg * 255); nrm[k * 4 + 3] = Math.round(ub * 255);
     l0[k * 2] = toH(h[k]); l0[k * 2 + 1] = toH(clamp(sd[k], -30000, 30000));
   }
@@ -239,22 +262,28 @@ export function createGeo() {
   const ntex = new THREE.DataTexture(nrm, N, N, THREE.RGBAFormat, THREE.UnsignedByteType);
   ntex.generateMipmaps = true; ntex.minFilter = THREE.LinearMipmapLinearFilter; ntex.magFilter = THREE.LinearFilter; ntex.wrapS = ntex.wrapT = THREE.ClampToEdgeWrapping; ntex.needsUpdate = true;
   uni('uGeoTex', tex); uni('uGeoNrm', ntex);
+  uni('uOccTex', null); uni('uOccUV', new THREE.Vector4(0, 0, 1, 0));       // yapı ve ağaç gölgeleri (js/town.js doldurur)
   const uv = uni('uGeoUV', new THREE.Vector4(0, 0, 1 / size, cell)).value;
 
   const samp = (arr, x, z) => {
     const fx = clamp((x - x0) / cell - 0.5, 0, N - 1.001), fz = clamp((z - z0) / cell - 0.5, 0, N - 1.001), xi = fx | 0, zi = fz | 0, tx = fx - xi, tz = fz - zi, o = zi * N + xi;
     return (arr[o] * (1 - tx) + arr[o + 1] * tx) * (1 - tz) + (arr[o + N] * (1 - tx) + arr[o + N + 1] * tx) * tz;
   };
+  const chan = (x, z, c) => { const fx = clamp((x - x0) / cell - 0.5, 0, N - 1.001), fz = clamp((z - z0) / cell - 0.5, 0, N - 1.001), xi = fx | 0, zi = fz | 0, tx = fx - xi, tz = fz - zi, o = (zi * N + xi) * 4 + c; return ((nrm[o] * (1 - tx) + nrm[o + 4] * tx) * (1 - tz) + (nrm[o + N * 4] * (1 - tx) + nrm[o + N * 4 + 4] * tx) * tz) / 255; };
   const places = GEO.yerler.map((p) => Object.assign({}, p));
   const geo = {
-    N, size, cell, x0, z0, x1: x0 + size, z1: z0 + size, rings, places, towns: GEO.yerlesimler, peaks: GEO.zirveler, hmax, kaynak: GEO.kaynak, tex, ntex,
+    N, size, cell, x0, z0, x1: x0 + size, z1: z0 + size, rings, places, towns: GEO.yerlesimler, peaks: GEO.zirveler, lights: GEO.fenerler.map((p) => Object.assign({}, p)), marks: GEO.nirengiler.map((p) => Object.assign({}, p)), hmax, kaynak: GEO.kaynak, tex, ntex,
     toLatLon: tm.toLatLon, toLocal: tm.toLocal,
     // kıyıya işaretli uzaklık (m): denizde +, karada −
     sd: (x, z) => samp(sd, x, z),
     // arazi yüksekliği (m); denizde eksi
     height: (x, z) => samp(h, x, z),
-    // su derinliği (m): kıyıya uzaklıktan türetilir
-    depth: (x, z) => { const d = samp(sd, x, z); return d <= 0 ? 0 : 1.2 + 120 * (1 - Math.exp(-d / 1400)); },
+    // yerleşim yoğunluğu (0..1)
+    urban: (x, z) => chan(x, z, 3),
+    // bitki örtüsü yoğunluğu (0..1)
+    veg: (x, z) => chan(x, z, 2),
+    // su derinliği (m): ölçüm değil; kıyıya uzaklıktan ve kıyının dikliğinden türetilir
+    depth: (x, z) => Math.max(0, -samp(h, x, z)),
     inside: (x, z, m = 0) => x > x0 + m && x < x0 + size - m && z > z0 + m && z < z0 + size - m,
     // görüntüleme başlangıcı (kayan merkez) değişince doku koordinatı kayması
     setOrigin(ox, oz) { uv.x = (ox - x0) / size; uv.y = (oz - z0) / size; },

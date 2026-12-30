@@ -66,6 +66,26 @@ export function initChart(G) {
     // hedef çizgisi
     const nav = G.nav();
     if (nav) { const d = G.dest, tx = d.hx !== undefined ? d.hx : d.x, tz = d.hz !== undefined ? d.hz : d.z; c.strokeStyle = '#ff6a2a'; c.lineWidth = 2; c.beginPath(); c.moveTo(X(bx), Y(bz)); c.lineTo(X(tx), Y(tz)); c.stroke(); c.beginPath(); c.arc(X(tx), Y(tz), 6, 0, 6.2832); c.stroke(); }
+    // zirveler (ölçülmüş yükseklik), fenerler (ışık karakteri) ve denizden tanınan yapılar
+    c.textBaseline = 'middle'; c.textAlign = 'left';
+    if (view.k >= 0.0045) for (const p of geo.peaks) {
+      const x = X(p.x), y = Y(p.z); if (x < -30 || x > W + 30 || y < -20 || y > H + 20) continue;
+      c.strokeStyle = 'rgba(243,239,229,0.55)'; c.lineWidth = 1.2; c.beginPath(); c.moveTo(x, y - 5); c.lineTo(x + 5, y + 4); c.lineTo(x - 5, y + 4); c.closePath(); c.stroke();
+      c.font = '500 12px "Barlow Condensed", "Arial Narrow", sans-serif'; c.fillStyle = 'rgba(243,239,229,0.6)'; c.fillText((view.k >= 0.011 ? p.ad + ' ' : '') + p.h, x + 8, y);
+    }
+    if (view.k >= 0.02) for (const m of geo.marks) {
+      const x = X(m.x), y = Y(m.z); if (x < -30 || x > W + 30 || y < -20 || y > H + 20) continue;
+      c.strokeStyle = '#9fd4e6'; c.lineWidth = 1.4; c.strokeRect(x - 3.5, y - 3.5, 7, 7);
+      if (view.k >= 0.045) { c.font = '500 12px "Barlow Condensed", "Arial Narrow", sans-serif'; c.lineWidth = 3; c.strokeStyle = 'rgba(6,18,28,0.85)'; c.strokeText(m.ad, x + 8, y - 9); c.fillStyle = '#9fd4e6'; c.fillText(m.ad, x + 8, y - 9); }
+    }
+    for (const l of geo.lights) {
+      if (l.sinif === 'liman' && view.k < 0.02) continue;
+      const x = X(l.x), y = Y(l.z); if (x < -30 || x > W + 30 || y < -20 || y > H + 20) continue;
+      // harita işareti: siyah nokta ve mor ışık damlası
+      c.save(); c.translate(x, y); c.rotate(0.6); c.fillStyle = 'rgba(232,92,200,0.9)'; c.beginPath(); c.moveTo(0, 0); c.quadraticCurveTo(7, -7, 2.5, -17); c.quadraticCurveTo(-2, -8, 0, 0); c.fill(); c.restore();
+      c.fillStyle = l.renk === 'G' ? '#4ee08a' : l.renk === 'R' ? '#ff5a4a' : '#ffe9a8'; c.beginPath(); c.arc(x, y, 2.6, 0, 6.2832); c.fill();
+      if (view.k >= 0.011) { const t = view.k >= 0.02 ? l.ad + '  ' + l.kar : l.kar; c.font = '500 12px "Barlow Condensed", "Arial Narrow", sans-serif'; c.lineWidth = 3; c.strokeStyle = 'rgba(6,18,28,0.85)'; c.strokeText(t, x + 8, y + 9); c.fillStyle = '#e9b6dc'; c.fillText(t, x + 8, y + 9); }
+    }
     // yer adları
     hits = [];
     const rankMax = view.k < 0.0045 ? 2 : view.k < 0.011 ? 3 : view.k < 0.03 ? 4 : 9;
@@ -134,7 +154,7 @@ export function initChart(G) {
   $('chart-me').addEventListener('click', () => { view.follow = true; if (view.k < 0.02) view.k = 0.035; draw(); });
   $('chart-all').addEventListener('click', () => { fitAll(); draw(); });
   $('chart-x').addEventListener('click', () => api.close());
-  $('chart-src').textContent = geo.kaynak + '. Derinlikler kıyıya uzaklıktan türetilir; gerçek seyirde kullanılmaz.';
+  $('chart-src').textContent = geo.kaynak + '. Derinlikler ölçüm değildir (kıyının biçiminden türetilir); gerçek seyirde kullanılmaz.';
   window.addEventListener('resize', () => { if (isOpen) setTimeout(() => { size(); draw(); }, 80); });
 
   const api = {

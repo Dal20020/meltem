@@ -159,7 +159,8 @@ void main() {
 
   // su gövdesi: derin/sığ su rengi, alt yüzey saçılması
   // kıyı: sığ su rengi ve kıyı köpüğü (kıyıya uzaklık alanından; derinlik gerçek harita derinliği değil, uzaklıktan türetilir)
-  float depth = 120.0 * (1.0 - exp(-max(sdw, 0.0) / 1400.0));
+  // derinlik: yakında dip haritasından (kıyı dikse derin, kumsalsa sığ), uzakta yalnız kıyıya uzaklıktan
+  float depth = mix(max(-textureLod(uGeoTex, p * uGeoUV.z + uGeoUV.xy, 0.0).r, 0.0), 120.0 * (1.0 - exp(-max(sdw, 0.0) / 1400.0)), smoothstep(700.0, 1800.0, length(vWorld.xz - cameraPosition.xz)));
   float shallow = exp(-depth * 0.20);
   float shore = 0.0;
   if (sdw < 70.0) {

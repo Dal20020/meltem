@@ -1,0 +1,34 @@
+Yükseklik ve kıyı çizgisi verisi
+================================
+
+Kaynak: SRTM (Shuttle Radar Topography Mission), 3 yay saniyelik (yaklaşık 90 m) yükseklik karoları.
+NASA / USGS. Veri kamu malıdır (public domain); atıf istenir:
+  "SRTM data courtesy of NASA/USGS (NASA Shuttle Radar Topography Mission)."
+
+Kullanılan karolar: N37E022, N37E023, N37E024, N38E022, N38E023, N38E024 (.hgt, 1201×1201, 16 bit).
+Karolar şu herkese açık depodan alındı (ders malzemesi kopyası; aynı karolar USGS/NASA dağıtımındadır):
+  https://github.com/angela1011/NTU_GMT2024  (week11_0515/10b)
+
+Bu depoda ham karolar yoktur; onlardan üretilmiş iki dosya vardır:
+  js/geodem.js   oyun alanına (112×112 km, 1536×1536 ızgara) yeniden örneklenmiş yükseklik, tam metre
+  js/geodata.js  yükseklik verisindeki kara/deniz ayrımından çıkarılmış kıyı çizgisi
+
+Yapılan değişiklikler (tools/geo/dem.py, tools/geo/build.py):
+  - Ölçüm boşlukları (−32768) en yakın geçerli değerle doldurulup yumuşatıldı.
+  - Yerel enine Merkator ızgarasına yeniden örneklendi (kübik).
+  - Kıyı çizgisi yumuşatıldı (veri 73×92 m'lik hücrelerden gelir); ±6 m'lik girinti çıkıntı eklendi (ölçüm değil).
+  - Veride görünmeyen üç liman havuzu elle açıldı: Zea, Mikrolimano, Hydra limanı (tools/geo/places.py: CUTS).
+
+Sınırlar: yatay çözünürlük yaklaşık 90 m, düşey doğruluk birkaç metre. Rıhtımlar, mendirekler ve 100 m'den dar koylar
+veride yoktur. Deniz derinliği ölçüm değildir; oyunda kıyının dikliğinden türetilir. Gerçek seyirde kullanılmaz.
+
+Fener ışık karakterleri
+=======================
+
+Kaynak: Russ Rowlett, The Lighthouse Directory (University of North Carolina at Chapel Hill),
+"Lighthouses of Southern Greece", https://www.ibiblio.org/lighthouse/grcs.htm  (30.12.2026'da okundu).
+Alınan bilgiler: çakma sayısı, rengi, periyodu, odak yüksekliği, kule biçimi ve rengi (tools/geo/places.py: LIGHTS).
+Kaynakta bulunmayanlar oyunda varsayımdır: çakma süresi (0,5 s), grup içi aralık, görünürlük menzili (odak yüksekliğinden
+hesaplanan coğrafi menzil). Kırmızı/beyaz sektörlü fenerlerin sektör sınırları kaynakta yoktur; bu fenerler her yönden beyaz gösterilir.
+Zourva için menzil (17 mil) ve Dana için 5 s'lik periyot veren ikinci bir kaynak (Lighthouse Digest veritabanı) da okundu;
+Dana'da Lighthouse Directory'nin 4 s değeri kullanıldı.

@@ -11,6 +11,8 @@ import { createRig } from './rig.js';
 import { createWorld, WORLD } from './world.js';
 import { createGeo, fmtLatLon } from './geo.js';
 import { createTerrain } from './terrain.js';
+import { createTowns } from './town.js';
+import { createLandmarks } from './landmarks.js';
 import { createParticles } from './particles.js';
 import { createBoatState, stepBoat, haulLine, presetSailing, presetMoored, BOAT, KN, REEF_MARK, LINE_KEYS, boomDegToSheet } from './physics.js';
 import { initUI } from './ui.js';
@@ -70,6 +72,8 @@ async function boot(saved) {
   const sky = createSky(renderer); scene.add(sky.mesh); U.uEnvTex.value = sky.envRT.texture;
   const water = createWater(renderer); scene.add(water.mesh);
   const terrain = createTerrain(); scene.add(terrain.mesh);
+  const towns = createTowns(geo, scene, renderer);
+  const landmarks = createLandmarks(geo, scene);
   const post = createPost(renderer);
   const sun = new THREE.DirectionalLight(0xffffff, 1); scene.add(sun, sun.target);
   const mastLight = new THREE.PointLight(0xfff0d8, 0, 40, 2), cabinLight = new THREE.PointLight(0xffb060, 0, 9, 2); scene.add(mastLight, cabinLight);
@@ -128,7 +132,7 @@ async function boot(saved) {
     org.x = nx; org.z = nz; s.x = ax - nx; s.z = az - nz;
     if (!keepMooring) world.place(HOME[0] - nx, HOME[1] - nz);
     s.moorX = WORLD.mooring[0]; s.moorZ = WORLD.mooring[1];
-    if (far) { world.scatter(s.x, s.z); water.resetWake(); }
+    if (far) { world.scatter(s.x, s.z); water.resetWake(); towns.reset(); }
     syncOrigin(); post.resetHistory();
   }
   G.abs = () => [s.x + org.x, s.z + org.z];
@@ -154,7 +158,7 @@ async function boot(saved) {
     const f = G.set.feat, mats = Object.values(model.M).filter((m) => m && m.isMaterial).concat(Object.values(model.M.rope), Object.values(world.M));
     U.uRTOn.value = f.rt ? 1 : 0; U.uPTOn.value = f.rt && f.pt ? 1 : 0; U.uReflOn.value = f.refl ? 1 : 0; U.uNormalOn.value = f.normal ? 1 : 0;
     U.uPBROn.value = f.pbr ? 1 : 0; U.uTexOn.value = f.tex ? 1 : 0; U.uFog2.value.w = f.volfog ? 1 : 0; U.uSoft.value = f.taa ? 1 : 0;
-    post.taa = f.taa; post.bloomOn = f.emissive; particles.mesh.visible = f.particles; world.setVisible(f.inst);
+    post.taa = f.taa; post.bloomOn = f.emissive; particles.mesh.visible = f.particles; world.setVisible(f.inst); towns.setVisible(f.inst); landmarks.setVisible(f.inst);
     for (const m of mats) {
       if (m.userData.base === undefined) m.userData.base = { map: m.map || null, normalMap: m.normalMap || null, roughnessMap: m.roughnessMap || null, roughness: m.roughness, metalness: m.metalness, clearcoat: m.clearcoat, env: m.envMapIntensity, wire: false };
       const b = m.userData.base;
@@ -317,17 +321,20 @@ async function boot(saved) {
     s.events.length = 0;
     if (Math.abs(s.x) > 600 || Math.abs(s.z) > 600) rebase();
     fetchT -= dt; if (fetchT <= 0) { fetchT = 1.5; updateSea(false); }
-    // karaya oturma: salma (1,5 m) dibe değince tekne durur. Derinlik kıyıya uzaklıktan türetilir.
+    // karaya oturma: salma dibe değince tekne durur. Derinlik ölçüm değil: kıyıya uzaklıktan ve kıyının dikliğinden türetilir.
     {
-      const ax = s.x + org.x, az = s.z + org.z, fxh = Math.sin(s.psi), fzh = -Math.cos(s.psi);
-      let d = geo.sd(ax, az);
-      if (d < 80) {
-        d = Math.min(d, geo.sd(ax + fxh * 3.4, az + fzh * 3.4), geo.sd(ax - fxh * 3.2, az - fzh * 3.2));
-        if (d < 3.2) {
-          const gx = geo.sd(ax + 6, az) - geo.sd(ax - 6, az), gz = geo.sd(ax, az + 6) - geo.sd(ax, az - 6), gl = Math.hypot(gx, gz) || 1, push = 3.2 - d;
+      const ax = s.x + org.x, az = s.z + org.z, fxh = Math.sin(s.psi), fzh = -Math.cos(s.psi), draft = 1.5;
+      const sdc = geo.sd(ax, az);
+      if (sdc < 1.5) {           // karada (kayıttan dönüş, harita değişikliği): en yakın suya çık
+        const gx = geo.sd(ax + 8, az) - geo.sd(ax - 8, az), gz = geo.sd(ax, az + 8) - geo.sd(ax, az - 8), gl = Math.hypot(gx, gz) || 1, push = Math.min(60, 4 - sdc);
+        s.x += gx / gl * push; s.z += gz / gl * push; s.u = s.v = 0;
+      } else if (sdc < 400) {
+        const dep = Math.min(geo.depth(ax, az), geo.depth(ax + fxh * 3.4, az + fzh * 3.4), geo.depth(ax - fxh * 3.2, az - fzh * 3.2));
+        if (dep < draft + 0.05) {
+          const gx = geo.depth(ax + 6, az) - geo.depth(ax - 6, az), gz = geo.depth(ax, az + 6) - geo.depth(ax, az - 6), gl = Math.hypot(gx, gz) || 1, push = Math.min(3, (draft + 0.05 - dep) / Math.max(0.04, gl / 12));
           s.x += gx / gl * push; s.z += gz / gl * push; s.u *= 0.2; s.v *= 0.2;
           if (G.t - groundT > 4) { say('Karaya oturdun! Dümeni kır, yelkenle çık.', 'warn', 4); audio.event('thud'); groundT = G.t; }
-        } else if (d < 34 && !s.moored && G.t - shoalT > 9 && s.sog > 0.5) { say('Sığ su: derinlik ' + geo.depth(ax, az).toFixed(1).replace('.', ',') + ' m', 'warn', 3); shoalT = G.t; }
+        } else if (dep < draft + 2.2 && !s.moored && G.t - shoalT > 9 && s.sog > 0.5) { say('Sığ su: derinlik ' + dep.toFixed(1).replace('.', ',') + ' m', 'warn', 3); shoalT = G.t; }
       }
       // harita kenarı
       if (!geo.inside(ax, az, 1200)) {
@@ -425,6 +432,8 @@ async function boot(saved) {
     U.uBoatSpeed.value = Math.abs(s.u);
     rig.update(s, dt, G.simT, boatMat);
     world.update(dt, G.simT, waves, { dir: wind.dir + wind.shift, speed: wind.speed }, camera, G.L.night, s);
+    towns.update(s.x + org.x, s.z + org.z, org, !G.started || G.manualLoop);
+    landmarks.update(G.simT, dt, camera, org, G.L.night, G.env.haze, post.internal[1]);
     particles.update(dt, G.simT, s, wvec, waves, camera, G.L.night, G.env.rain);
     model.T.inst.draw((Math.abs(s.u) / KN).toFixed(1), String(Math.round(((s.psi / DEG) % 360 + 360) % 360)).padStart(3, '0'));
     // ışıklar
@@ -527,7 +536,7 @@ async function boot(saved) {
   G.particles = particles; G.camSnap = () => { for (let i = 0; i < 40; i++) updateCamera(0.2); post.resetHistory(); };
   G.setScale = (v) => { probing = false; dynScale = v; maxScale = Math.max(maxScale, v); resize(); post.resetHistory(); };
   G.ff = (secs) => { const n = Math.round(secs * 60); for (let i = 0; i < n; i++) { simulate(1 / 60); waves.update(1 / 60, G.simT); } };
-  G.frame = frame; G.renderer = renderer; G.post = post; G.world = world; G.terrain = terrain; G.rebase = rebase; G.jumpTo = jumpTo; G.rig = rig; G.model = model; G.waves = waves; G.camera = camera;
+  G.frame = frame; G.renderer = renderer; G.post = post; G.world = world; G.terrain = terrain; G.towns = towns; G.landmarks = landmarks; G.rebase = rebase; G.jumpTo = jumpTo; G.rig = rig; G.model = model; G.waves = waves; G.camera = camera;
   G.apply = { weather: applyWeather, time: applyTime, wind: applyWind, features: applyFeatures, quality: applyQuality };
   G.saveSettings = () => store('set', Object.assign({}, G.set, { quality: userQ }));      // otomatik düşürülen düzey değil, seçilen düzey saklanır
 
