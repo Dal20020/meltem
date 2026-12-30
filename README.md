@@ -11,6 +11,7 @@ Sitenin adresini Safari'de aç → Paylaş → Ana Ekrana Ekle → Ekle. Simgede
 - `index.html`: sayfa, arayüz ve stil
 - `js/`: oyun (fizik, tekne modeli, arma, deniz, gökyüzü, ışın izleme, arayüz, eğitim, ses)
 - `js/boats.js`, `js/hull.js`: filo (on tekne) ve gövde formu; ayrıntı aşağıda
+- `js/ocean.js`, `js/oceanworker.js`, `js/waves.js`, `js/water.js`: deniz; ayrıntı aşağıda
 - `js/geodem.js`, `js/geodata.js`, `js/geo.js`, `js/terrain.js`, `js/chart.js`: Saronik haritası (ölçülmüş yükseklik, kıyı, arazi, harita ekranı); ayrıntı aşağıda
 - `js/prims.js`, `js/town.js`, `js/landmarks.js`: evler, ağaçlar, gölge haritası, fenerler ve tapınaklar
 - `tools/geo/`: harita verisini üreten betikler; `vendor/srtm/NOTICE.txt`: veri kaynakları ve yapılan değişiklikler
@@ -20,6 +21,21 @@ Sitenin adresini Safari'de aç → Paylaş → Ana Ekrana Ekle → Ekle. Simgede
 - `tools/artifact.py`: Claude içindeki sürüm için dosyaları hazırlar (`index.html` içindeki `pwa:start … pwa:end` bloklarını çıkarır)
 - `tools/art/`: simge çizimi (`icon.svg`) ve görsel üretimi (`make_art.py`)
 - `tools/tests/`: başsız Chrome sınamaları
+
+## Deniz
+
+- Deniz, rüzgârın ürettiği dalga tayfından kurulur (`js/ocean.js`). Tayf dört ölçeğe bölünür: 16 m ve üstü, 2-16 m, 0,3-2 m, 4-28 cm. Her ölçekte 128x128'lik kafeste yaklaşık 3200 bağımsız dalga vardır (toplam 12 bin kadar); her birinin boyu, yönü, genliği ve fazı ayrıdır ve kendi hızıyla ilerler (derin su dağılma bağıntısı, kısa çırpıntıda yüzey gerilimi).
+- Tayf: tepe çevresinde JONSWAP biçimi, kısa dalgalarda doygunluk düzeyi; toplam eğim varyansı Cox-Munk ölçümlerine (0,003 + 0,00512 U10) oturtulur. Yön dağılımı tepe dalgalarında dar (uzun sırtlar), kısaldıkça geniştir. Dalga yüksekliği ve tepe dalga boyu rüzgâr hızı ile rüzgârüstündeki açık su mesafesinden gelir; ölü deniz ayrı bir dar tepedir.
+- Her karede bileşenler ters Fourier dönüşümüyle toplanır: yükseklik, yatay kayma (sivri tepe, yayvan çukur), eğim ve sıkışma. Sonuç yarım duyarlıklı dokulara (bütün kademeleriyle) yazılır. Hesap iki arka plan işçisinde yapılır (`js/oceanworker.js`); işçi açılamazsa ya da sınamalarda (`?sync`, `window.__manual`) aynı kod ana iş parçacığında çalışır.
+- Çizim (`js/water.js`): köşe gölgelendiricisi ilk iki ölçekle geometriyi oynatır; piksel gölgelendiricisi dört ölçeğin eğimini toplar. Uzaklaştıkça dokular kendiliğinden süzülür; süzülen eğimin varyansı (eğim karesinin ortalaması eksi ortalamanın karesi) yüzeyin pürüzüne eklenir, böylece güneş parlaması uzakta doğru genişlikte kalır. İkinci ve sonraki ölçekler hafifçe dönük iki kopya olarak, yavaş değişen ağırlıklarla örneklenir: desen kendini yinelemez.
+- Tekne fiziği (`waves.height`) aynı alanlardan, aynı ara değerlemeyle su yüksekliği alır: tekne ekranda görünen dalgada yüzer.
+- Köpük: yüzeyin kendi üstüne sıkıştığı yerde (dalga devrilirken) doğar. Tekne çevresindeki 160 m'lik köpük haritasında birikir, yayılır ve birkaç saniyede söner; harita dışında sıkışmanın dağılımından örneklenir. Köpük yoğunluğu hücresel dantel dokuyla eşiklenir (`makeFoamTex`).
+- Sınama ve ölçüm: `node tools/tests/t_core.mjs` (doğrudan toplamla karşılaştırma, hız), `t_sea.mjs` (rüzgâra göre dalga yüksekliği ve eğim varyansı), `t_dir.mjs` (ilerleme yönü), `t_worker.py` (canlı döngüde işçiler), `t_foam.py` (köpük oranı).
+
+## Görüntü
+
+- Son geçiş (`js/post.js`): film eğrisi kanal başına ACES ile renk tonunu koruyan eşlemenin karışımıdır (alçak güneşte gök ve parlama altın kalır). Ekran Display P3 gösterebiliyorsa çizim tamponu P3 olur ve sRGB'ye sığmayan renkler kırpılmaz (`?srgb` ile kapatılır).
+- İç çözünürlük kare hızına göre ayarlanır: hedef tutmuyorsa iner; tam tutuyorsa basamak basamak, ekranın kendi çözünürlüğüne kadar yükselir (`adaptQuality`).
 
 ## Harita (Saronik Körfezi)
 
@@ -81,4 +97,7 @@ MELTEM_ROOT="$(pwd)" python3 tools/tests/t_boats.py yan   # on teknenin görünt
 MELTEM_ROOT="$(pwd)" python3 tools/tests/t_fleet_storm.py # aynı fırtınada teknelerin savrulması
 MELTEM_ROOT="$(pwd)" python3 tools/tests/t_start.py     # açılışta tekne seçimi, yeniden kurma, bellek
 MELTEM_ROOT="$(pwd)" python3 tools/tests/t_moor.py      # şamandırada ve seyirde tekne değişimi, kayıt
+node tools/tests/t_core.mjs                             # dalga çekirdeği: doğruluk ve hız (t_sea.mjs, t_dir.mjs de tarayıcısızdır)
+MELTEM_ROOT="$(pwd)" python3 tools/tests/t_worker.py    # canlı döngüde dalga işçileri
+MELTEM_ROOT="$(pwd)" python3 tools/tests/t_foam.py 18   # verilen rüzgârda köpük haritasının örtü oranı
 ```

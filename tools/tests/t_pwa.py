@@ -6,7 +6,7 @@ os.environ['PW_EXPERIMENTAL_SERVICE_WORKER_NETWORK_EVENTS'] = '1'
 from playwright.sync_api import sync_playwright
 
 ROUTE = '--route' in sys.argv          # sınama aracının ağ araya girmesi: Chrome aynı betiği yeniden kurar (savunma sınanır)
-SRC = '/home/claude/meltem'
+SRC = os.environ.get('MELTEM_ROOT', '/home/claude/meltem')
 base = tempfile.mkdtemp(prefix='pwa_'); SITE = os.path.join(base, 'meltem')
 shutil.copytree(SRC, SITE, ignore=shutil.ignore_patterns('.git'))
 import re as _re

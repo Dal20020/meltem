@@ -26,8 +26,9 @@ const WEATHER = {
   sisli:   { ad: 'Sisli', turb: 4.0, cloud: 0.62, dark: 0.15, haze: 3.0e-4, fog: 0.020, fogH: 15, patch: 0.5, cov: 0.28, rain: 0 },
   firtina: { ad: 'Fırtına', turb: 3.0, cloud: 0.96, dark: 0.78, haze: 2.4e-4, fog: 0.0035, fogH: 30, patch: 0.3, cov: 0.3, rain: 1 },
 };
-const TIMES = { gunduz: { ad: 'Gündüz', el: 44, az: 165 }, altin: { ad: 'Altın saat', el: 13, az: 252 }, batim: { ad: 'Gün batımı', el: 2.2, az: 263 }, gece: { ad: 'Gece', el: -30, az: 300 } };
-const QUALITY = { ultra: { ad: 'Ultra', pr: 3, scale: 0.67, steps: 10 }, yuksek: { ad: 'Yüksek', pr: 2, scale: 0.78, steps: 8 }, dengeli: { ad: 'Dengeli', pr: 1.5, scale: 0.68, steps: 6 } };
+const TIMES = { gunduz: { ad: 'Gündüz', el: 44, az: 165 }, altin: { ad: 'Altın saat', el: 8, az: 252 }, batim: { ad: 'Gün batımı', el: 2.2, az: 263 }, gece: { ad: 'Gece', el: -30, az: 300 } };
+// scale: başlangıçtaki iç çözünürlük oranı. top: kare hızı tam tutuyorsa çıkılabilecek en yüksek oran (ekran kartında boşta güç kalmasın).
+const QUALITY = { ultra: { ad: 'Ultra', pr: 3, scale: 0.67, top: 1.0, steps: 10 }, yuksek: { ad: 'Yüksek', pr: 2, scale: 0.78, top: 0.9, steps: 8 }, dengeli: { ad: 'Dengeli', pr: 1.5, scale: 0.68, top: 0.68, steps: 6 } };
 
 const G = window.__sim = {
   ready: false, started: false, paused: false, demo: true, manualLoop: !!window.__manual, mode: 'seyir', t: 0, simT: 0,
@@ -52,25 +53,33 @@ async function boot(saved) {
   const THREE = await loadThree();
   const canvas = document.getElementById('gl');
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: false, alpha: false, stencil: false, powerPreference: 'high-performance' });
+  // Geniş renk gamı: ekran Display P3 gösterebiliyorsa (iPhone) çizim tamponu P3 olur; son geçiş renkleri P3'e çevirir (post.js).
+  let wideGamut = false;
+  try {
+    const gl = renderer.getContext();
+    if ('drawingBufferColorSpace' in gl && window.matchMedia && matchMedia('(color-gamut: p3)').matches && !/[?&]srgb\b/.test(location.search)) { gl.drawingBufferColorSpace = 'display-p3'; wideGamut = gl.drawingBufferColorSpace === 'display-p3'; }
+  } catch (e) { wideGamut = false; }
+
   if (!renderer.capabilities.isWebGL2 || !(renderer.extensions.has('EXT_color_buffer_half_float') || renderer.extensions.has('EXT_color_buffer_float'))) throw new Error('Bu cihaz gereken grafik özelliklerini (WebGL2, HDR çizim hedefi) desteklemiyor.');
   renderer.autoClear = false;
   G.shaderErrors = [];
   renderer.debug.onShaderError = (gl, prog, vs, fs) => { G.shaderErrors.push((gl.getProgramInfoLog(prog) || '') + ' | VS ' + (gl.getShaderInfoLog(vs) || '').slice(0, 600) + ' | FS ' + (gl.getShaderInfoLog(fs) || '').slice(0, 900)); };
   initSkyUniforms(); initRTUniforms(); initWaterUniforms(); initPostUniforms();
+  U.uP3.value = wideGamut ? 1 : 0; G.stats.p3 = wideGamut;
 
   await step('Dokular üretiliyor…');
   const noise = TX.makeNoiseTex(); U.uNoiseTex.value = noise;
   const noiseR = (() => { const d = noise.image.data, a = new Float32Array(256 * 256); for (let i = 0; i < a.length; i++) a[i] = d[i * 4] / 255; return a; })();
   U.uNoise3D.value = TX.makeNoise3D();
   const gust = TX.makeGustField(); U.uGustTex.value = gust.tex;
-  U.uWaterN.value = TX.makeWaterNormal(); U.uFoamTex.value = TX.makeFoamTex();
+  U.uFoamTex.value = TX.makeFoamTex();
 
   await step('Harita kuruluyor…');
   const geo = createGeo(); G.geo = geo;
   await step('Deniz ve gökyüzü kuruluyor…');
   const scene = new THREE.Scene();
   const camera = new THREE.PerspectiveCamera(60, 1, 0.3, 90000);
-  const waves = createWaves();
+  const waves = createWaves({ sync: G.manualLoop || /[?&]sync\b/.test(location.search) });      // elle kare ilerleten sınamalarda dalga hesabı eşzamanlı (belirlenimli)
   const sky = createSky(renderer); scene.add(sky.mesh); U.uEnvTex.value = sky.envRT.texture;
   const water = createWater(renderer); scene.add(water.mesh);
   const terrain = createTerrain(); scene.add(terrain.mesh);
@@ -174,12 +183,12 @@ async function boot(saved) {
     }
     post.resetHistory();
   }
-  let outPR = 1, dynScale = 1, maxScale = 1, probing = false, userQ = 'ultra';
+  let outPR = 1, dynScale = 1, maxScale = 1, topScale = 1, probing = false, userQ = 'ultra';
   // user: seçim kullanıcıdan (menü ya da kayıt) geldiyse o düzey hedef kabul edilir
   function applyQuality(user = true) {
     const q = QUALITY[G.set.quality];
     if (user) userQ = G.set.quality;
-    outPR = Math.min(window.devicePixelRatio || 1, q.pr); maxScale = q.scale; dynScale = Math.min(dynScale, maxScale) || maxScale; if (!G.started) dynScale = maxScale;
+    outPR = Math.min(window.devicePixelRatio || 1, q.pr); maxScale = q.scale; topScale = q.top; dynScale = Math.min(dynScale, maxScale) || maxScale; if (!G.started) dynScale = maxScale;
     if (probing) { outPR = 1; dynScale = 0.5; }
     U.uVolSteps.value = q.steps; resize();
   }
@@ -412,7 +421,8 @@ async function boot(saved) {
     // su rengi: açık havada Ege mavisi; kapalı ve fırtınalı havada gri yeşile döner (köpük ve tortu, dağınık ışık)
     U.uWaterAlb.value.set(lerp(0.0035, 0.0065, e.dark), lerp(0.034, 0.031, e.dark), lerp(0.090, 0.044, e.dark));
     const kn = waves.windKn;
-    U.uRipple.value = 0.10 + 0.012 * kn; U.uCapMss.value = 0.004 + 0.0009 * kn; U.uFoamJ.value = clamp(0.36 + 0.0175 * kn, 0.3, 0.86);
+    // Çözülemeyen kılcal dalgaların pürüzü tayftan gelir. Köpük eşiği: yüzeyin kendi üstüne sıkışma oranı (dalga burada devrilir).
+    U.uCapMss.value = waves.capMss; U.uFoamJ.value = 0.41;
     U.uHs.value = waves.hs; physEnv.seaHs = waves.hs; physEnv.seaDir = waves.seaDir;
     wvec.x = -Math.sin(wind.dir + wind.shift) * wind.speed; wvec.z = Math.cos(wind.dir + wind.shift) * wind.speed;
     U.uWindVec.value.set(-Math.sin(wind.dir + wind.shift), Math.cos(wind.dir + wind.shift)); U.uWindKn.value = kn;
@@ -516,6 +526,7 @@ async function boot(saved) {
   // kalite düzeyi iner; toparlanınca geri çıkar. Elle seçilen kalite düzeyine dokunulmaz.
   const QORDER = ['ultra', 'yuksek', 'dengeli'], probeDt = [];
   let refresh = 60, probeN = 0, probeT0 = 0, lastRaw = 0, ceilS = 9, ceilT = 0, capT = 0, upT = 0, upTries = 0;
+  let boostT = 0, boostWatch = 0, boostCeil = 9, boostCeilT = 0;
   probing = !G.manualLoop;
   function probeFrame(now) {
     const d = now - lastRaw; lastRaw = now; probeN++;
@@ -535,6 +546,13 @@ async function boot(saved) {
     // 60 hedefinde en düşük ayarda bile kare hızı 30'da çakılıysa tarayıcı sınırlıyordur: hedefi 30 yap, kaliteyi geri ver
     if (refresh === 60 && floor && (G.qualityLock || qi === 2) && fps > 27.5 && fps < 31.5) { if (++capT >= 3) { refresh = 30; capT = 0; G.set.quality = userQ; applyQuality(false); dynScale = maxScale; ceilS = 9; resize(); slowT = fastT = 0; lockT = 3; G.stats.refresh = 30; return; } } else capT = 0;
     if (refresh === 30 && fps > 40) { if (++upT >= 2) { refresh = 60; upT = 0; G.stats.refresh = 60; } } else upT = 0;
+    // Yükseltme denemesi: kare hızı hedefte çakılıysa iç çözünürlük bir basamak artar. Artıştan sonraki saniyelerde hız azıcık
+    // bile düşerse geri alınır ve o basamak dört dakika yeniden denenmez. Böylece ekran kartının kaldırdığı en keskin görüntüde durulur.
+    boostCeilT -= 1;
+    if (boostWatch > 0) {
+      boostWatch--;
+      if (fps < refresh * 0.955) { boostCeil = dynScale; boostCeilT = 240; dynScale = Math.max(maxScale, dynScale - 0.06); resize(); boostWatch = 0; boostT = 0; slowT = fastT = 0; lockT = 2; return; }
+    }
     if (slowT >= 2 && !floor) { ceilS = dynScale; ceilT = 60; dynScale = Math.max(0.42, dynScale - 0.08); resize(); slowT = 0; lockT = 2; }
     else if (slowT >= 4 && floor && !G.qualityLock && qi < 2) {
       const pr0 = outPR; G.set.quality = QORDER[qi + 1]; applyQuality(false);
@@ -547,8 +565,11 @@ async function boot(saved) {
       const pr0 = outPR, s0 = dynScale; upTries++; G.set.quality = QORDER[qi - 1]; applyQuality(false);
       dynScale = clamp(s0 * pr0 / outPR, 0.42, maxScale); ceilS = 9; resize(); fastT = 0; lockT = 4;
     }
+    else if (dynScale >= maxScale - 1e-3 && dynScale < topScale - 1e-3 && G.set.quality === userQ && fps > refresh * 0.977) {
+      if (++boostT >= 6 && (dynScale + 0.06 < boostCeil - 1e-3 || boostCeilT <= 0)) { dynScale = Math.min(topScale, dynScale + 0.06); resize(); boostT = 0; boostWatch = 5; lockT = 3; }
+    } else boostT = 0;
   }
-  G.adapt = adaptQuality; G.adaptState = () => ({ refresh, dynScale: +dynScale.toFixed(2), q: G.set.quality, outPR, userQ, probing });
+  G.adapt = adaptQuality; G.adaptState = () => ({ refresh, dynScale: +dynScale.toFixed(2), q: G.set.quality, outPR, userQ, probing, boostCeil: +boostCeil.toFixed(2) });
   function frame(now) {
     const rawDt = Math.min(1, Math.max(0.001, (now - last) / 1000)), dtReal = Math.min(0.05, rawDt); last = now;      // benzetim adımı sınırlı, kare hızı ölçümü gerçek süreyle
     if (probing) probeFrame(now);
@@ -577,7 +598,7 @@ async function boot(saved) {
   }
   G.particles = particles; G.camSnap = () => { for (let i = 0; i < 40; i++) updateCamera(0.2); post.resetHistory(); };
   G.setScale = (v) => { probing = false; dynScale = v; maxScale = Math.max(maxScale, v); resize(); post.resetHistory(); };
-  G.ff = (secs) => { const n = Math.round(secs * 60); for (let i = 0; i < n; i++) { simulate(1 / 60); waves.update(1 / 60, G.simT); } };
+  G.ff = (secs) => { const n = Math.round(secs * 60); for (let i = 0; i < n; i++) { simulate(1 / 60); waves.update(1 / 60, G.simT, true); } };
   G.frame = frame; G.renderer = renderer; G.post = post; G.world = world; G.water = water; G.terrain = terrain; G.towns = towns; G.landmarks = landmarks; G.rebase = rebase; G.jumpTo = jumpTo; G.rig = rig; G.model = model; G.waves = waves; G.camera = camera;
   G.apply = { weather: applyWeather, time: applyTime, wind: applyWind, features: applyFeatures, quality: applyQuality };
   G.saveSettings = () => store('set', Object.assign({}, G.set, { quality: userQ }));      // otomatik düşürülen düzey değil, seçilen düzey saklanır

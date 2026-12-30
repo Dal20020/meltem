@@ -197,7 +197,7 @@ void main() {
 }`;
 
 const FINAL_FRAG = /* glsl */`
-uniform sampler2D uSrc, uBloom; uniform vec2 uTexel; uniform float uExposure, uBloomK, uTime, uSharp, uVignette;
+uniform sampler2D uSrc, uBloom; uniform vec2 uTexel; uniform float uExposure, uBloomK, uTime, uSharp, uVignette, uP3;
 varying vec2 vUv;
 vec3 fit(vec3 v) { vec3 a = v * (v + 0.0245786) - 0.000090537; vec3 b = v * (0.983729 * v + 0.4329510) + 0.238081; return a / b; }
 void main() {
@@ -207,15 +207,25 @@ void main() {
   c = max(c + clamp((c - nb) * uSharp, -0.35 * c, 0.6 * c), vec3(0.0));
   c += texture(uBloom, vUv).rgb * uBloomK;
   c *= uExposure / 0.6;
-  // ACES (Hill) film eğrisi
-  c = mat3(0.59719, 0.07600, 0.02840, 0.35458, 0.90834, 0.13383, 0.04823, 0.01566, 0.83777) * c;
-  c = fit(c);
-  c = mat3(1.60475, -0.10208, -0.00327, -0.53108, 1.10813, -0.07276, -0.07367, -0.00605, 1.07602) * c;
+  // Film eğrisi. Kanal başına ACES (Hill) parlak renkleri beyaza soldurur: alçak güneşte gök ve sudaki parlama altın yerine
+  // beyaz çıkar. Bu yüzden renk tonunu koruyan eşlemeyle karıştırılır: parlaklık aynı eğriden geçer, renk oranı korunur,
+  // yalnız ekranın gösteremeyeceği kadar parlak renkler beyaza yaklaşır.
+  vec3 a = mat3(0.59719, 0.07600, 0.02840, 0.35458, 0.90834, 0.13383, 0.04823, 0.01566, 0.83777) * c;
+  a = fit(a);
+  a = mat3(1.60475, -0.10208, -0.00327, -0.53108, 1.10813, -0.07276, -0.07367, -0.00605, 1.07602) * a;
+  float li = max(dot(c, vec3(0.2126, 0.7152, 0.0722)), 1e-5), lo = fit(vec3(li)).g;
+  vec3 hp = c * (lo / li);
+  float mx = max(hp.r, max(hp.g, hp.b));
+  if (mx > 1.0) hp = mix(hp, vec3(lo), clamp((mx - 1.0) / max(mx - lo, 1e-4), 0.0, 1.0));
+  c = mix(a, hp, 0.55);
+  // renk: film eğrisinin soldurduğu doygunluğu geri ver (doğrusal uzayda; kırpmadan önce)
+  c = mix(vec3(dot(c, vec3(0.2126, 0.7152, 0.0722))), c, 1.14);
+  // Geniş renk gamı: ekran Display P3 ise (iPhone) sRGB'ye sığmayan renkler kırpılmaz, ekranın gösterebildiği kadarıyla çizilir.
+  // sRGB'ye sığan renkler iki ekranda da aynı görünür.
+  if (uP3 > 0.5) c = mat3(0.8224621, 0.0331941, 0.0170827, 0.1775380, 0.9668058, 0.0723974, 0.0, 0.0, 0.9105199) * c;
   c = clamp(c, 0.0, 1.0);
   c = mix(c * 12.92, 1.055 * pow(c, vec3(0.41666)) - 0.055, step(0.0031308, c));
-  // renk: film eğrisinin soldurduğu doygunluğu ve orta ton kontrastını geri ver (gölgeler ve parlaklar yerinde kalır)
-  float lum = dot(c, vec3(0.2126, 0.7152, 0.0722));
-  c = clamp(mix(vec3(lum), c, 1.14), 0.0, 1.0);
+  // orta ton kontrastı (gölgeler ve parlaklar yerinde kalır)
   c = mix(c, c * c * (3.0 - 2.0 * c), 0.16);
   vec2 q = vUv - 0.5;
   c *= 1.0 - uVignette * pow(dot(q, q) * 2.2, 1.4);
@@ -228,7 +238,7 @@ export function initPostUniforms() {
   uni('uFog', new THREE.Vector4(1e-4, 1200, 0, 12)); uni('uFog2', new THREE.Vector4(0.6, 0.35, 1 / 95, 1));
   uni('uFogWind', new THREE.Vector3(0.01, 0, 0.005)); uni('uFogOrg', new THREE.Vector2()); uni('uVolSteps', 8); uni('uNoise3D', null);
   uni('uBeam', new THREE.Vector4(0, 30, 0, 0)); uni('uBeamDir', new THREE.Vector3(1, 0, 0)); uni('uBeamCol', new THREE.Vector3(2.4e4, 2.2e4, 1.6e4));
-  uni('uExposure', 0.3);
+  uni('uExposure', 0.3); uni('uP3', 0);
 }
 
 export function createPost(renderer) {
@@ -250,7 +260,7 @@ export function createPost(renderer) {
   const preMat = mk(BLOOM_PRE, { uSrc: { value: null }, uTexel: { value: new THREE.Vector2() }, uExposure: U.uExposure });
   const downMat = mk(BLOOM_DOWN, { uSrc: { value: null }, uTexel: { value: new THREE.Vector2() } });
   const upMat = mk(BLOOM_UP, { uSrc: { value: null }, uAdd: { value: null }, uTexel: { value: new THREE.Vector2() }, uSpread: { value: 1 } });
-  const finalMat = mk(FINAL_FRAG, { uSrc: { value: null }, uBloom: { value: null }, uTexel: { value: new THREE.Vector2() }, uExposure: U.uExposure, uBloomK: { value: 0.06 }, uTime: U.uTime, uSharp: { value: 0.70 }, uVignette: { value: 0.20 } });
+  const finalMat = mk(FINAL_FRAG, { uSrc: { value: null }, uBloom: { value: null }, uTexel: { value: new THREE.Vector2() }, uExposure: U.uExposure, uBloomK: { value: 0.06 }, uTime: U.uTime, uSharp: { value: 0.70 }, uVignette: { value: 0.20 }, uP3: U.uP3 });
 
   const P = {
     pass, taa: true, bloomOn: true, bloomK: 0.06, photo: false,

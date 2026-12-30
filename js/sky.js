@@ -23,7 +23,7 @@ vec3 atmosphere(vec3 v, vec3 sd, vec3 sunE) {
   vec3 scat = (tR * pR + tM * pM) / tau0;
   // güneş ışığının saçılma noktasına kadar kat ettiği hava: başucuna bakarken daha az (gün batımında tepe mavi kalır)
   vec3 Ts = exp(-tau0 * airmass(max(sd.y, 0.035)) * mix(0.55, 0.07, sqrt(clamp(v.y, 0.0, 1.0))));
-  vec3 L = sunE * Ts * (1.0 - ext) * (scat * vec3(0.92, 1.0, 1.12) + vec3(0.0028, 0.0062, 0.0135));
+  vec3 L = sunE * Ts * (1.0 - ext) * (scat * vec3(0.84, 1.0, 1.12) + vec3(0.0028, 0.0062, 0.0135));
   return L * 1.55;
 }
 
@@ -169,7 +169,7 @@ function atmJS(vy, cs, sdy, sunE, turb, out) {
   const tM = 2.1e-5 * turb * 1250, m = airmassJS(vy), mS = airmassJS(Math.max(sdy, 0.035)) * (0.55 + (0.07 - 0.55) * Math.sqrt(Math.min(Math.max(vy, 0), 1)));
   const pR = 0.0596831 * (1 + cs * cs);
   const hg = (g) => (1 - g * g) / (12.566371 * Math.pow(1 + g * g - 2 * g * cs, 1.5));
-  const pM = 0.7 * hg(0.76) + 0.3 * hg(0.93), ms = [0.0028, 0.0062, 0.0135], sc = [0.92, 1.0, 1.12];
+  const pM = 0.7 * hg(0.76) + 0.3 * hg(0.93), ms = [0.0028, 0.0062, 0.0135], sc = [0.84, 1.0, 1.12];
   for (let i = 0; i < 3; i++) {
     const tR = BRJ[i] * 8400, tau0 = tR + tM, ext = Math.exp(-tau0 * m), Ts = Math.exp(-tau0 * mS);
     out[i] = sunE[i] * Ts * (1 - ext) * ((tR * pR + tM * pM) / tau0 * sc[i] + ms[i]) * 1.55;

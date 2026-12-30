@@ -156,21 +156,48 @@ export function makeWaterNormal() {
 }
 
 // Köpük dokusu: iki ölçekli kabarcık dantel + fbm
-export function makeFoamTex() {
-  const S = 256, a = worley(S, 7, 3), b = worley(S, 17, 8), c = worley(S, 41, 13), p = makePerm(55), p2 = makePerm(56), d = new Uint8Array(S * S * 4);
-  const f = new Float32Array(S * S), g = new Float32Array(S * S);
-  for (let y = 0; y < S; y++) for (let x = 0; x < S; x++) {
-    const i = y * S + x, u = x / S, v = y / S;
-    // hücreleri düzensizleştir: örnekleme noktasını gürültüyle kaydır
-    const wx = fbm2(u * 4, v * 4, 4, 3, p) * 26, wy = fbm2(u * 4 + 5.2, v * 4 + 1.3, 4, 3, p2) * 26;
-    const j = (mod(Math.round(y + wy), S)) * S + mod(Math.round(x + wx), S), k = (mod(Math.round(y + wy * 0.5), S)) * S + mod(Math.round(x + wx * 0.5), S);
-    const n = fbm2(u * 6, v * 6, 6, 4, p) * 0.5 + 0.5;
-    f[i] = (1 - a[j] * 1.25) * 0.42 + (1 - b[k] * 1.4) * 0.30 + (1 - c[i] * 1.5) * 0.16 + n * 0.55;
-    g[i] = (1 - c[k] * 1.6) * 0.6 + (1 - b[j] * 1.4) * 0.25 + n * 0.3;
+// hücre kenarına uzaklık (ikinci en yakın çekirdek - en yakın çekirdek): kenarda sıfır, hücre ortasında büyük. Döşenebilir.
+function worleyEdge(size, cells, seed) {
+  const rng = mulberry32(seed), px = new Float32Array(cells * cells), py = new Float32Array(cells * cells);
+  for (let i = 0; i < cells * cells; i++) { px[i] = rng(); py[i] = rng(); }
+  const out = new Float32Array(size * size);
+  for (let y = 0; y < size; y++) for (let x = 0; x < size; x++) {
+    const fx = x / size * cells, fy = y / size * cells, cx = Math.floor(fx), cy = Math.floor(fy);
+    let f1 = 9, f2 = 9;
+    for (let j = -2; j <= 2; j++) for (let i = -2; i <= 2; i++) {
+      const ix = mod(cx + i, cells), iy = mod(cy + j, cells), k = iy * cells + ix;
+      const dx = cx + i + px[k] - fx, dy = cy + j + py[k] - fy, d = Math.sqrt(dx * dx + dy * dy);
+      if (d < f1) { f2 = f1; f1 = d; } else if (d < f2) f2 = d;
+    }
+    out[y * size + x] = f2 - f1;
   }
-  normalize01(f); normalize01(g);
-  for (let i = 0; i < S * S; i++) { d[i * 4] = f[i] * 255; d[i * 4 + 1] = g[i] * 255; d[i * 4 + 2] = 0; d[i * 4 + 3] = 255; }
-  return dataTex(d, S, S);
+  return out;
+}
+// değerleri sıralarına göre 0..1'e yayar: dokuda her değer eşit sıklıkta bulunur (eşik = örtülen alan oranı)
+function equalize(a) {
+  const idx = new Uint32Array(a.length); for (let i = 0; i < a.length; i++) idx[i] = i;
+  idx.sort((p, q) => a[p] - a[q]);
+  const out = new Float32Array(a.length); for (let r = 0; r < a.length; r++) out[idx[r]] = r / (a.length - 1);
+  return out;
+}
+// Köpük dokusu: hücresel dantel. Değer hücre kenarlarında yüksek, ortalarında düşüktür; üç ölçek iç içedir. Gölgelendirici bunu
+// köpük yoğunluğuyla eşikler: seyrek köpükte yalnız ince çizgiler, yoğunlaştıkça kalınlaşan bir ağ, en yoğunda küçük gözenekler kalır.
+export function makeFoamTex() {
+  const S = 256, p = makePerm(55), p2 = makePerm(56), d = new Uint8Array(S * S * 4), ch = [];
+  for (const sd of [3, 71]) {
+    const a = worleyEdge(S, 6, sd), b = worleyEdge(S, 14, sd + 5), c = worleyEdge(S, 33, sd + 10), f = new Float32Array(S * S);
+    for (let y = 0; y < S; y++) for (let x = 0; x < S; x++) {
+      const i = y * S + x, u = x / S, v = y / S;
+      // hücreleri düzensizleştir: örnekleme noktasını gürültüyle kaydır
+      const wx = fbm2(u * 4 + sd, v * 4, 4, 3, p) * 22, wy = fbm2(u * 4 + 5.2, v * 4 + 1.3 + sd, 4, 3, p2) * 22;
+      const j = mod(Math.round(y + wy), S) * S + mod(Math.round(x + wx), S), k = mod(Math.round(y + wy * 0.5), S) * S + mod(Math.round(x + wx * 0.5), S);
+      f[i] = a[j] * 0.50 + b[k] * 0.32 + c[i] * 0.18 + (fbm2(u * 8, v * 8, 8, 3, p) * 0.5 + 0.5) * 0.10;
+    }
+    const e = equalize(f); for (let i = 0; i < S * S; i++) e[i] = 1 - e[i];
+    ch.push(e);
+  }
+  for (let i = 0; i < S * S; i++) { d[i * 4] = ch[0][i] * 255; d[i * 4 + 1] = ch[1][i] * 255; d[i * 4 + 2] = 0; d[i * 4 + 3] = 255; }
+  return dataTex(d, S, S, { aniso: 4 });
 }
 
 // ---------- tuval (canvas) tabanlı renk dokuları ----------
