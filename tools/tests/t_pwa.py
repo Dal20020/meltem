@@ -6,9 +6,11 @@ os.environ['PW_EXPERIMENTAL_SERVICE_WORKER_NETWORK_EVENTS'] = '1'
 from playwright.sync_api import sync_playwright
 
 ROUTE = '--route' in sys.argv          # sınama aracının ağ araya girmesi: Chrome aynı betiği yeniden kurar (savunma sınanır)
-SRC = os.environ.get('MELTEM_ROOT', '/home/claude/meltem')
+SRC = '/home/claude/meltem'
 base = tempfile.mkdtemp(prefix='pwa_'); SITE = os.path.join(base, 'meltem')
 shutil.copytree(SRC, SITE, ignore=shutil.ignore_patterns('.git'))
+import re as _re
+NF = len(json.loads(_re.search(r"const FILES = (\[.*?\]);\n", open(os.path.join(SITE, 'sw.js'), encoding='utf-8').read(), _re.S).group(1)))      # önbelleğe alınan dosya sayısı
 
 
 class Q(http.server.SimpleHTTPRequestHandler):
@@ -50,7 +52,7 @@ def settle(pg, tag, secs=240):
     while time.time() - t < secs:
         try:
             st = pg.evaluate(STATE)
-            ok = st['waves'] == tag and st['ctl'] and st['ready'] and st['n'] == 23 and not st['reg']['waiting'] and not st['reg']['installing']
+            ok = st['waves'] == tag and st['ctl'] and st['ready'] and st['n'] == NF and not st['reg']['waiting'] and not st['reg']['installing']
             streak = streak + 1 if ok and st['origin'] == origin else (1 if ok else 0); origin = st['origin']
             if streak >= 3: return st
         except Exception: streak = 0
@@ -76,7 +78,7 @@ with sync_playwright() as p:
     pg.wait_for_function("navigator.serviceWorker.controller !== null", timeout=60000)
     st = pg.evaluate(STATE); say('ilk açılış', json.dumps(st, ensure_ascii=False))
     check('ilk açılış: oyun açıldı', st['ready'] and not st['err'])
-    check('ilk açılış: önbellek dolu (23 dosya)', st['n'] == 23, st['n'])
+    check('ilk açılış: önbellek dolu (%d dosya)' % NF, st['n'] == NF, st['n'])
     check('ilk açılış: three.js sitenin kendi kopyasından', len(st['three']) == 1 and '/meltem/vendor/three.module.min.js' in st['three'][0], st['three'])
     check('ilk açılış: dış adrese istek yok', not ext, ext[:4])
     check('ilk açılış: sürüm satırı', (st['mver'] or '').startswith('Sürüm ') and st['ver'] in st['mver'], st['mver'])
@@ -99,7 +101,7 @@ with sync_playwright() as p:
     st = settle(pg, '// sınama A')
     check('açılışta güncelleme: yeni dosya geldi', st['waves'] == '// sınama A', st['waves'])
     check('açılışta güncelleme: sayfa bir kez yenilendi', len(loads) - n_loads == 2, len(loads) - n_loads)
-    check('açılışta güncelleme: tek önbellek kaldı', len([k for k in st['keys'] if k != 'meltem-fonts']) == 1 and st['n'] == 23, st['keys'])
+    check('açılışta güncelleme: tek önbellek kaldı', len([k for k in st['keys'] if k != 'meltem-fonts']) == 1 and st['n'] == NF, st['keys'])
     check('açılışta güncelleme: oyun açıldı', st['ready'] and not st['err'], st['err'] or '')
 
     # 4) seyirde güncelleme: sayfa yenilenmez; menüdeki düğmeyle geçer
@@ -130,7 +132,7 @@ with sync_playwright() as p:
     n_loads = len(loads); pg.evaluate("window.__meltemPwa.check()"); time.sleep(12)
     st = pg.evaluate(STATE)
     check('bozuk yayın: kurulmadı', st['reg'] and not st['reg']['waiting'] and not st['reg']['installing'] and len(loads) == n_loads, json.dumps(st['reg']))
-    check('bozuk yayın: çalışan sürüm yerinde', st['waves'] == '// sınama B' and st['n'] == 23 and len([k for k in st['keys'] if k != 'meltem-fonts']) == 1, st['keys'])
+    check('bozuk yayın: çalışan sürüm yerinde', st['waves'] == '// sınama B' and st['n'] == NF and len([k for k in st['keys'] if k != 'meltem-fonts']) == 1, st['keys'])
     note = pg.evaluate("(document.querySelector('#start > div:last-child') || {}).textContent || ''")
     check('bozuk yayın: açılış notu temizlendi', 'sürüm' not in note, repr(note))
     say('damga (onarım):', stamp())
@@ -144,7 +146,7 @@ with sync_playwright() as p:
     pg.evaluate("(async () => { for (const k of await caches.keys()) await caches.delete(k); })()")
     n_loads = len(loads); pg.reload(); pg.wait_for_function(READY, timeout=240000)
     st = settle(pg, '// sınama BOZUK')
-    check('önbellek silindi: yeniden doldu', bool(st) and st['n'] == 23 and st['ready'] and len(loads) - n_loads == 1, json.dumps({'n': st and st['n'], 'keys': st and st['keys'], 'loads': len(loads) - n_loads}, ensure_ascii=False))
+    check('önbellek silindi: yeniden doldu', bool(st) and st['n'] == NF and st['ready'] and len(loads) - n_loads == 1, json.dumps({'n': st and st['n'], 'keys': st and st['keys'], 'loads': len(loads) - n_loads}, ensure_ascii=False))
     ctx.set_offline(True); pg.reload(); pg.wait_for_function(READY, timeout=240000); st = pg.evaluate(STATE)
     check('önbellek yeniden dolduktan sonra çevrimdışı açılış', st['ready'] and not st['err'], st['err'] or ''); ctx.set_offline(False)
 

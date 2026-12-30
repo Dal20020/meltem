@@ -1,0 +1,14 @@
+Kıyı çizgisi verisi (js/geodata.js içindeki GEO_KIYI)
+
+Kaynak: GSHHG, A Global Self-consistent, Hierarchical, High-resolution Geography Database
+        (Paul Wessel ve Walter H. F. Smith), tam çözünürlük. Veri, PyPI'daki basemap-data-hires
+        paketinden (gshhs_f.dat) alınmıştır.
+Lisans: GNU Lesser General Public License (bu klasördeki COPYING.LESSER ve COPYING).
+
+Yapılan değişiklikler: Saronik Körfezi kesildi (tools/geo/extract.py); yaklaşık 250 m'lik basamaklı
+kıyı yumuşatılıp yeniden çevrelendi, birkaç liman ağzı ve havuzu elle açıldı, köşeler 2 m'ye
+nicemlendi (tools/geo/build.py, tools/geo/places.py). Türetilen veri de aynı lisansla dağıtılır;
+yeniden üretmek için gereken betikler bu depodadır.
+
+Arazi yükseklikleri bu veriden gelmez: bilinen zirve yüksekliklerinden ve kıyıya uzaklıktan
+üretilir (js/geo.js). Deniz derinlikleri de kıyıya uzaklıktan türetilir; gerçek seyirde kullanılmaz.

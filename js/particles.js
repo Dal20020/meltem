@@ -79,6 +79,8 @@ export function createParticles(sprite) {
 
   return {
     mesh, scene, material: mat, get count() { return n; },
+    // görüntü başlangıcı (dx, dz) kadar kaydı
+    shift(dx, dz) { for (let i = 0; i < n; i++) { pos[i * 3] -= dx; pos[i * 3 + 2] -= dz; } },
     // s: tekne durumu, wv: rüzgâr hız vektörü (m/s), waves: yükseklik için
     update(dt, t, s, wv, waves, cam, night, rain) {
       const fx = Math.sin(s.psi), fz = -Math.cos(s.psi), rx = Math.cos(s.psi), rz = Math.sin(s.psi);

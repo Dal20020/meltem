@@ -16,7 +16,8 @@ export function createWaves() {
   const DK = [], AP = [];
   for (let i = 0; i < NW; i++) { DK.push(new THREE.Vector4()); AP.push(new THREE.Vector4()); }
   uni('uWaveDK', DK); uni('uWaveAP', AP);
-  const W = { hs: 0, seaDir: 0, lamP: 10, windKn: 10, mss: 0, amp, K, dx, dz };
+  const W = { hs: 0, seaDir: 0, lamP: 10, windKn: 10, mss: 0, amp, K, dx, dz, fetch: 1e12, swellK: 1, att: null, ox: 0, oz: 0 };
+  const TAU = Math.PI * 2;
 
   // dir: dalgaların gittiği yön (rad, pusula). İlk dalga rüzgârdan bağımsız ölü denizdir.
   W.setDirection = function (dir) {
@@ -26,11 +27,21 @@ export function createWaves() {
       dx[i] = Math.sin(a); dz[i] = -Math.cos(a);
     }
   };
-  // rüzgâr hızından hedef genlikler
-  W.setWind = function (kn, instant) {
+  // Rüzgâr hızından hedef genlikler. fetch: rüzgârüstündeki açık su mesafesi (m). Kısa mesafede deniz büyüyemez:
+  // dalga yüksekliği ve tepe dalga boyu JONSWAP bağıntılarıyla sınırlanır (kıyı altında düz su, açıldıkça büyüyen deniz).
+  // swellK: açık denize kapalı sularda ölü denizin payı (0..1).
+  W.setWind = function (kn, instant, fetch, swellK) {
     W.windKn = kn;
-    const lamP = Math.min(90, Math.max(3, 0.25 * Math.pow(kn, 1.7)));
-    const hs = 0.0055 * Math.pow(kn, 1.85);
+    if (fetch !== undefined) W.fetch = fetch;
+    if (swellK !== undefined) W.swellK = swellK;
+    let lamP = Math.min(90, Math.max(3, 0.25 * Math.pow(kn, 1.7)));
+    let hs = 0.0055 * Math.pow(kn, 1.85);
+    const u10 = kn * 0.5144, X = W.fetch;
+    if (X < 1e9 && u10 > 0.5) {
+      hs = Math.min(hs, 0.0016 * u10 * Math.sqrt(X / G));
+      const Tp = u10 / (3.5 * G) * Math.pow(G * X / (u10 * u10), 0.33);
+      lamP = Math.min(lamP, Math.max(1.0, G * Tp * Tp / TAU));
+    }
     let sum = 0;
     const g = new Float32Array(NW);
     for (let i = 1; i < NW; i++) {
@@ -41,11 +52,13 @@ export function createWaves() {
     }
     const c = hs / (4 * Math.sqrt(sum / 2));
     for (let i = 1; i < NW; i++) ampT[i] = Math.min(c * LAM[i] * g[i] * IRR[i % 8], 0.105 / K[i]);
-    ampT[0] = 0.14 + 0.004 * kn;                        // ölü deniz
-    W.lamP = lamP;
+    ampT[0] = (0.05 + 0.006 * kn) * W.swellK;           // ölü deniz: açık denize bakan sularda
+    W.lamP = lamP; W.hsT = hs;
     if (instant) amp.set(ampT);
   };
-  W.update = function (dt) {
+  // görüntü başlangıcı (kayan merkez): dalga fazları mutlak konuma göre hesaplanır
+  W.setOrigin = function (ox, oz) { W.ox = ox; W.oz = oz; };
+  W.update = function (dt, t = 0) {
     const k = Math.min(1, dt / 14);
     let e = 0, steep = 0, mss = 0;
     for (let i = 0; i < NW; i++) {
@@ -56,21 +69,24 @@ export function createWaves() {
     const q = Math.min(QG, 0.92 / Math.max(steep, 1e-3));
     for (let i = 0; i < NW; i++) {
       DK[i].set(dx[i], dz[i], K[i], OM[i]);
-      AP[i].set(amp[i], q * amp[i], PH[i], K[i] * amp[i]);
+      // faz: çift duyarlıkta (mutlak konum ve saat) hesaplanıp 0..2π'ye sarılır; gölgelendirici yalnızca yerel konumu ekler
+      let ph = (PH[i] + K[i] * (dx[i] * W.ox + dz[i] * W.oz) - OM[i] * t) % TAU; if (ph < 0) ph += TAU;
+      AP[i].set(amp[i], q * amp[i], ph, K[i] * amp[i]);
     }
     W.q = q;
   };
   // su yüksekliği (fizik için; yatay kaymayı bir adımda geri alır)
   W.height = function (x, z, t) {
+    const a = W.att ? W.att(x, z) : 1, X = x + W.ox, Z = z + W.oz;
     let ox = 0, oz = 0;
     for (let i = 0; i < NG; i++) {
-      const th = K[i] * (dx[i] * x + dz[i] * z) - OM[i] * t + PH[i], c = Math.cos(th) * W.q * amp[i];
+      const th = K[i] * (dx[i] * X + dz[i] * Z) - OM[i] * t + PH[i], c = Math.cos(th) * W.q * amp[i] * a;
       ox += dx[i] * c; oz += dz[i] * c;
     }
-    const px = x - ox, pz = z - oz;
+    const px = X - ox, pz = Z - oz;
     let h = 0;
     for (let i = 0; i < NG; i++) h += amp[i] * Math.sin(K[i] * (dx[i] * px + dz[i] * pz) - OM[i] * t + PH[i]);
-    return h;
+    return h * a;
   };
   W.setDirection(Math.PI);
   W.setWind(12, true);

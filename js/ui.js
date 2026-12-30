@@ -1,6 +1,7 @@
 // Arayüz: göstergeler, rüzgâr kadranı, yeke, halat şeritleri, menüler, etiketler, harita.
 import { THREE, DEG, clamp } from './lib.js';
 import { KN, pointOfSail, sheetToBoomDeg, REEF_MARK, LINE_DEF, reefBlocked } from './physics.js';
+import { initChart } from './chart.js';
 
 const $ = (id) => document.getElementById(id);
 const pct = (v) => Math.round(v * 100) + '%';
@@ -193,7 +194,7 @@ export function initUI(G) {
   window.addEventListener('resize', () => setTimeout(placeDrawerBtn, 60));
   if (document.fonts && document.fonts.ready) document.fonts.ready.then(() => placeDrawerBtn()).catch(() => {});      // yazı tipi geç gelirse ölçüler değişir
   bl.addEventListener('click', () => setDrawer(!drawer.classList.contains('show')));
-  document.querySelectorAll('[data-start]').forEach((b) => b.addEventListener('click', () => { body.classList.add('playing'); openSheet(''); G.start(b.dataset.start); if (b.dataset.start !== 'seyir') setDrawer(true); else setDrawer(false); }));
+  document.querySelectorAll('[data-start]').forEach((b) => b.addEventListener('click', () => { body.classList.add('playing'); openSheet(''); G.start(b.dataset.start); setDrawer(!(b.dataset.start === 'seyir' || b.dataset.start === 'devam')); marks.forEach((m) => m()); windUI(); }));
   // seçenek çipleri
   function chips(box, items, get, set) {
     box.innerHTML = '';
@@ -201,7 +202,7 @@ export function initUI(G) {
     const mark = () => box.querySelectorAll('.chip').forEach((b) => b.classList.toggle('on', String(get()) === b.dataset.v)); mark(); return mark;
   }
   const marks = [];
-  marks.push(chips($('c-weather'), Object.entries(G.WEATHER).map(([k, w]) => [k, w.ad]), () => G.set.weather, (v) => { G.set.weather = v; G.apply.weather(false); if (v === 'firtina' && G.set.windKn < 24) { G.set.windKn = 26; G.apply.wind(false); windUI(); } G.saveSettings(); }));
+  marks.push(chips($('c-weather'), Object.entries(G.WEATHER).map(([k, w]) => [k, w.ad]), () => G.set.weather, (v) => { G.set.weather = v; G.apply.weather(false); if (v === 'firtina' && G.set.windKn < 24) { G.set.windKn = 26; G.set.windDir = 200; G.apply.wind(true); windUI(); G.say('Fırtına: lodos, 26 knot. Güneyden gelen rüzgâr açık denizden dalga getirir.', 'info', 5); } G.saveSettings(); }));
   marks.push(chips($('c-time'), Object.entries(G.TIMES).map(([k, w]) => [k, w.ad]), () => G.set.time, (v) => { G.set.time = v; G.apply.time(false); G.saveSettings(); }));
   marks.push(chips($('c-quality'), Object.entries(G.QUALITY).map(([k, w]) => [k, w.ad]), () => G.set.quality, (v) => { G.set.quality = v; G.qualityLock = true; G.apply.quality(); G.saveSettings(); }));
   const bindChips = (box, get, set) => { const mark = () => box.querySelectorAll('.chip').forEach((b) => b.classList.toggle('on', String(get()) === b.dataset.v)); box.querySelectorAll('.chip').forEach((b) => b.addEventListener('click', () => { set(b.dataset.v); marks.forEach((m) => m()); })); marks.push(mark); mark(); };
@@ -224,7 +225,7 @@ export function initUI(G) {
   }
   $('m-tabs').querySelectorAll('.chip').forEach((b) => b.addEventListener('click', () => { $('m-tabs').querySelectorAll('.chip').forEach((x) => x.classList.toggle('on', x === b)); document.querySelectorAll('.pane').forEach((p) => p.classList.toggle('show', p.id === b.dataset.pane)); refreshMenu(); }));
   function refreshMenu() {
-    const c = G.world.counts, total = c.marks + c.rocks + c.boats + c.gulls + c.town + 60;
+    const c = G.world.counts, total = c.marks + c.boats + c.gulls + 60;
     $('g-stat').textContent = `İç çizim ${G.stats.res || ''} · ${Math.round(G.fps)} kare/sn${G.stats.refresh === 30 ? ' (tarayıcı 30\'a sınırlıyor: düşük güç modu olabilir)' : ''} · ${total} instanced nesne · ${G.stats.particles || 0} parçacık. Kare hızı düşerse iç çözünürlük kendiliğinden iner, toparlanınca yükselir.`;
     $('s-best').textContent = G.course.best ? `En iyi rota süren: ${G.fmtTime(G.course.best)}` : 'Rota: dört turuncu şamandırayı sırayla dön, bağlama şamandırasına geri gel.';
     marks.forEach((m) => m());
@@ -269,6 +270,13 @@ export function initUI(G) {
 
   // ---- kadran ve harita ----
   const dial = $('dial').getContext('2d'), mini = $('mini').getContext('2d');
+  // harita ekranı: küçük haritaya ya da menüdeki düğmeye dokununca açılır
+  const chart = initChart(G), navEl = $('navline');
+  G.chart = chart;
+  $('mini').addEventListener('click', () => { openSheet(''); chart.open(); });
+  $('mini').addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); chart.open(); } });
+  $('b-chart').addEventListener('click', () => { openSheet(''); chart.open(); });
+  navEl.addEventListener('click', () => { openSheet(''); chart.open(); });
   function drawDial() {
     const c = dial, R = 104, cx = 116, cy = 116;
     c.clearRect(0, 0, 232, 232); c.lineCap = 'round';
@@ -294,12 +302,15 @@ export function initUI(G) {
     c.fillStyle = '#f3efe5'; c.font = '600 21px "Barlow Condensed", "Arial Narrow", sans-serif'; c.textAlign = 'center';
     c.fillText(Math.round(Math.abs(s.awa) / DEG) + '°', cx, cy + 78);
   }
+  // küçük harita: teknenin 1,5 km çevresi (gerçek kıyı), rota şamandıraları, hedef yönü. Dokununca büyük harita açılır.
   function drawMini() {
-    const c = mini, S = 184, sc = 0.165, cx = S / 2, cy = S / 2;
+    const c = mini, S = 184, sc = S / 3000, cx = S / 2, cy = S / 2, org = G.org, ax = s.x + org.x, az = s.z + org.z;
     c.clearRect(0, 0, S, S);
     const X = (x) => cx + (x - s.x) * sc, Y = (z) => cy + (z - s.z) * sc;
     c.fillStyle = 'rgba(160,150,120,0.9)';
-    for (const is of G.WORLD.islands) { c.beginPath(); c.arc(X(is[0]), Y(is[1]), Math.max(3, is[2] * sc), 0, 6.2832); c.fill(); }
+    chart.landPath(c, (x) => cx + (x - ax) * sc, (z) => cy + (z - az) * sc, ax - 1700, az - 1700, ax + 1700, az + 1700); c.fill('evenodd');
+    const nav = G.nav();
+    if (nav) { c.strokeStyle = '#ff6a2a'; c.lineWidth = 2.5; c.setLineDash([7, 6]); c.beginPath(); c.moveTo(cx, cy); c.lineTo(cx + Math.sin(nav.brg) * S, cy - Math.cos(nav.brg) * S); c.stroke(); c.setLineDash([]); }
     G.WORLD.marks.forEach((m, i) => { const next = G.course.idx === i; c.fillStyle = '#ff6a2a'; c.beginPath(); c.arc(X(m[0]), Y(m[1]), next ? 6 : 4, 0, 6.2832); c.fill(); if (next) { c.strokeStyle = '#f3efe5'; c.lineWidth = 2; c.beginPath(); c.arc(X(m[0]), Y(m[1]), 10, 0, 6.2832); c.stroke(); } });
     c.fillStyle = '#f3efe5'; c.beginPath(); c.arc(X(G.WORLD.mooring[0]), Y(G.WORLD.mooring[1]), 4, 0, 6.2832); c.fill();
     c.fillStyle = 'rgba(243,239,229,0.55)'; for (const b of G.world.ai) c.fillRect(X(b.x) - 2, Y(b.z) - 2, 4, 4);
@@ -363,7 +374,7 @@ export function initUI(G) {
       if (tgt && !G.photo) {
         v.set(tgt[0], 3.2, tgt[1]).project(camera);
         let x = v.x, y = v.y; if (v.z > 1) { x = -x; y = -1; }
-        x = clamp(x, -0.86, 0.86); y = clamp(y, -0.45, 0.62);
+        x = clamp(x, -0.86, 0.86); y = clamp(y, -0.34, 0.62);
         mk.style.display = 'block'; mk.style.transform = `translate(${clamp((x * 0.5 + 0.5) * W - 34, 6, W - 76).toFixed(0)}px,${((-y * 0.5 + 0.5) * H - 14).toFixed(0)}px)`;
         if (frameN % 12 === 0) setTxt(mkT, (c.idx < G.WORLD.marks.length ? (c.idx + 1) + '. ' : 'Bağlama ') + Math.round(Math.hypot(tgt[0] - s.x, tgt[1] - s.z)) + ' m');
       } else mk.style.display = 'none';
@@ -388,7 +399,8 @@ export function initUI(G) {
       // ana yelkenin biçimi: torba derinliği ve burkulma (rüzgârın istediğine yakınsa yeşil)
       if (s.areaMain > 0) { const dTw = s.twist - s.twistOpt; setTxt(el.trD, '%' + Math.round(s.depthMain * 100)); setTxt(el.trT, Math.round(s.twist) + '°' + (dTw > 4 ? ' açık' : dTw < -3 ? ' kapalı' : '')); el.trT.className = dTw > 4 || dTw < -3 ? 'w' : 'g'; }
       else { setTxt(el.trD, '—'); setTxt(el.trT, '—'); el.trT.className = ''; }
-      drawDial(); drawMini();
+      drawDial(); drawMini(); chart.update(0.1);
+      setTxt(navEl, chart.navLine() || (landQ.matches ? 'Harita' : ''));
       // bağlama düğmesi
       const want = s.moored && (s.areaMain > 4 || s.areaJib > 4) ? 'cast' : (G.nearMooring ? 'pick' : '');
       if (want !== actMode) { actMode = want; act.classList.toggle('show', !!want); act.textContent = want === 'cast' ? 'Baş halatını mola et' : 'Şamandırayı al'; fitLesson(); }
@@ -396,7 +408,13 @@ export function initUI(G) {
     },
   };
   // hazır olunca başlat düğmelerini aç
-  const enable = () => { if (G.ready) document.querySelectorAll('#start [data-start]').forEach((b) => { b.disabled = false; }); else setTimeout(enable, 100); };
+  const enable = () => {
+    if (!G.ready) { setTimeout(enable, 100); return; }
+    // kayıtlı seyir varsa (ve tekne bağlama yerinden uzaktaysa) açılışta "devam et" çıkar
+    const v = G.savedVoyage && G.savedVoyage(), home = G.WORLD.mooring, far = v && Math.hypot(v.x - (home[0] + G.org.x), v.z - (home[1] + G.org.z)) > 400;
+    if (far) { $('st-resume').hidden = false; $('st-resume-txt').textContent = (v.where || 'Kayıtlı konum') + (v.dest ? ' · hedef ' + v.dest : '') + ' · ' + new Date(v.at).toLocaleString('tr-TR', { day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' }); }
+    document.querySelectorAll('#start [data-start]').forEach((b) => { b.disabled = false; });
+  };
   enable();
   return ui;
 }

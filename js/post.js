@@ -7,7 +7,7 @@ const LIT_FRAG = `precision highp sampler3D;\n` + RT_GLSL + /* glsl */`
 uniform sampler2D uScene, uDepth, uEnvTex; uniform sampler3D uNoise3D;
 uniform mat4 uInvViewProjJ;
 uniform vec3 uCamPos, uKeyDir, uKeyColor, uSkyAmb, uFogWind, uBeamDir, uBeamCol;
-uniform vec4 uFog, uFog2, uBeam;
+uniform vec4 uFog, uFog2, uBeam; uniform vec2 uFogOrg;
 uniform float uTime, uVolSteps, uNight;
 uniform vec4 uPLPos[6]; uniform vec3 uPLCol[6];
 varying vec2 vUv;
@@ -23,7 +23,7 @@ float expInt(float y0, float dy, float t, float H) {
 }
 float fogBank(vec3 q) {
   float hf = exp(-max(q.y, 0.0) / uFog.w);
-  vec3 u = vec3(q.x, q.y * 2.6, q.z) * uFog2.z + uFogWind * uTime;
+  vec3 u = vec3(q.x + uFogOrg.x, q.y * 2.6, q.z + uFogOrg.y) * uFog2.z + uFogWind * uTime;
   float n = texture(uNoise3D, u).r * 0.7 + texture(uNoise3D, u * 2.9 + 0.37).r * 0.3;
   return uFog.z * hf * mix(1.0, smoothstep(uFog2.y, uFog2.y + 0.30, n) * 1.9, uFog2.x);
 }
@@ -222,7 +222,7 @@ void main() {
 export function initPostUniforms() {
   uni('uInvViewProjJ', new THREE.Matrix4()); uni('uCamPos', new THREE.Vector3());
   uni('uFog', new THREE.Vector4(1e-4, 1200, 0, 12)); uni('uFog2', new THREE.Vector4(0.6, 0.35, 1 / 95, 1));
-  uni('uFogWind', new THREE.Vector3(0.01, 0, 0.005)); uni('uVolSteps', 8); uni('uNoise3D', null);
+  uni('uFogWind', new THREE.Vector3(0.01, 0, 0.005)); uni('uFogOrg', new THREE.Vector2()); uni('uVolSteps', 8); uni('uNoise3D', null);
   uni('uBeam', new THREE.Vector4(0, 30, 0, 0)); uni('uBeamDir', new THREE.Vector3(1, 0, 0)); uni('uBeamCol', new THREE.Vector3(2.4e4, 2.2e4, 1.6e4));
   uni('uExposure', 0.3);
 }
@@ -239,7 +239,7 @@ export function createPost(renderer) {
   const mk = (frag, uniforms) => new THREE.ShaderMaterial({ uniforms, vertexShader: FS_VERT, fragmentShader: frag, depthTest: false, depthWrite: false });
 
   const litMat = mk(LIT_FRAG, { uScene: { value: null }, uDepth: { value: null },
-    ...pick('uEnvTex', 'uNoise3D', 'uInvViewProjJ', 'uCamPos', 'uKeyDir', 'uKeyColor', 'uSkyAmb', 'uFogWind', 'uBeamDir', 'uBeamCol', 'uFog', 'uFog2', 'uBeam', 'uTime', 'uVolSteps', 'uNight', 'uPLPos', 'uPLCol', ...RT_UNIS) });
+    ...pick('uEnvTex', 'uNoise3D', 'uInvViewProjJ', 'uCamPos', 'uKeyDir', 'uKeyColor', 'uSkyAmb', 'uFogWind', 'uFogOrg', 'uBeamDir', 'uBeamCol', 'uFog', 'uFog2', 'uBeam', 'uTime', 'uVolSteps', 'uNight', 'uPLPos', 'uPLCol', ...RT_UNIS) });
   const taaMat = mk(TAA_FRAG, { uLit: { value: null }, uDepth: { value: null }, uHist: { value: null }, uJitter: { value: new THREE.Vector2() }, uLitTexel: { value: new THREE.Vector2() },
     uInvViewProjJ: U.uInvViewProjJ, uPrevViewProj: { value: prevVP }, uBoatReproj: { value: boatReproj }, uBlend: { value: 0.1 }, uReset: { value: 1 }, uPhoto: { value: 0 } });
   const copyMat = mk(COPY_FRAG, { uLit: { value: null } });
@@ -273,6 +273,8 @@ export function createPost(renderer) {
       }
     },
     resetHistory() { reset = 1; photoN = 0; },
+    // görüntü başlangıcı (dx, dz) kadar kaydı: önceki karenin matrisleri yeni eksene taşınır, zamansal birikim bozulmaz
+    shift(dx, dz) { tmp.makeTranslation(dx, 0, dz); prevVP.multiply(tmp); tmp.makeTranslation(-dx, 0, -dz); boatPrev.premultiply(tmp); },
     // kameraya alt-piksel kaydırma uygula ve bu karenin matrislerini hazırla
     begin(camera) {
       frame++;
