@@ -1,0 +1,405 @@
+// Yelken fiziği. Her halat ayrı bir durumdur ve yelkenin şeklini gerçek teknedeki gibi değiştirir:
+// ıskotalar hücum açısını, bumba baskısı burkulmayı (twist), kıç ıstralya / altabaşo / kaningam
+// torba derinliğini ve yerini, mandar ve camadan halatları yelken alanını belirler.
+// Kuvvetler: yelken kaldırma + sürükleme, omurga ve dümen hidrodinamiği, gövde direnci,
+// yatma dengesi, düşme (leeway), orsa kaçma eğilimi, dalga tepkisi, şamandıra halatı.
+// Tekne ~7,6 m sabit salmalı sloop. Birimler SI.
+
+export const KN = 0.514444;
+export const DEG = Math.PI / 180;
+
+export const BOAT = {
+  mass: 1500, crewMass: 240,
+  Izz: 11000, Ixx: 4200,
+  sailAreaMain: 18.5, sailAreaJib: 12.5,
+  clrDepth: 0.65,
+  xMain: -0.80, xJib: 1.85, xKeel: 0.18, xRudder: -3.25, xBow: 3.7,
+  keelArea: 1.5, rudderArea: 0.30, lateralArea: 5.0,
+  rightingK: 19600, crewMomentMax: 3500,
+  hullSpeed: 3.3, rudderMax: 34 * DEG,
+  mooringLine: 4.0,
+};
+
+// Halatlar. pull: +1 ise çekmek değeri artırır, -1 ise azaltır.
+export const LINE_DEF = {
+  mainSheet:  { pull: -1, init: 1.0 },   // 0 = tam kasılı, 1 = tam laşka
+  jibP:       { pull: -1, init: 1.0 },   // iskele flok ıskotası
+  jibS:       { pull: -1, init: 1.0 },   // sancak flok ıskotası
+  halyard:    { pull: +1, init: 0.0 },   // ana yelken mandarı: 0 = inik, 1 = tam basılı
+  furl:       { pull: +1, init: 1.0 },   // flok sarma halatı: 1 = tam sarılı
+  reef1:      { pull: +1, init: 0.0 },
+  reef2:      { pull: +1, init: 0.0 },
+  vang:       { pull: +1, init: 0.1 },   // bumba baskısı
+  backstay:   { pull: +1, init: 0.1 },   // kıç ıstralya gergisi
+  outhaul:    { pull: +1, init: 0.4 },   // altabaşo gergisi
+  cunningham: { pull: +1, init: 0.0 },   // kaningam
+  traveler:   { pull: -1, init: 0.0 },   // ıskota arabası: 0 = ortada, 1 = rüzgâraltında
+};
+export const LINE_KEYS = Object.keys(LINE_DEF);
+export const REEF_MARK = [1.0, 0.85, 0.70];   // mandar işaretleri: tam, 1. camadan, 2. camadan
+
+// --- Yelken kutupsal eğrileri (hücum açısına göre CL / CD), 5° adımlı ---
+const CL_T = [0, 0.42, 0.86, 1.22, 1.42, 1.48, 1.42, 1.30, 1.18, 1.08, 0.98, 0.87, 0.76, 0.64, 0.52, 0.39, 0.26, 0.13, 0.0];
+const CD_T = [0.05, 0.06, 0.085, 0.13, 0.20, 0.30, 0.42, 0.54, 0.66, 0.77, 0.88, 0.97, 1.06, 1.13, 1.19, 1.23, 1.26, 1.275, 1.28];
+function tab(T, deg) {
+  const x = Math.min(Math.max(deg, 0), 90) / 5;
+  const i = Math.min(Math.floor(x), 17);
+  return T[i] + (T[i + 1] - T[i]) * (x - i);
+}
+export function sailCL(a) { const b = Math.abs(a); return b <= 90 ? tab(CL_T, b) : -0.7 * tab(CL_T, 180 - b); }
+export function sailCD(a) { const b = Math.abs(a); return b <= 90 ? tab(CD_T, b) : 0.9 * tab(CD_T, 180 - b) + 0.02; }
+
+// Her zahiri rüzgâr açısı için en çok ileri itki veren yelken açısı
+const BEST = new Float32Array(181);
+for (let awa = 0; awa <= 180; awa++) {
+  let best = -1e9, bb = 2;
+  for (let b = 2; b <= 88 && b <= awa; b += 0.5) {
+    const al = awa - b;
+    const drive = sailCL(al) * Math.sin(awa * DEG) - sailCD(al) * Math.cos(awa * DEG);
+    if (drive > best) { best = drive; bb = b; }
+  }
+  BEST[awa] = bb;
+}
+export function bestBoomAngle(awaAbsDeg) {
+  const a = Math.min(Math.max(awaAbsDeg, 0), 180), i = Math.min(Math.floor(a), 179);
+  return BEST[i] + (BEST[i + 1] - BEST[i]) * (a - i);
+}
+
+const c01 = (x) => Math.min(Math.max(x, 0), 1);
+function sm(a, b, x) { const t = c01((x - a) / (b - a)); return t * t * (3 - 2 * t); }
+export function sheetToBoomDeg(v) { return 2 + 88 * Math.pow(c01(v), 1.6); }
+export function boomDegToSheet(d) { return Math.pow(c01((d - 2) / 88), 1 / 1.6); }
+const jibSlack = (v) => 3 + 110 * Math.pow(c01(v), 1.3);                 // ıskota boşluğu -> derece
+const jibSlackInv = (d) => Math.pow(c01((d - 3) / 110), 1 / 1.3);
+
+export function createBoatState() {
+  const L = {};
+  for (const k of LINE_KEYS) L[k] = LINE_DEF[k].init;
+  return {
+    x: 0, z: 0, psi: 0, u: 0, v: 0, om: 0,
+    phi: 0, dphi: 0, pitch: 0, dpitch: 0, y: 0, dy: 0,
+    boom: 0, jib: 0, camber: 0, jibCamber: 0, luffMain: 1, luffJib: 1, crew: 0,
+    rudder: 0, rudderCmd: 0,
+    L, load: Object.fromEntries(LINE_KEYS.map((k) => [k, 0])),
+    autoMain: false, autoJib: false, autoTune: false,
+    moored: false, moorX: 0, moorZ: 0, moorTension: 0, moorLen: BOAT.mooringLine,
+    // türetilmiş
+    awa: 0, aws: 0, twa: 0, tws: 0, twd: 0, sog: 0, cog: 0, vmg: 0, leeway: 0,
+    areaMain: 0, areaJib: 0, twist: 10, depthMain: 0.12, depthJib: 0.13, draft: 0.44,
+    alphaMain: 0, alphaJib: 0, alphaOpt: 0, trimMain: 0, trimJib: 0, sheetIdeal: 0.4,
+    eMain: 1, reefLevel: 0, slam: 0, tackSide: 1, events: [],
+    fMain: 0, fJib: 0, driveN: 0, heelMoment: 0,
+  };
+}
+
+// Halat çekme / laşka. amt > 0: çek (al), amt < 0: laşka. Yük altında çekmek ağırlaşır (vinç).
+export function haulLine(s, key, amt) {
+  const d = LINE_DEF[key];
+  let g = 1;
+  if (amt > 0) g = 1 / (1 + 6 * s.load[key]);
+  else g = 1 + 1.5 * s.load[key];
+  let nv = s.L[key] + d.pull * amt * g;
+  if (key === 'halyard' && amt > 0) {
+    // camadan halatı kasılıyken mandar o işaretin üstüne çıkamaz
+    if (s.L.reef2 > 0.5) nv = Math.min(nv, REEF_MARK[2]);
+    else if (s.L.reef1 > 0.5) nv = Math.min(nv, REEF_MARK[1]);
+  }
+  s.L[key] = c01(nv);
+}
+
+function sailForce(af, ar, beta, area, clK, cdK, extraCD, out) {
+  const sp2 = af * af + ar * ar, sp = Math.sqrt(sp2);
+  if (sp < 0.05 || area <= 0) { out.f = 0; out.r = 0; out.alpha = 0; out.mag = 0; return; }
+  const nf = af / sp, nr = ar / sp;
+  const cf = -Math.cos(beta), cr = Math.sin(beta);       // kiriş: orsa yakasından güngörmeze
+  const dotc = nf * cf + nr * cr;
+  const crossc = cf * nr - cr * nf;
+  const alpha = Math.atan2(Math.abs(crossc), dotc) / DEG;
+  const CL = sailCL(alpha) * clK, CD = sailCD(alpha) * cdK + extraCD;
+  const wf = nf - dotc * cf, wr = nr - dotc * cr;         // akışın yelkeni ittiği yön
+  let lf = -nr, lr = nf;
+  if (lf * wf + lr * wr < 0) { lf = -lf; lr = -lr; }
+  const q = 0.5 * 1.225 * sp2 * area;
+  out.f = q * (CL * lf + CD * nf);
+  out.r = q * (CL * lr + CD * nr);
+  out.alpha = alpha * (crossc * (beta >= 0 ? 1 : -1) >= 0 ? 1 : 1);
+  out.mag = Math.hypot(out.f, out.r);
+}
+const _m = { f: 0, r: 0, alpha: 0, mag: 0 }, _j = { f: 0, r: 0, alpha: 0, mag: 0 };
+
+function approach(cur, target, up, down, dt) {
+  const d = target - cur;
+  return cur + Math.sign(d) * Math.min(Math.abs(d), (d > 0 ? up : down) * dt);
+}
+
+// env: { windAt(x,z,t) -> {speed, dir}, waveHeight(x,z,t), seaHs, seaDir }
+export function stepBoat(s, env, dt, t) {
+  const B = BOAT, L = s.L;
+  const sinP = Math.sin(s.psi), cosP = Math.cos(s.psi);
+  const fx = sinP, fz = -cosP, rx = cosP, rz = sinP;       // ileri ve sancak birim vektörleri (x doğu, z güney)
+
+  // --- rüzgâr ---
+  const w = env.windAt(s.x, s.z, t);
+  const wx = -Math.sin(w.dir) * w.speed, wz = Math.cos(w.dir) * w.speed;
+  const vx = s.u * fx + s.v * rx, vz = s.u * fz + s.v * rz;
+  const ax = wx - vx, az = wz - vz;
+  const af = ax * fx + az * fz;
+  const arFlat = ax * rx + az * rz;
+  const cosPhi = Math.cos(s.phi);
+  const ar = arFlat * cosPhi;
+  const aws = Math.hypot(af, ar);
+  const awa = Math.atan2(-ar, -af);                        // + : rüzgâr sancaktan
+  s.aws = aws; s.awa = awa; s.tws = w.speed; s.twd = w.dir;
+  let twa = w.dir - s.psi; twa = Math.atan2(Math.sin(twa), Math.cos(twa)); s.twa = twa;
+  const awaAbs = Math.abs(awa) / DEG;
+  const side = awa >= 0 ? -1 : 1;                          // rüzgâraltı taraf (+ sancak)
+  const heelDeg = Math.abs(s.phi) / DEG;
+  const awsKn = aws / KN;
+  const up = 1 - sm(60, 115, awaAbs);
+
+  // --- yelken şekli: halatlardan ---
+  const hoist = L.halyard;
+  const jibOut = 1 - L.furl;
+  s.areaMain = hoist < 0.06 ? 0 : B.sailAreaMain * hoist * hoist;
+  s.areaJib = jibOut < 0.05 ? 0 : B.sailAreaJib * Math.pow(jibOut, 1.4);
+  let slack = Math.min(Math.abs(hoist - 1), Math.abs(hoist - REEF_MARK[1]), Math.abs(hoist - REEF_MARK[2]));
+  const eLuff = 1 - 0.3 * sm(0.02, 0.09, slack);
+  let eClew = 1, reefT = 1, reefLevel = 0;
+  if (hoist < 0.93) {
+    reefLevel = hoist > 0.78 ? 1 : 2;
+    reefT = reefLevel === 1 ? L.reef1 : L.reef2;
+    eClew = 0.55 + 0.45 * reefT;
+  }
+  s.reefLevel = reefLevel;
+  let depthM = 0.145 - 0.04 * L.outhaul - 0.03 * L.backstay - 0.01 * L.cunningham;
+  if (reefLevel) depthM = 0.19 + (depthM - 0.19) * reefT;
+  const draft = 0.46 - 0.08 * L.cunningham + 0.04 * L.backstay;
+  const travDeg = L.traveler * 14;
+  const boomDegNow = Math.abs(s.boom) / DEG;
+  const leechT = Math.max(L.vang, c01(1 - (boomDegNow - 2 - travDeg) / 24));
+  const twist = 3 + 21 * (1 - leechT);
+  const twN = (twist - 3) / 21;
+  s.twist += (twist - s.twist) * Math.min(1, dt * 4);
+  s.depthMain = depthM; s.draft = draft; s.eMain = eLuff * eClew;
+  const clM = (0.80 + 2.5 * (depthM - 0.065)) * (1 - 0.10 * twN) * eLuff * eClew;
+  const cdM = 0.85 + 1.9 * (depthM - 0.065) + 6 * (draft - 0.43) * (draft - 0.43) + (1 - eLuff * eClew) * 0.5;
+  const ceM = 2.0 + 0.37 * 8.2 * hoist * (1 - 0.16 * twN);
+  const depthJ = 0.15 - 0.045 * L.backstay;
+  s.depthJib = depthJ;
+  const clJ = (0.82 + 2.2 * (depthJ - 0.065)) * (0.85 + 0.15 * jibOut);
+  const cdJ = 0.88 + 1.5 * (depthJ - 0.065) - 0.05 * L.backstay;
+  const ceJ = 1.2 + 0.36 * 7.4 * Math.sqrt(Math.max(jibOut, 0));
+
+  // --- mürettebat yardımı ---
+  const bestBoom = bestBoomAngle(awaAbs);
+  const depower = sm(24, 38, heelDeg) * 0.35;
+  s.sheetIdeal = Math.min(1, boomDegToSheet(Math.max(2, bestBoom - travDeg)) + depower);
+  if (s.autoMain && s.areaMain > 0) L.mainSheet = approach(L.mainSheet, s.sheetIdeal, 1.6, 0.5 / (1 + 2 * s.load.mainSheet), dt);
+  if (s.autoJib) {
+    const wantDeg = Math.min(85, Math.max(9, bestBoom + 5));
+    const tgt = s.areaJib > 0 ? jibSlackInv(wantDeg - 12) : 1;
+    const wk = side > 0 ? 'jibS' : 'jibP', lz = side > 0 ? 'jibP' : 'jibS';
+    L[lz] = approach(L[lz], 1, 1.8, 1.8, dt);
+    const trimRate = s.luffJib > 0.45 ? 0.9 : 0.12;      // yüksüzken elle hızlı, yüklüyken vinçle yavaş
+    L[wk] = approach(L[wk], tgt, 1.2, trimRate, dt);
+  }
+  if (s.autoTune) {
+    L.backstay = approach(L.backstay, sm(9, 22, awsKn) * up * 0.9 + 0.05, 0.25, 0.25, dt);
+    L.outhaul = approach(L.outhaul, sm(6, 16, awsKn) * (0.4 + 0.6 * up) + 0.1, 0.25, 0.25, dt);
+    L.cunningham = approach(L.cunningham, sm(13, 24, awsKn) * up, 0.25, 0.25, dt);
+    L.vang = approach(L.vang, hoist > 0.5 ? 0.25 + 0.55 * (1 - up) : 0, 0.25, 0.25, dt);
+    L.traveler = approach(L.traveler, sm(18, 30, heelDeg) * up, 0.2, 0.2, dt);
+  }
+
+  // --- yelken açıları ---
+  const swing = (40 + 14 * aws) * DEG;
+  const prevBoom = s.boom;
+  let boomTarget = 0;
+  if (s.areaMain > 0) {
+    const boomMax = Math.min(89, sheetToBoomDeg(L.mainSheet) + travDeg) * DEG;
+    boomTarget = side * Math.min(Math.min(Math.abs(awa), 88 * DEG), boomMax);
+  }
+  s.boom += Math.max(-swing, Math.min(swing, (boomTarget - s.boom) * 6)) * dt;
+  // flok: iki ıskotanın izin verdiği aralık
+  const dP = jibSlack(L.jibP), dS = jibSlack(L.jibS);
+  let lo = Math.max(-12 - dP, 12 - dS), hi = Math.min(-12 + dP, 12 + dS);
+  if (lo > hi) lo = hi = (lo + hi) * 0.5;
+  let jibT = side * Math.min(awaAbs, 86);
+  jibT = Math.min(Math.max(jibT, lo), hi) * DEG;
+  s.jib += Math.max(-swing * 1.2, Math.min(swing * 1.2, (jibT - s.jib) * 5)) * dt;
+
+  // tramola / kavança olayları
+  const ref = s.areaMain > 0 ? s.boom : s.jib;
+  const ns = Math.abs(ref) > 0.02 ? Math.sign(ref) : s.tackSide;
+  if (ns !== s.tackSide && (s.areaMain > 0 || s.areaJib > 0)) {
+    s.tackSide = ns;
+    if (Math.abs(twa) > 115 * DEG) {
+      const hard = Math.min(1.5, Math.abs(prevBoom - boomTarget) / (60 * DEG)) * Math.min(1.5, aws / 7);
+      s.events.push({ type: 'gybe', power: hard });
+      if (s.areaMain > 0) s.dphi += ns * 0.30 * hard;
+    } else s.events.push({ type: 'tack' });
+  }
+
+  // --- yelken kuvvetleri ---
+  const aM = (Math.abs(awa) - Math.abs(s.boom)) / DEG;
+  const luffM = s.areaMain > 0 ? 1 - sm(2.5, 9, aM) : 0;
+  sailForce(af, ar, s.boom, s.areaMain, clM, cdM, 0.10 * luffM, _m);
+  sailForce(af, ar, s.jib, s.areaJib, clJ, cdJ, 0, _j);
+  const luffJ = s.areaJib > 0 ? 1 - sm(2.5, 9, _j.alpha) : 0;
+  if (luffJ > 0) { const q = 0.5 * 1.225 * aws * s.areaJib * 0.10 * luffJ; _j.f += q * af; _j.r += q * ar; }
+  const blanket = sm(140, 172, Math.abs(twa) / DEG) * (s.areaMain > 0 ? 1 : 0) * (Math.sign(s.jib) === Math.sign(s.boom) ? 1 : 0.2);
+  const jibK = 1 - 0.55 * blanket;
+  _j.f *= jibK; _j.r *= jibK;
+  s.luffMain += (luffM - s.luffMain) * Math.min(1, dt * 6);
+  s.luffJib += (luffJ - s.luffJib) * Math.min(1, dt * 6);
+  s.alphaMain = _m.alpha; s.alphaJib = _j.alpha;
+  s.alphaOpt = awaAbs - bestBoom;
+  s.trimMain = s.areaMain > 0 ? _m.alpha - s.alphaOpt : 0;        // + : fazla kasılı, - : yapraklıyor
+  s.trimJib = s.areaJib > 0 ? _j.alpha - s.alphaOpt : 0;
+  const fill = 0.75 + 0.25 * Math.min(1, aws / 6);
+  s.camber += (side * sm(1.5, 7, _m.alpha) * fill - s.camber) * Math.min(1, dt * 5);
+  const jSide = Math.abs(s.jib) > 0.03 ? Math.sign(s.jib) : side;
+  const backed = jSide !== side && Math.abs(awa) > 0.1;
+  s.jibCamber += ((backed ? -jSide : jSide) * sm(1.5, 7, _j.alpha) * fill - s.jibCamber) * Math.min(1, dt * 5);
+  s.fMain = _m.mag; s.fJib = _j.mag;
+
+  // gövde, direk ve donanımın rüzgâr direnci (yelkenler inikken tekneyi sürükleyen kuvvet)
+  const qa = 0.5 * 1.225 * Math.hypot(af, arFlat);
+  const Xwd = qa * af * 1.1, Ywd = qa * arFlat * 3.4;
+
+  const Fsf = _m.f + _j.f + Xwd;
+  const FsrSail = _m.r + _j.r;
+  s.driveN = _m.f + _j.f;
+
+  // halat yükleri (arayüz ve çekme ağırlığı için)
+  const ld = s.load;
+  ld.mainSheet = c01(_m.mag / 1500) * (1 - luffM);
+  const wkLoad = c01(_j.mag / 1000) * (1 - luffJ * 0.8);
+  ld.jibS = s.jib > 0.02 ? wkLoad : 0; ld.jibP = s.jib < -0.02 ? wkLoad : 0;
+  ld.halyard = c01(0.12 + _m.mag / 420);
+  ld.furl = c01(_j.mag / 450);
+  ld.vang = c01(_m.mag / 2200) * (1 - up * 0.6); ld.backstay = 0.35; ld.outhaul = c01(_m.mag / 2500);
+  ld.cunningham = 0.2; ld.reef1 = ld.reef2 = c01(0.1 + _m.mag / 800); ld.traveler = c01(_m.mag / 1800);
+
+  // --- su tarafı ---
+  const u = s.u, v = s.v, V2 = u * u + v * v, rhoW = 1025, ua = Math.abs(u);
+  const gam = Math.atan2(-v, ua + 0.02);
+  const CLk = 3.6 * gam / Math.sqrt(1 + Math.pow(gam / 0.30, 4));
+  const qk = 0.5 * rhoW * B.keelArea * V2 * Math.max(0.35, Math.cos(s.phi * 0.9));
+  const Yk = qk * CLk;
+  const Xi = -qk * CLk * CLk / 6.9 * Math.sign(u || 1);
+  const Ycf = -0.5 * rhoW * B.lateralArea * 0.9 * v * Math.abs(v);
+  const fr = ua / B.hullSpeed;
+  let R = 28 * ua * ua + 56 * ua * ua * Math.pow(fr, 6);
+  R *= 1 + 0.35 * Math.pow(Math.sin(s.phi), 2);
+  R += 55 * env.seaHs * env.seaHs * Math.max(0, Math.cos(env.seaDir + Math.PI - s.psi)) * ua;
+  const Xh = -R * Math.sign(u || 1);
+  // dümen
+  const vr = v + s.om * B.xRudder;
+  const flowR = Math.atan2(-vr, ua + 0.05);
+  const uSign = u >= 0 ? 1 : -1;
+  const aR = (-s.rudder * B.rudderMax) * uSign + flowR * 0.85;
+  const CLr = 3.2 * aR / Math.sqrt(1 + Math.pow(aR / 0.38, 4));
+  const qr = 0.5 * rhoW * B.rudderArea * (u * u + vr * vr) * (1 - 0.6 * sm(32, 55, heelDeg));
+  const Yr = qr * CLr;
+  const Xr = -qr * (0.012 + CLr * CLr / 8.5 + 0.9 * Math.pow(Math.sin(aR), 2)) * uSign;
+  // dalga
+  const hb = env.waveHeight(s.x + fx * 3.0, s.z + fz * 3.0, t);
+  const hs = env.waveHeight(s.x - fx * 3.0, s.z - fz * 3.0, t);
+  const hp = env.waveHeight(s.x - rx * 1.1, s.z - rz * 1.1, t);
+  const hsb = env.waveHeight(s.x + rx * 1.1, s.z + rz * 1.1, t);
+  const hc = env.waveHeight(s.x, s.z, t);
+  const mTot = B.mass + B.crewMass;
+  const Xw = -mTot * 9.81 * ((hb - hs) / 6.0) * 0.55;
+
+  // şamandıra halatı: baş mapasından şamandıraya yay + sönüm
+  let Xm = 0, Ym = 0, Nm = 0;
+  s.moorTension = 0;
+  if (s.moored) {
+    const bx = s.x + fx * B.xBow, bz = s.z + fz * B.xBow;
+    const dx = bx - s.moorX, dz = bz - s.moorZ, d = Math.hypot(dx, dz);
+    // şamandıra yeni alındıysa halat uzundur; mürettebat boşunu alarak kısaltır
+    if (s.moorLen > B.mooringLine) s.moorLen = Math.max(B.mooringLine, s.moorLen - 0.5 * dt);
+    if (d > s.moorLen) {
+      const nx = dx / d, nz = dz / d;
+      const bvx = vx + s.om * B.xBow * rx, bvz = vz + s.om * B.xBow * rz;
+      const T = Math.max(0, 5200 * (d - s.moorLen) + 3800 * (bvx * nx + bvz * nz));
+      s.moorTension = T;
+      const Fx = -T * nx, Fz = -T * nz;
+      Xm = Fx * fx + Fz * fz; Ym = Fx * rx + Fz * rz; Nm = Ym * B.xBow;
+    }
+  }
+
+  // --- hareket denklemleri ---
+  const X = Fsf + Xh + Xi + Xr + Xw + Xm;
+  const Y = FsrSail * cosPhi + Ywd + Yk + Ycf + Yr + Ym;
+  s.u += (X / (mTot * 1.08) + s.v * s.om) * dt;
+  s.v += (Y / (mTot * 1.6) - s.u * s.om) * dt;
+  const ceAvg = (_m.mag * ceM + _j.mag * ceJ) / Math.max(1, _m.mag + _j.mag);
+  let N = _m.r * cosPhi * B.xMain + _j.r * cosPhi * B.xJib + Ywd * 0.55
+        + (Yk + Ycf * 0.3) * B.xKeel + Yr * B.xRudder + Nm
+        - (_m.f + _j.f) * ceAvg * Math.sin(s.phi)
+        - 70 * Math.sin(s.phi) * u * ua;
+  N += -(2600 * ua + 900) * s.om - 9000 * s.om * Math.abs(s.om);
+  s.om += (N / B.Izz) * dt;
+  s.psi += s.om * dt;
+  if (s.psi > Math.PI) s.psi -= 2 * Math.PI; else if (s.psi < -Math.PI) s.psi += 2 * Math.PI;
+  s.x += (s.u * fx + s.v * rx) * dt;
+  s.z += (s.u * fz + s.v * rz) * dt;
+
+  // --- yatma ---
+  const Mheel = _m.r * (ceM + B.clrDepth) + _j.r * (ceJ + B.clrDepth) + Ywd * 1.4;
+  s.heelMoment = Mheel;
+  // mürettebat yatmaya göre rüzgârüstüne asılır (12° yatmada tam asılma)
+  const crewT = Math.max(-1, Math.min(1, -s.phi / (12 * DEG)));
+  s.crew += Math.max(-dt * 0.7, Math.min(dt * 0.7, crewT - s.crew));
+  const Mcrew = s.crew * B.crewMomentMax * Math.cos(s.phi);
+  const waveRoll = Math.atan2(hp - hsb, 2.2);
+  const Mright = -B.rightingK * Math.sin(s.phi - waveRoll * 0.85) * (1 + 0.25 * Math.pow(Math.sin(s.phi), 2));
+  const sailDamp = 260 * aws * (s.areaMain + s.areaJib) / 31;
+  const Mdamp = -(4300 + sailDamp) * s.dphi;
+  s.dphi += ((Mheel + Mcrew + Mright + Mdamp) / B.Ixx) * dt;
+  s.phi += s.dphi * dt;
+  if (s.phi > 1.25) { s.phi = 1.25; s.dphi = Math.min(0, s.dphi); }
+  if (s.phi < -1.25) { s.phi = -1.25; s.dphi = Math.max(0, s.dphi); }
+
+  // --- baş-kıç vurma, dalma ---
+  const pitchT = Math.atan2(hb - hs, 6.0) * 0.9 - 0.004 * Math.max(0, s.driveN) / 300 + 0.006 * Math.min(fr * fr, 1.6);
+  s.dpitch += (26 * (pitchT - s.pitch) - 5.2 * s.dpitch) * dt;
+  s.pitch += s.dpitch * dt;
+  const yT = hc * 0.4 + (hb + hs + hp + hsb) * 0.15;
+  s.dy += (34 * (yT - s.y) - 7.5 * s.dy) * dt;
+  s.y += s.dy * dt;
+  s.slam = Math.max(0, hb - (s.y + Math.sin(s.pitch) * 3.4)) * (0.4 + ua * 0.35);
+
+  // --- göstergeler ---
+  s.sog = Math.hypot(vx, vz);
+  s.cog = Math.atan2(vx, -vz);
+  s.leeway = Math.atan2(v, ua + 0.05);
+  s.vmg = vx * Math.sin(w.dir) - vz * Math.cos(w.dir);
+  const dr = s.rudderCmd - s.rudder;
+  s.rudder += Math.sign(dr) * Math.min(Math.abs(dr), 3.2 * dt);
+}
+
+export function pointOfSail(twaRad) {
+  const a = Math.abs(twaRad) / DEG;
+  if (a < 30) return 'Rüzgâr gözü';
+  if (a < 55) return 'Orsa';
+  if (a < 80) return 'Dar apaz';
+  if (a < 110) return 'Apaz';
+  if (a < 152) return 'Geniş apaz';
+  return 'Pupa';
+}
+
+// Hazır seyir düzeni: yelkenler basılı, apaz seyri
+export function presetSailing(s) {
+  const L = s.L;
+  L.halyard = 1; L.furl = 0; L.mainSheet = 0.5; L.jibP = 1; L.jibS = 1;
+  L.vang = 0.35; L.backstay = 0.2; L.outhaul = 0.5; L.cunningham = 0.1; L.traveler = 0; L.reef1 = 0; L.reef2 = 0;
+  s.moored = false;
+}
+export function presetMoored(s) {
+  for (const k of LINE_KEYS) s.L[k] = LINE_DEF[k].init;
+  s.moored = true; s.u = s.v = s.om = 0; s.boom = 0; s.jib = 0;
+  s.moorLen = BOAT.mooringLine;
+}

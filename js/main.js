@@ -1,0 +1,444 @@
+// Meltem yelken simülatörü: açılış, oyun döngüsü, kamera, hava ve ışık, rota, mürettebat işleri.
+import { loadThree, THREE as T3, U, uni, DEG, clamp, lerp, smoothstep, wrapPi } from './lib.js';
+import * as TX from './textures.js';
+import { initSkyUniforms, createSky, updateLighting } from './sky.js';
+import { createWaves } from './waves.js';
+import { initRTUniforms } from './rt.js';
+import { initWaterUniforms, createWater } from './water.js';
+import { initPostUniforms, createPost } from './post.js';
+import { createBoatModel, RIG } from './boatmodel.js';
+import { createRig } from './rig.js';
+import { createWorld, WORLD } from './world.js';
+import { createParticles } from './particles.js';
+import { createBoatState, stepBoat, haulLine, presetSailing, presetMoored, BOAT, KN, REEF_MARK, LINE_KEYS, boomDegToSheet } from './physics.js';
+import { initUI } from './ui.js';
+import { createTutorial } from './tutorial.js';
+import { createAudio } from './audio.js';
+
+const WEATHER = {
+  acik:    { ad: 'Açık', turb: 1.8, cloud: 0.30, dark: 0, haze: 0.9e-4, fog: 0, fogH: 10, patch: 0.6, cov: 0.35, rain: 0 },
+  puslu:   { ad: 'Puslu', turb: 2.8, cloud: 0.36, dark: 0, haze: 1.5e-4, fog: 0.0034, fogH: 7, patch: 0.85, cov: 0.38, rain: 0 },
+  sisli:   { ad: 'Sisli', turb: 4.0, cloud: 0.62, dark: 0.15, haze: 3.0e-4, fog: 0.020, fogH: 15, patch: 0.5, cov: 0.28, rain: 0 },
+  firtina: { ad: 'Fırtına', turb: 3.0, cloud: 0.96, dark: 0.78, haze: 3.2e-4, fog: 0.0035, fogH: 30, patch: 0.3, cov: 0.3, rain: 1 },
+};
+const TIMES = { gunduz: { ad: 'Gündüz', el: 44, az: 165 }, altin: { ad: 'Altın saat', el: 13, az: 252 }, batim: { ad: 'Gün batımı', el: 2.2, az: 263 }, gece: { ad: 'Gece', el: -30, az: 300 } };
+const QUALITY = { ultra: { ad: 'Ultra', pr: 3, scale: 0.67, steps: 10 }, yuksek: { ad: 'Yüksek', pr: 2, scale: 0.78, steps: 8 }, dengeli: { ad: 'Dengeli', pr: 1.5, scale: 0.68, steps: 6 } };
+
+const G = window.__sim = {
+  ready: false, started: false, paused: false, demo: true, manualLoop: !!window.__manual, mode: 'seyir', t: 0, simT: 0,
+  set: { weather: 'acik', time: 'altin', windKn: 11, windDir: 25, quality: 'ultra', tillerMode: 'simit', sound: true, labels: 0,
+    feat: { model: true, tex: true, normal: true, pbr: true, inst: true, emissive: true, refl: true, particles: true, volfog: true, rt: true, pt: true, taa: true } },
+  env: { sunEl: 13, sunAz: 252, turb: 3, cloud: 0.38, dark: 0, haze: 2e-4, fog: 0.004, fogH: 8, patch: 0.8, cov: 0.36, rain: 0 },
+  L: { exposure: 0.4, night: 0 }, s: null, cam: { mode: 'takip', yaw: 0.35, pitch: 0.2, dist: 17, heading: 0 },
+  course: { idx: 0, t0: 0, running: false, best: null, last: null }, msg: [], nearMooring: false, fps: 60, stats: {},
+  WEATHER, TIMES, QUALITY, WORLD,
+};
+const say = (text, kind = 'info', secs = 3.2) => { if (!G.demo) G.msg.push({ text, kind, secs }); };
+G.say = say;
+
+function store(k, v) { try { if (v === undefined) return JSON.parse(localStorage.getItem('meltem.' + k)); localStorage.setItem('meltem.' + k, JSON.stringify(v)); } catch (e) { /* depolama yoksa sorun değil */ } return null; }
+
+async function boot(saved) {
+  const loadEl = document.getElementById('load-step');
+  const step = async (txt) => { if (loadEl) loadEl.textContent = txt; await new Promise((r) => setTimeout(r, 0)); };
+  await step('Grafik kütüphanesi yükleniyor…');
+  const THREE = await loadThree();
+  const canvas = document.getElementById('gl');
+  const renderer = new THREE.WebGLRenderer({ canvas, antialias: false, alpha: false, stencil: false, powerPreference: 'high-performance' });
+  if (!renderer.capabilities.isWebGL2 || !(renderer.extensions.has('EXT_color_buffer_half_float') || renderer.extensions.has('EXT_color_buffer_float'))) throw new Error('Bu cihaz gereken grafik özelliklerini (WebGL2, HDR çizim hedefi) desteklemiyor.');
+  renderer.autoClear = false;
+  G.shaderErrors = [];
+  renderer.debug.onShaderError = (gl, prog, vs, fs) => { G.shaderErrors.push((gl.getProgramInfoLog(prog) || '') + ' | VS ' + (gl.getShaderInfoLog(vs) || '').slice(0, 600) + ' | FS ' + (gl.getShaderInfoLog(fs) || '').slice(0, 900)); };
+  initSkyUniforms(); initRTUniforms(); initWaterUniforms(); initPostUniforms();
+
+  await step('Dokular üretiliyor…');
+  const noise = TX.makeNoiseTex(); U.uNoiseTex.value = noise;
+  const noiseR = (() => { const d = noise.image.data, a = new Float32Array(256 * 256); for (let i = 0; i < a.length; i++) a[i] = d[i * 4] / 255; return a; })();
+  U.uNoise3D.value = TX.makeNoise3D();
+  const gust = TX.makeGustField(); U.uGustTex.value = gust.tex;
+  U.uWaterN.value = TX.makeWaterNormal(); U.uFoamTex.value = TX.makeFoamTex();
+
+  await step('Deniz ve gökyüzü kuruluyor…');
+  const scene = new THREE.Scene();
+  const camera = new THREE.PerspectiveCamera(60, 1, 0.3, 90000);
+  const waves = createWaves();
+  const sky = createSky(renderer); scene.add(sky.mesh); U.uEnvTex.value = sky.envRT.texture;
+  const water = createWater(renderer); scene.add(water.mesh);
+  const post = createPost(renderer);
+  const sun = new THREE.DirectionalLight(0xffffff, 1); scene.add(sun, sun.target);
+  const mastLight = new THREE.PointLight(0xfff0d8, 0, 40, 2), cabinLight = new THREE.PointLight(0xffb060, 0, 9, 2); scene.add(mastLight, cabinLight);
+
+  await step('Tekne donatılıyor…');
+  const model = createBoatModel(renderer); scene.add(model.root);
+  const rig = createRig(model, scene);
+  await step('Dünya kuruluyor…');
+  const world = createWorld(scene, renderer);
+  const particles = createParticles(TX.makeSpriteTex()); post.overlay = particles;
+  rig.setMooring(world.moor.position);
+  const audio = createAudio(); G.audioMute = (m) => audio.mute(m);
+  document.addEventListener('visibilitychange', () => audio.hidden(document.hidden));
+  window.addEventListener('pointerdown', () => audio.wake(), { passive: true });
+  // sayfanın dışından (güncelleme bildirimi gibi) gelen kısa mesajlar
+  window.addEventListener('meltem:say', (e) => { if (e.detail && e.detail.text) say(String(e.detail.text), 'info', e.detail.secs || 4); });
+
+  // ---------------- durum ----------------
+  const s = G.s = createBoatState();
+  const wind = { dir: 25 * DEG, speed: 11 * KN, shift: 0 }, windOut = { speed: 0, dir: 0 }, gOff = { x: 0, z: 0 }, wvec = { x: 0, z: 0 };
+  const physEnv = {
+    seaHs: 0.5, seaDir: 0,
+    windAt(x, z) {
+      const g = gust.sample((x - gOff.x) / 900, (z - gOff.z) / 900);
+      windOut.speed = wind.speed * (0.80 + 0.42 * smoothstep(0.2, 0.85, g));
+      windOut.dir = wind.dir + wind.shift + (g - 0.5) * 0.14;
+      return windOut;
+    },
+    waveHeight: (x, z, t) => waves.height(x, z, t),
+  };
+  G.wind = wind;
+
+  function applyWeather(instant) {
+    const w = WEATHER[G.set.weather], e = G.env;
+    for (const k of ['turb', 'cloud', 'dark', 'haze', 'fog', 'fogH', 'patch', 'cov', 'rain']) e['_' + k] = w[k];
+    if (instant) { for (const k of ['turb', 'cloud', 'dark', 'haze', 'fog', 'fogH', 'patch', 'cov', 'rain']) e[k] = w[k]; G.snap = true; }
+  }
+  function applyTime(instant) { const tm = TIMES[G.set.time]; G.env._el = tm.el; G.env._az = tm.az; if (instant) { G.env.sunEl = tm.el; G.env.sunAz = tm.az; G.snap = true; } }
+  function applyWind(instant) { wind.speed = G.set.windKn * KN; wind.dir = G.set.windDir * DEG; waves.setDirection(wind.dir + Math.PI); waves.setWind(G.set.windKn, instant); }
+  function applyFeatures() {
+    const f = G.set.feat, mats = Object.values(model.M).filter((m) => m && m.isMaterial).concat(Object.values(model.M.rope), Object.values(world.M));
+    U.uRTOn.value = f.rt ? 1 : 0; U.uPTOn.value = f.rt && f.pt ? 1 : 0; U.uReflOn.value = f.refl ? 1 : 0; U.uNormalOn.value = f.normal ? 1 : 0;
+    U.uPBROn.value = f.pbr ? 1 : 0; U.uTexOn.value = f.tex ? 1 : 0; U.uFog2.value.w = f.volfog ? 1 : 0; U.uSoft.value = f.taa ? 1 : 0;
+    post.taa = f.taa; post.bloomOn = f.emissive; particles.mesh.visible = f.particles; world.setVisible(f.inst);
+    for (const m of mats) {
+      if (m.userData.base === undefined) m.userData.base = { map: m.map || null, normalMap: m.normalMap || null, roughnessMap: m.roughnessMap || null, roughness: m.roughness, metalness: m.metalness, clearcoat: m.clearcoat, env: m.envMapIntensity, wire: false };
+      const b = m.userData.base;
+      const map = f.tex ? b.map : null, nm = f.normal ? b.normalMap : null, rm = f.tex ? b.roughnessMap : null;
+      if (m.map !== map || m.normalMap !== nm || m.roughnessMap !== rm) { m.map = map; m.normalMap = nm; m.roughnessMap = rm; m.needsUpdate = true; }
+      m.roughness = f.pbr ? b.roughness : 1; m.metalness = f.pbr ? b.metalness : 0; if (b.clearcoat !== undefined) m.clearcoat = f.pbr ? b.clearcoat : 0;
+      m.envMapIntensity = f.refl && f.pbr ? 1 : (f.pbr ? 0.25 : 0.6);
+      m.wireframe = !f.model;
+    }
+    post.resetHistory();
+  }
+  let outPR = 1, dynScale = 1, maxScale = 1, probing = false, userQ = 'ultra';
+  // user: seçim kullanıcıdan (menü ya da kayıt) geldiyse o düzey hedef kabul edilir
+  function applyQuality(user = true) {
+    const q = QUALITY[G.set.quality];
+    if (user) userQ = G.set.quality;
+    outPR = Math.min(window.devicePixelRatio || 1, q.pr); maxScale = q.scale; dynScale = Math.min(dynScale, maxScale) || maxScale; if (!G.started) dynScale = maxScale;
+    if (probing) { outPR = 1; dynScale = 0.5; }
+    U.uVolSteps.value = q.steps; resize();
+  }
+  function resize() {
+    const w = Math.max(64, canvas.clientWidth || window.innerWidth), h = Math.max(64, canvas.clientHeight || window.innerHeight);
+    renderer.setPixelRatio(outPR); renderer.setSize(w, h, false);
+    const ow = Math.round(w * outPR), oh = Math.round(h * outPR);
+    post.setSize(ow, oh, dynScale);
+    camera.fov = h >= w ? 62 : 48;
+    U.uPixAngle.value = 2 * Math.tan(camera.fov * DEG / 2) / post.internal[1];
+    G.stats.res = post.internal[0] + '×' + post.internal[1] + ' → ' + ow + '×' + oh;
+  }
+  window.addEventListener('resize', resize);
+  window.addEventListener('orientationchange', () => setTimeout(resize, 250));
+
+  // ---------------- başlangıç düzenleri ----------------
+  function placeMoored() {
+    presetMoored(s);
+    const dx = -Math.sin(wind.dir), dz = Math.cos(wind.dir), d = BOAT.mooringLine + BOAT.xBow - 0.4;
+    s.moorX = WORLD.mooring[0]; s.moorZ = WORLD.mooring[1];
+    s.x = s.moorX + dx * d; s.z = s.moorZ + dz * d; s.psi = wrapPi(wind.dir + 0.12); s.phi = 0; s.dphi = 0;
+    G.cam.heading = s.psi;
+  }
+  function placeSailing() {
+    presetSailing(s);
+    s.psi = wrapPi(wind.dir - 95 * DEG); s.x = WORLD.mooring[0] - 60; s.z = WORLD.mooring[1] + 35; s.u = 2.4; s.v = 0; s.om = 0;
+    s.L.mainSheet = boomDegToSheet(38); s.L.jibS = 1; s.L.jibP = 0.45; s.boom = -0.6; s.jib = -0.7; s.tackSide = -1;
+    G.cam.heading = s.psi;
+  }
+  G.start = function (mode) {
+    G.mode = mode; G.started = true; G.paused = false; G.demo = false; s.events.length = 0; tasks.length = 0;
+    if (mode === 'seyir') {
+      placeSailing(); s.autoJib = s.autoTune = s.autoMain = true;
+      for (let i = 0; i < 1200; i++) stepBoat(s, physEnv, H, G.simT);      // yelkenler trim edilmiş, tekne yolunda başlasın
+      s.autoMain = false; s.x = WORLD.mooring[0] - 60; s.z = WORLD.mooring[1] + 35; s.psi = wrapPi(wind.dir - 95 * DEG); G.cam.heading = s.psi; s.events.length = 0;
+    }
+    else { placeMoored(); s.autoJib = false; s.autoTune = false; s.autoMain = false; }
+    G.course.idx = 0; G.course.running = false;
+    tutorial.begin(mode === 'egitim');
+    audio.start(G.set.sound);
+    post.resetHistory();
+    if (mode === 'seyir') { say('Seyir başladı. Dümen ve ana ıskota sende.', 'info', 3.5); say('Halat şeridini aşağı çek: kas. Yukarı kaydır: laşka.', 'info', 4.5); }
+    else if (mode === 'tam') { say('Tekne şamandırada. Yelkenleri bas ve ayrıl.', 'info', 3.5); say('Halat şeridini aşağı çek: al. Yukarı kaydır: laşka.', 'info', 4.5); }
+    store('mode', mode);
+  };
+  G.haul = (key, amt) => { haulLine(s, key, amt); if (key === 'mainSheet') s.autoMain = false; if (key === 'jibP' || key === 'jibS') s.autoJib = false; if (['vang', 'backstay', 'outhaul', 'cunningham', 'traveler'].includes(key)) s.autoTune = false; audio.rope(Math.abs(amt), s.load[key]); };
+  G.setRudder = (v) => { s.rudderCmd = clamp(G.set.tillerMode === 'yeke' ? -v : v, -1, 1); };
+  G.castOff = () => { if (s.moored) { s.moored = false; say('Baş halatı mola. Şamandıradan ayrıldın.', 'ok'); audio.event('splash'); } };
+  const bowDist = () => Math.hypot(s.x + Math.sin(s.psi) * BOAT.xBow - WORLD.mooring[0], s.z - Math.cos(s.psi) * BOAT.xBow - WORLD.mooring[1]);
+  G.pickUp = () => { if (!s.moored && G.nearMooring) { s.moorLen = Math.max(BOAT.mooringLine, bowDist() + 0.3); s.moored = true; say('Şamandıra alındı, baş halatı volta edildi.', 'ok'); } };
+  G.reset = () => { G.start(G.mode); };
+
+  // mürettebat işleri: halatları gerçek sırayla ve hızda çalıştırır
+  const tasks = [];
+  const moveTo = (key, target, rate) => (dt) => { const d = target - s.L[key]; s.L[key] += Math.sign(d) * Math.min(Math.abs(d), rate * dt); return Math.abs(target - s.L[key]) < 1e-3; };
+  const seq = (...fns) => { let i = 0; return (dt) => { if (i >= fns.length) return true; if (fns[i](dt)) i++; return i >= fns.length; }; };
+  const par = (...fns) => { const done = fns.map(() => false); return (dt) => { fns.forEach((f, i) => { if (!done[i]) done[i] = f(dt); }); return done.every(Boolean); }; };
+  const note = (text) => () => { say(text, 'crew', 2.6); return true; };
+  G.crew = function (cmd) {
+    tasks.length = 0;
+    if (cmd === 'hoist') tasks.push(seq(note('Mürettebat: ıskota ve baskı laşka, mandar vira!'), par(moveTo('mainSheet', 0.9, 1.2), moveTo('vang', 0, 1)), moveTo('halyard', 1, 0.16), note('Flok açılıyor.'), par(moveTo('furl', 0, 0.3), moveTo(s.tackSide > 0 ? 'jibS' : 'jibP', 0.5, 0.3)), note('Yelkenler basıldı.')));
+    else if (cmd === 'douse') tasks.push(seq(note('Mürettebat: flok sarılıyor, ana yelken mayna!'), par(moveTo('jibP', 1, 1.5), moveTo('jibS', 1, 1.5)), moveTo('furl', 1, 0.28), moveTo('mainSheet', 0.9, 1.2), par(moveTo('reef1', 0, 1), moveTo('reef2', 0, 1)), moveTo('halyard', 0, 0.3), note('Yelkenler indirildi.')));
+    else if (cmd === 'reef1' || cmd === 'reef2') { const lv = cmd === 'reef1' ? 1 : 2, key = lv === 1 ? 'reef1' : 'reef2';
+      tasks.push(seq(note(`Mürettebat: ${lv}. camadan vuruluyor. Iskota ve baskı laşka.`), par(moveTo('mainSheet', Math.max(s.L.mainSheet, 0.7), 1.4), moveTo('vang', 0, 1)), moveTo('halyard', REEF_MARK[lv], 0.12), moveTo(key, 1, 0.35), moveTo('vang', 0.3, 0.5), note('Camadan vuruldu. Iskotayı al.'))); }
+    else if (cmd === 'shake') tasks.push(seq(note('Mürettebat: camadan çözülüyor.'), moveTo('mainSheet', Math.max(s.L.mainSheet, 0.7), 1.4), par(moveTo('reef1', 0, 0.6), moveTo('reef2', 0, 0.6)), moveTo('halyard', 1, 0.12), note('Tam yelken.')));
+  };
+  G.crewBusy = () => tasks.length > 0;
+
+  // ---------------- oyun mantığı ----------------
+  const tutorial = createTutorial(G); G.tutorial = tutorial;
+  const v3 = new THREE.Vector3(), v3b = new THREE.Vector3(), boatMat = new THREE.Matrix4(), camTarget = new THREE.Vector3(), camPos = new THREE.Vector3(0, 6, 20);
+  let acc = 0, iblTimer = 99, iblKey = '', lastEl = 0, groundT = 0;
+  const H = 1 / 120;
+
+  function simulate(dt) {
+    acc += dt; let n = 0;
+    while (acc >= H && n < 12) { stepBoat(s, physEnv, H, G.simT); G.simT += H; acc -= H; n++; }
+    if (n === 12) acc = 0;
+    for (let i = 0; i < tasks.length; i++) if (tasks[i](dt)) { tasks.splice(i, 1); i--; }
+    // rüzgâr salınımı ve sağanak alanının sürüklenmesi
+    wind.shift = (7 * Math.sin(G.simT / 47) + 4 * Math.sin(G.simT / 19 + 1.3)) * DEG;
+    gOff.x += -Math.sin(wind.dir) * wind.speed * 0.6 * dt; gOff.z += Math.cos(wind.dir) * wind.speed * 0.6 * dt;
+    // olaylar
+    for (const e of s.events) {
+      if (e.type === 'tack') { say('Tramola', 'ok', 1.8); audio.event('tack'); }
+      else if (e.type === 'gybe') { say(e.power > 0.75 ? 'Kavança! Bumba sert geçti' : 'Kavança', e.power > 0.75 ? 'warn' : 'ok', 2.2); audio.event('gybe', e.power); }
+      tutorial.event(e);
+    }
+    s.events.length = 0;
+    // karaya oturma
+    for (const is of WORLD.islands) {
+      const dx = s.x - is[0], dz = s.z - is[1], d = Math.hypot(dx, dz), lim = is[2] * 0.97 + 2;
+      if (d < lim) { s.x = is[0] + dx / d * lim; s.z = is[1] + dz / d * lim; s.u *= 0.2; s.v *= 0.2; if (G.t - groundT > 4) { say('Karaya oturdun! Dümeni kır, yelkenle çık.', 'warn', 4); audio.event('thud'); groundT = G.t; } }
+    }
+    // şamandıraya yaklaşma
+    const bx = s.x + Math.sin(s.psi) * BOAT.xBow, bz = s.z - Math.cos(s.psi) * BOAT.xBow;
+    G.nearMooring = !s.moored && Math.hypot(bx - WORLD.mooring[0], bz - WORLD.mooring[1]) < 4.5 && s.sog < 2.0 * KN;      // kanca boyu, 2 knot altı
+    // rota
+    const c = G.course;
+    if (!s.moored && !c.running && c.idx === 0 && s.sog > 0.8) { c.running = true; c.t0 = G.simT; }
+    if (c.running) {
+      const m = c.idx < WORLD.marks.length ? WORLD.marks[c.idx] : WORLD.mooring, d = Math.hypot(s.x - m[0], s.z - m[1]);
+      if (d < (c.idx < WORLD.marks.length ? 26 : 34)) {
+        if (c.idx < WORLD.marks.length) { c.idx++; say(c.idx < WORLD.marks.length ? `${c.idx}. şamandıra tamam` : 'Son şamandıra tamam. Bağlama şamandırasına dön.', 'ok'); audio.event('bell'); }
+        else { c.running = false; c.last = G.simT - c.t0; const best = store('best'); if (!best || c.last < best) { store('best', c.last); c.best = c.last; } else c.best = best; say(`Rota tamamlandı: ${fmtTime(c.last)}`, 'ok', 6); c.idx = 0; audio.event('bell'); }
+      }
+    }
+    tutorial.update(dt);
+  }
+  const fmtTime = (t) => Math.floor(t / 60) + ':' + String(Math.floor(t % 60)).padStart(2, '0');
+  G.fmtTime = fmtTime;
+
+  function updateEnv(dt) {
+    const e = G.env, k = Math.min(1, dt * 0.9);
+    for (const key of ['turb', 'cloud', 'dark', 'haze', 'fog', 'fogH', 'patch', 'cov', 'rain']) if (e['_' + key] !== undefined) e[key] += (e['_' + key] - e[key]) * k;
+    if (e._el !== undefined) { e.sunEl += (e._el - e.sunEl) * Math.min(1, dt * 1.2); let d = e._az - e.sunAz; e.sunAz += d * Math.min(1, dt * 1.2); }
+    updateLighting(e, G.L);
+    if (G.snap) { U.uExposure.value = G.L.exposure; G.snap = false; iblTimer = 99; } else U.uExposure.value += (G.L.exposure - U.uExposure.value) * Math.min(1, dt * 1.6);
+    U.uFog.value.set(e.haze, 1200, e.fog, e.fogH); U.uFog2.value.x = e.patch; U.uFog2.value.y = e.cov;
+    U.uFogWind.value.set(-Math.sin(wind.dir) * 0.012, 0.002, Math.cos(wind.dir) * 0.012);
+    U.uCloudWind.value.set(-Math.sin(wind.dir) * 0.0035, Math.cos(wind.dir) * 0.0035);
+    U.uCloudK.value = 0.45 * (1 - e.dark);
+    const kn = waves.windKn;
+    U.uRipple.value = 0.10 + 0.012 * kn; U.uCapMss.value = 0.004 + 0.0009 * kn; U.uFoamJ.value = clamp(0.36 + 0.0175 * kn, 0.3, 0.86);
+    U.uHs.value = waves.hs; physEnv.seaHs = waves.hs; physEnv.seaDir = waves.seaDir;
+    wvec.x = -Math.sin(wind.dir + wind.shift) * wind.speed; wvec.z = Math.cos(wind.dir + wind.shift) * wind.speed;
+    U.uWindVec.value.set(-Math.sin(wind.dir + wind.shift), Math.cos(wind.dir + wind.shift)); U.uWindKn.value = kn;
+    U.uGustOff.value.set(gOff.x, gOff.z);
+    // ortam ışığı haritası: ışık değişince yeniden süz
+    const key = Math.round(e.sunEl * 2) + '|' + Math.round(e.sunAz / 3) + '|' + Math.round(e.cloud * 20) + '|' + Math.round(e.dark * 10) + '|' + Math.round(e.turb * 4);
+    iblTimer += dt;
+    if ((key !== iblKey && iblTimer > 0.35) || iblTimer > 20) { sky.renderEnv(post.pass); sky.refreshIBL(scene); iblKey = key; iblTimer = 0; }
+  }
+
+  function cloudShadowAt(x, z, cx, cz) {
+    const kd = U.uKeyDir.value, cw = U.uCloudWind.value;
+    let u = ((x - cx) / 1500 + kd.x / Math.max(kd.y, 0.12) + cw.x * G.simT) * 0.11, v = ((z - cz) / 1500 + kd.z / Math.max(kd.y, 0.12) + cw.y * G.simT) * 0.11;
+    u = (u - Math.floor(u)) * 256 - 0.5; v = (v - Math.floor(v)) * 256 - 0.5;
+    const xi = Math.floor(u), yi = Math.floor(v), fx = u - xi, fy = v - yi, w = (a) => (a + 256) & 255;
+    const a = noiseR[w(yi) * 256 + w(xi)], b = noiseR[w(yi) * 256 + w(xi + 1)], c = noiseR[w(yi + 1) * 256 + w(xi)], d = noiseR[w(yi + 1) * 256 + w(xi + 1)];
+    const n = ((a + (b - a) * fx) + ((c + (d - c) * fx) - (a + (b - a) * fx)) * fy) * 0.56 + 0.215, covT = lerp(0.80, 0.30, G.env.cloud);
+    return 1 - U.uCloudK.value * smoothstep(covT, covT + 0.22, n);
+  }
+
+  function updateCamera(dt) {
+    const c = G.cam, fx = Math.sin(s.psi), fz = -Math.cos(s.psi);
+    c.heading += wrapPi(s.psi - c.heading) * Math.min(1, dt * 1.4);
+    if (c.mode === 'dumenci') {
+      const side = -(s.crew || 0) * 0.55;
+      v3.set(side, 1.95, 2.45).applyMatrix4(model.root.matrixWorld);
+      camPos.lerp(v3, Math.min(1, dt * 14));
+      const az = s.psi + c.yaw, pt = clamp(c.pitch - 0.25, -1.1, 1.0);
+      camera.position.copy(camPos);
+      camera.rotation.set(-pt * 0.9 + s.pitch * 0.5, -az, -s.phi * 0.45, 'YXZ');
+    } else {
+      const drone = c.mode === 'kusbakisi';
+      v3.set(s.x, s.y + (drone ? 2 : 3.9), s.z);
+      camTarget.lerp(v3, Math.min(1, dt * 9));
+      const dist = drone ? c.dist * 3.2 : c.dist, pitch = drone ? clamp(c.pitch + 0.55, 0.15, 1.5) : clamp(c.pitch, -0.08, 1.35);
+      const az = (drone ? 0 : c.heading) + Math.PI + c.yaw;
+      v3.set(camTarget.x + Math.sin(az) * Math.cos(pitch) * dist, camTarget.y + Math.sin(pitch) * dist, camTarget.z - Math.cos(az) * Math.cos(pitch) * dist);
+      const wy = waves.height(v3.x, v3.z, G.simT) + 0.7; if (v3.y < wy) v3.y = wy;
+      camPos.lerp(v3, Math.min(1, dt * 10));
+      camera.position.copy(camPos); camera.up.set(0, 1, 0); camera.lookAt(camTarget);
+    }
+    camera.updateMatrixWorld();
+  }
+  G.camInput = (dyaw, dpitch) => { G.cam.yaw = wrapPi(G.cam.yaw + dyaw); G.cam.pitch = clamp(G.cam.pitch + dpitch, -0.6, 1.4); if (G.photo) post.resetHistory(); };
+  G.camZoom = (f) => { G.cam.dist = clamp(G.cam.dist * f, 6, 60); if (G.photo) post.resetHistory(); };
+  G.nextCam = () => { const m = ['takip', 'dumenci', 'kusbakisi']; G.cam.mode = m[(m.indexOf(G.cam.mode) + 1) % 3]; if (G.cam.mode === 'dumenci') { G.cam.yaw = 0; G.cam.pitch = 0.2; } else { G.cam.yaw = 0.35; G.cam.pitch = 0.2; } post.resetHistory(); say({ takip: 'Kamera: takip', dumenci: 'Kamera: dümenci gözü', kusbakisi: 'Kamera: kuşbakışı' }[G.cam.mode], 'info', 1.5); };
+  G.setPhoto = (on) => { G.photo = on; post.photo = on; G.paused = on; post.resetHistory(); };
+
+  function updateVisuals(dt) {
+    const root = model.root;
+    root.position.set(s.x, s.y, s.z); root.rotation.set(s.pitch, -s.psi, -s.phi, 'YXZ'); root.updateMatrixWorld(true);
+    boatMat.copy(root.matrixWorld);
+    U.uBoatMat.value.copy(boatMat); U.uBoatInv.value.copy(boatMat).invert();
+    v3.set(0, 4.6, -0.3).applyMatrix4(boatMat); U.uBoatSphere.value.set(v3.x, v3.y, v3.z, 7.4);
+    U.uBoatSpeed.value = Math.abs(s.u);
+    rig.update(s, dt, G.simT, boatMat);
+    world.update(dt, G.simT, waves, { dir: wind.dir + wind.shift, speed: wind.speed }, camera, G.L.night, s);
+    particles.update(dt, G.simT, s, wvec, waves, camera, G.L.night, G.env.rain);
+    model.T.inst.draw((Math.abs(s.u) / KN).toFixed(1), String(Math.round(((s.psi / DEG) % 360 + 360) % 360)).padStart(3, '0'));
+    // ışıklar
+    const kd = U.uKeyDir.value, kc = U.uKeyColor.value, cs = cloudShadowAt(s.x, s.z, camera.position.x, camera.position.z), mx = Math.max(kc.x, kc.y, kc.z, 1e-5);
+    sun.position.set(s.x + kd.x * 60, s.y + kd.y * 60, s.z + kd.z * 60); sun.target.position.set(s.x, s.y, s.z); sun.target.updateMatrixWorld();
+    sun.color.setRGB(kc.x / mx, kc.y / mx, kc.z / mx); sun.intensity = mx * cs;
+    const night = G.L.night, em = G.set.feat.emissive ? 1 : 0;
+    // Seyir fenerleri denizde çatışmayı önleme kurallarına göre: yelkenle yol alırken borda fenerleri (kırmızı/yeşil) ve
+    // pupa feneri yanar, direk tepesindeki beyaz fener yalnız şamandırada/demirde. Gündüz hepsi sönük.
+    const under = s.moored ? 0 : 1, lamp = night * em;
+    if (s.moored) v3.set(0, RIG.mastTop[1] + 0.1, RIG.mastTop[2]); else v3.set(model.sternLight[0], model.sternLight[1], model.sternLight[2] + 0.12);
+    v3.applyMatrix4(boatMat); mastLight.position.copy(v3); mastLight.intensity = lamp * (s.moored ? 0.45 : 0.07);
+    v3b.set(0, 1.5, 0.9).applyMatrix4(boatMat); cabinLight.position.copy(v3b); cabinLight.intensity = night * 0.16 * em;
+    model.M.navR.emissiveIntensity = model.M.navG.emissiveIntensity = lamp * 1.2 * under; model.M.navW.emissiveIntensity = lamp * 0.9 * under; model.M.navA.emissiveIntensity = lamp * 0.9 * (1 - under);
+    model.M.glass.emissiveIntensity = night * 0.05 * em; model.M.inst.emissiveIntensity = (0.9 - night * 0.84) * em;
+    const pp = U.uPLPos.value, pc = U.uPLCol.value, on = night > 0.02 && em ? 1 : 0;
+    pp[0].set(v3.x, v3.y, v3.z, on); pc[0].set(0.18, 0.17, 0.145).multiplyScalar(night * (s.moored ? 1 : 0.4));
+    v3.set(-0.07, 1.6, -3.9).applyMatrix4(boatMat); pp[1].set(v3.x, v3.y, v3.z, on * under); pc[1].set(0.11, 0.0045, 0.002).multiplyScalar(night);
+    v3.set(0.07, 1.6, -3.9).applyMatrix4(boatMat); pp[2].set(v3.x, v3.y, v3.z, on * under); pc[2].set(0.002, 0.095, 0.015).multiplyScalar(night);
+    pp[3].set(world.lampPos.x, world.lampPos.y, world.lampPos.z, on); pc[3].set(1, 0.92, 0.7).multiplyScalar((world.lampGlow || 0) * 40 * em);
+    const ms = WORLD.marks.map((m, i) => [Math.hypot(m[0] - s.x, m[1] - s.z), i]).sort((a, b) => a[0] - b[0]);
+    for (let k = 0; k < 2; k++) { const m = WORLD.marks[ms[k][1]], blink = (Math.floor(G.simT + ms[k][1] * 0.37) % 3 === 0) ? 1 : 0; pp[4 + k].set(m[0], 1.7, m[1], on); pc[4 + k].set(1.6, 1.1, 0.15).multiplyScalar(night * blink * em); }
+    // dümen suyu damgaları
+    const fx = Math.sin(s.psi), fz = -Math.cos(s.psi), rx = Math.cos(s.psi), rz = Math.sin(s.psi), sp = Math.abs(s.u), st = water.stamps;
+    st[0].set(s.x - fx * 3.5, s.z - fz * 3.5, 1.15 + sp * 0.1, clamp(sp / 2.6, 0, 1) * 0.95);
+    st[1].set(s.x + fx * 3.0 + rx * 0.45, s.z + fz * 3.0 + rz * 0.45, 0.7, clamp((sp - 1.2) / 2.6, 0, 1) * 0.8);
+    st[2].set(s.x + fx * 3.0 - rx * 0.45, s.z + fz * 3.0 - rz * 0.45, 0.7, clamp((sp - 1.2) / 2.6, 0, 1) * 0.8);
+    st[3].set(s.x - fx * 1.0, s.z - fz * 1.0, 1.3, clamp(Math.abs(s.v) / 1.2, 0, 1) * 0.6);
+    const near = world.ai.map((b, i) => [Math.hypot(b.x - s.x, b.z - s.z), i]).sort((a, b) => a[0] - b[0]);
+    for (let k = 0; k < 4; k++) { const b = world.ai[near[k][1]]; st[4 + k].set(b.x - Math.sin(b.psi) * 3.5, b.z + Math.cos(b.psi) * 3.5, 1.2, near[k][0] < 110 ? 0.8 : 0); }
+    audio.update(G, dt);
+  }
+
+  // ---------------- döngü ----------------
+  let last = performance.now(), fpsAcc = 0, fpsN = 0, slowT = 0, fastT = 0, lockT = 4;
+  // Kare hızı denetimi. Açılışta çok hafif yükle ekranın gerçek tazeleme aralığı ölçülür: tarayıcı kareleri 30'a
+  // sabitlemişse (düşük güç modu) hedef 30 olur, yoksa 60. Hedef tutmuyorsa önce iç çözünürlük, o da yetmezse
+  // kalite düzeyi iner; toparlanınca geri çıkar. Elle seçilen kalite düzeyine dokunulmaz.
+  const QORDER = ['ultra', 'yuksek', 'dengeli'], probeDt = [];
+  let refresh = 60, probeN = 0, probeT0 = 0, lastRaw = 0, ceilS = 9, ceilT = 0, capT = 0, upT = 0, upTries = 0;
+  probing = !G.manualLoop;
+  function probeFrame(now) {
+    const d = now - lastRaw; lastRaw = now; probeN++;
+    if (probeN === 4) probeT0 = now;                       // ilk kareler gölgelendirici derlemesiyle geçer, sayılmaz
+    if (probeN > 22 && d > 2 && d < 100) probeDt.push(d);
+    if (probeDt.length >= 36 || (probeT0 && now - probeT0 > 3000)) {
+      probeDt.sort((a, b) => a - b);
+      refresh = probeDt.length >= 12 && probeDt[probeDt.length >> 1] > 26 ? 30 : 60;
+      probing = false; dynScale = maxScale; applyQuality(false); post.resetHistory(); lockT = 3; G.stats.refresh = refresh;
+      document.body.classList.add('ready');
+    }
+  }
+  function adaptQuality(fps) {
+    const lim = refresh === 30 ? [25.5, 28.5] : [41, 56], qi = QORDER.indexOf(G.set.quality), floor = dynScale <= 0.421;
+    if (fps < lim[0]) { slowT++; fastT = 0; } else if (fps > lim[1]) { fastT++; slowT = 0; } else { slowT = 0; fastT = 0; }
+    ceilT -= 1;
+    // 60 hedefinde en düşük ayarda bile kare hızı 30'da çakılıysa tarayıcı sınırlıyordur: hedefi 30 yap, kaliteyi geri ver
+    if (refresh === 60 && floor && (G.qualityLock || qi === 2) && fps > 27.5 && fps < 31.5) { if (++capT >= 3) { refresh = 30; capT = 0; G.set.quality = userQ; applyQuality(false); dynScale = maxScale; ceilS = 9; resize(); slowT = fastT = 0; lockT = 3; G.stats.refresh = 30; return; } } else capT = 0;
+    if (refresh === 30 && fps > 40) { if (++upT >= 2) { refresh = 60; upT = 0; G.stats.refresh = 60; } } else upT = 0;
+    if (slowT >= 2 && !floor) { ceilS = dynScale; ceilT = 60; dynScale = Math.max(0.42, dynScale - 0.08); resize(); slowT = 0; lockT = 2; }
+    else if (slowT >= 4 && floor && !G.qualityLock && qi < 2) {
+      const pr0 = outPR; G.set.quality = QORDER[qi + 1]; applyQuality(false);
+      dynScale = clamp(0.42 * pr0 / outPR, 0.42, maxScale); ceilS = 9; resize(); slowT = 0; lockT = 3;
+      say(`Akıcılık için görüntü kalitesi "${QUALITY[G.set.quality].ad}" düzeyine alındı (Menü › Grafik).`, 'info', 5);
+    }
+    else if (fastT >= 5 && dynScale < maxScale && (dynScale + 0.05 < ceilS || ceilT <= 0)) { dynScale = Math.min(maxScale, dynScale + 0.05); resize(); fastT = 0; lockT = 3; }
+    else if (fastT >= 8 && dynScale >= maxScale && !G.qualityLock && qi > QORDER.indexOf(userQ) && upTries < 1) {
+      // düşürülmüş düzeyde uzun süre rahatsa bir kez üst düzeyi yeniden dene (iç çözünürlük aynı kalarak)
+      const pr0 = outPR, s0 = dynScale; upTries++; G.set.quality = QORDER[qi - 1]; applyQuality(false);
+      dynScale = clamp(s0 * pr0 / outPR, 0.42, maxScale); ceilS = 9; resize(); fastT = 0; lockT = 4;
+    }
+  }
+  G.adapt = adaptQuality; G.adaptState = () => ({ refresh, dynScale: +dynScale.toFixed(2), q: G.set.quality, outPR, userQ, probing });
+  function frame(now) {
+    const rawDt = Math.min(1, Math.max(0.001, (now - last) / 1000)), dtReal = Math.min(0.05, rawDt); last = now;      // benzetim adımı sınırlı, kare hızı ölçümü gerçek süreyle
+    if (probing) probeFrame(now);
+    G.t += dtReal;
+    if (G.started && !G.paused) simulate(dtReal);
+    U.uTime.value = G.simT;
+    waves.update(G.paused ? 0 : dtReal);
+    updateEnv(dtReal);
+    if (!G.photo) updateVisuals(G.paused ? 0 : dtReal);
+    updateCamera(dtReal);
+    post.begin(camera);
+    water.updateGrid(camera);
+    if (!G.paused) water.updateWake(post.pass, s.x, s.z, dtReal);
+    sky.renderEnv(post.pass);
+    post.render(scene, camera, boatMat);
+    ui.update(dtReal, camera);
+    // kare hızı ölçümü
+    fpsAcc += rawDt; fpsN++;
+    if (fpsAcc >= 1) {
+      G.fps = fpsN / fpsAcc; fpsAcc = 0; fpsN = 0; lockT -= 1;
+      if (G.started && !G.photo && !probing && lockT <= 0 && !G.manualLoop) adaptQuality(G.fps);
+      G.stats.scale = dynScale; G.stats.particles = particles.count;
+    }
+    if (!G.manualLoop) requestAnimationFrame(frame);
+  }
+  G.particles = particles; G.camSnap = () => { for (let i = 0; i < 40; i++) updateCamera(0.2); post.resetHistory(); };
+  G.setScale = (v) => { probing = false; dynScale = v; maxScale = Math.max(maxScale, v); resize(); post.resetHistory(); };
+  G.ff = (secs) => { const n = Math.round(secs * 60); for (let i = 0; i < n; i++) { simulate(1 / 60); waves.update(1 / 60); } };
+  G.frame = frame; G.renderer = renderer; G.post = post; G.world = world; G.rig = rig; G.model = model; G.waves = waves; G.camera = camera;
+  G.apply = { weather: applyWeather, time: applyTime, wind: applyWind, features: applyFeatures, quality: applyQuality };
+  G.saveSettings = () => store('set', Object.assign({}, G.set, { quality: userQ }));      // otomatik düşürülen düzey değil, seçilen düzey saklanır
+
+  // kayıtlı ayarlar
+  const sv = store('set');
+  if (sv) { Object.assign(G.set.feat, sv.feat || {}); for (const k of ['weather', 'time', 'windKn', 'quality', 'tillerMode', 'sound']) if (sv[k] !== undefined) G.set[k] = sv[k]; }
+  if (saved && saved.set) Object.assign(G.set, saved.set);
+  G.course.best = store('best');
+  applyWeather(true); applyTime(true); applyWind(true); applyQuality(); applyFeatures();
+  placeSailing(); s.autoJib = s.autoTune = s.autoMain = true;       // açılış ekranının arkasında tekne seyirde görünür
+  for (let i = 0; i < 240; i++) stepBoat(s, physEnv, H, 0);
+  s.events.length = 0;
+  const ui = initUI(G);
+  G.ui = ui;
+  camTarget.set(s.x, 3.9, s.z); updateEnv(1); updateVisuals(0.016); updateCamera(1); camPos.copy(camera.position);
+  await step('Gölgelendiriciler derleniyor…');
+  G.started = true;
+  frame(performance.now());
+  G.ready = true;
+  if (!probing) document.body.classList.add('ready'); else setTimeout(() => document.body.classList.add('ready'), 4000);
+  // yeniden yayınlamada durumu koru
+  try { window.claude?.hot?.snapshot?.(() => ({ set: G.set })); } catch (e) { /* yok */ }
+}
+
+function fail(e) {
+  const el = document.getElementById('load-step');
+  if (el) {
+    el.textContent = 'Açılamadı: ' + (e && e.message ? e.message : e) + ' Yeniden denemek için buraya dokun.'; el.classList.add('err');
+    el.style.pointerEvents = 'auto'; el.addEventListener('click', () => location.reload(), { once: true });
+  }
+  window.__simError = String(e && e.stack ? e.stack : e);
+}
+const go = (data) => boot(data).catch(fail);
+if (window.claude?.hot?.ready) window.claude.hot.ready(go); else go(window.claude?.hot?.data ?? {});

@@ -1,0 +1,4 @@
+{"dpr":2,"steps":[{"tap":"#start [data-start=seyir]"},
+{"js":"__sim.setScale(1); document.getElementById('hud').style.display='none'; __sim.cam.mode='takip'; __sim.cam.yaw=0.35; __sim.cam.pitch=0.2; __sim.cam.dist=17; __sim.ff(6); __sim.camSnap(); __run(12); 1","png":"/home/claude/sailtest/s1.png"},
+{"js":"__sim.cam.yaw=-2.3; __sim.cam.pitch=0.12; __sim.cam.dist=15; __sim.camSnap(); __run(12); __run(1)","png":"/home/claude/sailtest/s2.png"}
+]}

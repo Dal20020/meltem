@@ -1,0 +1,312 @@
+// Okyanus: kameraya bağlı kutupsal ızgara, Gerstner yer değiştirmesi, piksel başına dalga normalleri,
+// fiziksel tabanlı su gölgelendirmesi (Fresnel, GGX güneş parlaması, alt yüzey saçılması, köpük),
+// ışın izlemeli tekne yansıması / gölgesi / su altı görünümü ve kalıcı dümen suyu haritası.
+import { THREE, U, uni, pick, FS_VERT } from './lib.js';
+import { WAVE_GLSL } from './waves.js';
+import { RT_GLSL, RT_UNIS } from './rt.js';
+
+const NA = 176, NR = 448, R0 = 4.0, RK = 8.41;
+
+const VERT = WAVE_GLSL + /* glsl */`
+uniform vec3 uGridOrigin; uniform float uGridYaw, uGridHalf, uTime; uniform vec2 uGridSpace;
+varying vec3 vP0; varying vec3 vWorld;
+void main() {
+  float t = position.y;
+  float r = ${R0.toFixed(1)} * (exp(${RK.toFixed(2)} * t) - 1.0);
+  if (t > 0.9999) r = 70000.0;
+  float ang = uGridYaw + position.x * uGridHalf;
+  vec2 xz = uGridOrigin.xz + r * vec2(sin(ang), -cos(ang));
+  float spacing = max((r + ${R0.toFixed(1)}) * uGridSpace.x, r * uGridHalf * uGridSpace.y);
+  vec3 disp = vec3(0.0);
+  for (int i = 0; i < NG; i++) {
+    vec4 dk = uWaveDK[i], ap = uWaveAP[i];
+    float lam = 6.2831853 / dk.z;
+    float w = 1.0 - smoothstep(lam * 0.11, lam * 0.26, spacing);
+    float th = dk.z * dot(dk.xy, xz) - dk.w * uTime + ap.z;
+    disp.y += ap.x * sin(th) * w;
+    disp.xz += dk.xy * (ap.y * cos(th) * w);
+  }
+  vP0 = vec3(xz.x, 0.0, xz.y);
+  vWorld = vP0 + disp;
+  gl_Position = projectionMatrix * viewMatrix * vec4(vWorld, 1.0);
+}`;
+
+const FRAG = WAVE_GLSL + RT_GLSL + /* glsl */`
+uniform float uTime, uNight, uHs, uRipple, uCapMss, uFoamJ, uGustScale, uWakeSize, uBoatSpeed, uWindKn;
+uniform float uReflOn, uNormalOn, uPBROn, uTexOn, uCloud, uCloudK;
+uniform vec3 uKeyDir, uKeyColor, uSkyAmb, uWaterAlb, uShallowAlb;
+uniform vec2 uGustOff, uWindVec, uWakeOrigin, uCloudWind;
+uniform sampler2D uEnvTex, uNoiseTex, uFoamTex, uWaterN, uGustTex, uWakeTex;
+uniform vec4 uIsland[4];
+uniform vec4 uPLPos[6]; uniform vec3 uPLCol[6];
+varying vec3 vP0; varying vec3 vWorld;
+const float PI = 3.14159265;
+
+vec2 equirectUV(vec3 d) { return vec2(atan(d.z, d.x) * 0.15915494 + 0.5, asin(clamp(d.y, -1.0, 1.0)) * 0.31830989 + 0.5); }
+float ggxSpec(vec3 N, vec3 V, vec3 L, float a2, float NoV) {
+  vec3 H = normalize(V + L);
+  float NoH = max(dot(N, H), 0.0), NoL = max(dot(N, L), 0.0), VoH = max(dot(V, H), 0.0);
+  float d = NoH * NoH * (a2 - 1.0) + 1.0;
+  float D = a2 / (PI * d * d);
+  float Fh = 0.02 + 0.98 * pow(1.0 - VoH, 5.0);
+  float vis = 0.5 / (NoL * sqrt(NoV * NoV * (1.0 - a2) + a2) + NoV * sqrt(NoL * NoL * (1.0 - a2) + a2) + 1e-4);
+  return D * vis * Fh * NoL;
+}
+
+void main() {
+  vec3 toCam = cameraPosition - vWorld;
+  float dist = length(toCam);
+  vec3 V = toCam / dist;
+  vec2 p = vP0.xz;
+  float fp = max(length(dFdx(p)), length(dFdy(p)));
+
+  // teknenin içindeki suyu ayıkla, bordaya uzaklığı bul
+  float hullD = 9.0, hullS = 0.5;
+  vec3 bl = (uBoatInv * vec4(vWorld, 1.0)).xyz;
+  if (abs(bl.x) < 4.5 && abs(bl.z + 0.25) < 6.5) {
+    hullS = (3.55 - bl.z) / 7.6;
+    float hw = hullHalfWidth(hullS, bl.y);
+    if (hw > 0.0) {
+      hullD = abs(bl.x) - hw;
+      if (hullD < -0.02 && bl.y < hullSheer(hullS) + 0.03) discard;
+    }
+  }
+
+  // dalgalar: eğim, sıkışma (Jacobian) ve yükseklik
+  vec2 slope = vec2(0.0);
+  float pinch = 0.0, jxx = 0.0, jzz = 0.0, jxz = 0.0, h = 0.0, mss = 0.0;
+  // dalga grupları: kısa dalgaların genliği yer yer büyüyüp küçülür (düzenli desen kırılır)
+  vec4 grpA = texture(uNoiseTex, p * 0.0043 + uWindVec * uTime * 0.0015);
+  vec4 grpB = texture(uNoiseTex, p * 0.0137 + 0.5 - uWindVec * uTime * 0.003);
+  for (int i = 0; i < NW; i++) {
+    vec4 dk = uWaveDK[i], ap = uWaveAP[i];
+    float lam = 6.2831853 / dk.z;
+    float w = 1.0 - smoothstep(lam * 0.20, lam * 0.55, fp);
+    float gm = 1.0;
+    if (i >= NG) { int ch = (i >> 1) % 3; if (ch == 2) ch = 3; gm = 0.35 + 1.3 * (((i & 1) == 0) ? grpA[ch] : grpB[ch]); }
+    float th = dk.z * dot(dk.xy, p) - dk.w * uTime + ap.z;
+    float s = sin(th), c = cos(th);
+    slope += dk.xy * (ap.w * c * w * gm);
+    float qs = ap.y * dk.z * s * w * gm;
+    pinch += qs; jxx += dk.x * dk.x * qs; jzz += dk.y * dk.y * qs; jxz += dk.x * dk.y * qs;
+    h += ap.x * s * w;
+    mss += ap.w * ap.w * gm * gm * 0.5 * (1.0 - w * w);
+  }
+
+  // sağanak lekeleri: fizikle aynı alan
+  float gust = texture(uGustTex, (vWorld.xz - uGustOff) * uGustScale).r;
+  float gk = mix(0.72, 1.36, smoothstep(0.2, 0.85, gust));
+
+  // dümen suyu haritası: karışmış su çırpıntıyı bastırır (teknenin ardındaki düz iz), köpük yalnız yoğun yerde kalır
+  vec2 wuv = (vWorld.xz - uWakeOrigin) / uWakeSize + 0.5;
+  float wk = 0.0;
+  if (wuv.x > 0.01 && wuv.x < 0.99 && wuv.y > 0.01 && wuv.y < 0.99) wk = texture(uWakeTex, wuv).r;
+  float calm = 1.0 - 0.6 * clamp(wk * 1.6, 0.0, 1.0);
+
+  // ince çırpıntı: iki katman normal haritası
+  float rip = (1.0 - smoothstep(0.03, 0.32, fp)) * uNormalOn * calm;
+  vec4 n1 = texture(uWaterN, p * 0.31 + uWindVec * uTime * 0.05);
+  vec4 n2 = texture(uWaterN, vec2(p.y, -p.x) * 0.93 + vec2(-uWindVec.y, uWindVec.x) * uTime * 0.02 + uWindVec * uTime * 0.11 + 0.37);
+  vec2 dn = ((n1.xy - 0.5) * 1.3 + (n2.xy - 0.5) * 0.9) * uRipple * gk;
+  slope += dn * rip;
+  float rip2 = (1.0 - smoothstep(0.25, 2.2, fp)) * uNormalOn;
+  vec4 n3 = texture(uWaterN, vec2(p.x + p.y * 0.37, p.y - p.x * 0.37) * 0.047 + uWindVec * uTime * 0.012);
+  slope += (n3.xy - 0.5) * (1.1 * uRipple * gk * rip2);
+  mss += (uCapMss * gk + (1.0 - rip * rip) * 0.9 * uRipple * uRipple * gk * gk * 0.35) * calm * calm + wk * wk * 0.03;
+
+
+  vec3 N = normalize(vec3(-slope.x, max(1.0 - pinch, 0.25), -slope.y));
+  float NoV = dot(N, V);
+  if (NoV < 0.03) { N = normalize(N + V * (0.03 - NoV)); NoV = 0.03; }
+  float a2 = clamp(mss, 0.0005, 0.45);
+  float sig = sqrt(a2);
+  vec3 R = reflect(-V, N);
+  if (R.y < 0.02) { R.y = 0.04 - R.y; R = normalize(R); }
+  float F = 0.02 + 0.98 * pow(1.0 - NoV, 5.0 * exp(-2.69 * sig)) / (1.0 + 22.7 * pow(sig, 1.5));
+
+  // gölgeler: bulut gölgesi + ışın izlemeli tekne gölgesi
+  vec2 cuv = (vWorld.xz - cameraPosition.xz) / 1500.0 + uKeyDir.xz / max(uKeyDir.y, 0.12) + uCloudWind * uTime;
+  float cn = texture(uNoiseTex, cuv * 0.11).r * 0.56 + 0.215;
+  float covT = mix(0.80, 0.30, uCloud);
+  float cloudSh = 1.0 - uCloudK * smoothstep(covT, covT + 0.22, cn);
+  float sh = rtShadow(vWorld + vec3(0.0, 0.03, 0.0), uKeyDir, gl_FragCoord.xy, 15) * cloudSh;
+  float ao = 1.0 - 0.55 * exp(-max(hullD, 0.0) * 1.5);
+
+  // yansıma: gök haritası + ışın izlenen nesneler
+  vec3 refl = uReflOn > 0.5 ? texture(uEnvTex, equirectUV(R)).rgb : uSkyAmb;
+  if (uReflOn > 0.5 && dist < 900.0) {
+    // parlak (glossy) ışın izleme: piksel altında kalan çırpıntı yansımayı dağıtır. Her karede o eğim dağılımından
+    // tek örnek alınır, zamansal biriktirme ortalamasını çıkarır; yansıma keskin lekeler yerine titreşen bir pus olur.
+    vec3 Rj = R;
+    if (uSoft > 0.5) {
+      float ja = rtNoise(gl_FragCoord.xy + uFrame * 7.31) * 6.2831853, jr = sqrt(rtNoise(gl_FragCoord.yx * 1.21 + 31.0 + uFrame * 2.71));
+      vec3 Nj = normalize(N + vec3(cos(ja), 0.0, sin(ja)) * (jr * sig * 1.25));
+      Rj = reflect(-V, Nj);
+      if (Rj.y < 0.02) { Rj.y = 0.04 - Rj.y; Rj = normalize(Rj); }
+    }
+    vec4 rr = rtTrace(vWorld + vec3(0.0, 0.03, 0.0), Rj, uKeyDir, uKeyColor * cloudSh, uSkyAmb);
+    refl = mix(refl, rr.rgb, rr.a);
+  }
+  refl *= ao;
+
+  // su gövdesi: derin/sığ su rengi, alt yüzey saçılması
+  float shallow = 0.0, shore = 0.0;
+  for (int i = 0; i < 4; i++) {
+    vec4 isl = uIsland[i];
+    if (isl.z <= 0.0) continue;
+    float d = length(p - isl.xy) - isl.z;
+    shallow = max(shallow, exp(-max(d, 0.0) * isl.w));
+    float sn = texture(uNoiseTex, p * 0.02 + uTime * 0.004).g;
+    float band = smoothstep(0.55, 0.95, sin(d * 0.9 - uTime * 1.1 + sn * 7.0) * 0.5 + 0.5);
+    shore = max(shore, exp(-max(d, 0.0) / 5.0) * (0.35 + 0.65 * band) + smoothstep(2.5, 0.0, d));
+  }
+  vec3 Ein = uKeyColor * max(uKeyDir.y, 0.0) * sh + uSkyAmb * PI * 0.62 * ao;
+  vec3 alb = mix(uWaterAlb, uShallowAlb, shallow * shallow);
+  alb = mix(alb, vec3(0.018, 0.085, 0.095), clamp(wk * 0.45, 0.0, 1.0));
+  vec3 body = alb * Ein * 0.3183;
+  float crest = smoothstep(-0.15, 0.9, h / max(uHs, 0.12));
+  float sss = pow(max(dot(V, -normalize(uKeyDir + N * 0.5)), 0.0), 3.0) * crest;
+  body += vec3(0.015, 0.20, 0.17) * uKeyColor * (0.3183 * sss * sh * 0.55);
+  if (hullD < 3.0) {
+    vec4 und = rtUnder(vWorld, refract(-V, N, 0.75), uKeyColor * sh, uSkyAmb);
+    body = mix(body, und.rgb, und.a);
+  }
+
+  // güneş / ay parlaması ve yerel ışıkların sudaki izleri
+  vec3 spec = uKeyColor * ggxSpec(N, V, uKeyDir, a2, NoV) * sh;
+  if (uNight > 0.02) {
+    for (int i = 0; i < 6; i++) {
+      vec4 pl = uPLPos[i];
+      if (pl.w <= 0.0) continue;
+      vec3 Lv = pl.xyz - vWorld; float d2 = dot(Lv, Lv);
+      float sec = 1.0;      // borda fenerleri kesimlidir: kırmızı yalnız iskele, yeşil yalnız sancak tarafındaki suyu aydınlatır
+      if (i == 1 || i == 2) { float lx = (uBoatInv * vec4(vWorld, 1.0)).x; sec = smoothstep(0.0, 0.5, i == 1 ? -lx : lx); }
+      spec += uPLCol[i] * sec * ggxSpec(N, V, Lv * inversesqrt(d2), max(a2, 0.004), NoV) / (d2 + 1.0);
+    }
+  }
+
+  vec3 col;
+  if (uPBROn > 0.5) col = mix(body, refl, F) + spec;
+  else col = body * 1.6 + refl * 0.22;
+
+  // köpük: dalga tepeleri, dümen suyu, borda ve kıyı
+  float J = (1.0 - jxx) * (1.0 - jzz) - jxz * jxz;
+  float crestFoam = smoothstep(uFoamJ, uFoamJ - 0.20, J) * (0.6 + 0.6 * gust);
+  float hullFoam = exp(-max(hullD, 0.0) * 4.5) * clamp(uBoatSpeed * 0.42, 0.0, 1.0) * (0.35 + 0.9 * smoothstep(0.5, 0.97, hullS));
+  float cov = clamp(crestFoam * 1.15 + smoothstep(0.55, 0.95, wk) * 0.9 + hullFoam + shore * 0.9, 0.0, 1.0);
+  if (cov > 0.01) {
+    // köpük rüzgâr boyunca uzar (rüzgâr şeritleri)
+    vec2 pw = vec2(dot(p, uWindVec), dot(p, vec2(-uWindVec.y, uWindVec.x)));
+    float ft = texture(uFoamTex, pw * vec2(0.11, 0.33) + vec2(uTime * 0.015, 0.0)).r * 0.62 + texture(uFoamTex, pw * vec2(0.47, 0.95) + 0.3).g * 0.38;
+    if (uTexOn < 0.5) ft = 0.5;
+    float mask = smoothstep(1.0 - cov, 1.0 - cov + 0.36, ft) * clamp(cov * 2.6, 0.0, 1.0);
+    vec3 Nf = normalize(mix(N, vec3(0.0, 1.0, 0.0), 0.6));
+    vec3 foamCol = vec3(0.95) * (0.82 + 0.18 * ft) * (uKeyColor * (0.42 + 0.3 * max(dot(Nf, uKeyDir), 0.0)) * (0.3 + 0.7 * sh) + uSkyAmb * PI * 1.3 * ao) * 0.3183;
+    col = mix(col, foamCol, mask);
+  }
+  gl_FragColor = vec4(col, 0.5);
+}`;
+
+const WAKE_FRAG = /* glsl */`
+uniform sampler2D uPrev; uniform vec2 uShift, uOrigin; uniform float uDecay, uSize, uFrame;
+uniform vec4 uStamp[8];
+varying vec2 vUv;
+void main() {
+  vec2 uv = vUv + uShift;
+  float prev = 0.0;
+  if (uv.x > 0.006 && uv.x < 0.994 && uv.y > 0.006 && uv.y < 0.994) {
+    vec2 px = vec2(1.0 / 512.0);
+    prev = texture(uPrev, uv).r * 0.64 + (texture(uPrev, uv + vec2(px.x, 0.0)).r + texture(uPrev, uv - vec2(px.x, 0.0)).r
+         + texture(uPrev, uv + vec2(0.0, px.y)).r + texture(uPrev, uv - vec2(0.0, px.y)).r) * 0.09;
+  }
+  prev = prev * (1.0 - uDecay * 0.6) - uDecay * 0.022;
+  vec2 wp = uOrigin + (vUv - 0.5) * uSize;
+  float add = 0.0;
+  for (int i = 0; i < 8; i++) {
+    vec4 s = uStamp[i];
+    if (s.w <= 0.0) continue;
+    float d = length(wp - s.xy) / s.z;
+    add = max(add, s.w * exp(-d * d * 2.4));
+  }
+  float v = max(prev, add) + (fract(52.9829189 * fract(dot(gl_FragCoord.xy + uFrame * 3.7, vec2(0.06711056, 0.00583715)))) - 0.5) / 255.0;
+  gl_FragColor = vec4(clamp(v, 0.0, 1.0), 0.0, 0.0, 1.0);
+}`;
+
+export function initWaterUniforms() {
+  uni('uGridOrigin', new THREE.Vector3()); uni('uGridYaw', 0); uni('uGridHalf', 1); uni('uGridSpace', new THREE.Vector2(RK / NR, 2 / NA));
+  uni('uHs', 0.5); uni('uRipple', 0.24); uni('uCapMss', 0.015); uni('uFoamJ', 0.6); uni('uGustScale', 1 / 900); uni('uGustOff', new THREE.Vector2());
+  uni('uWindVec', new THREE.Vector2(0, 1)); uni('uWindKn', 12); uni('uWakeOrigin', new THREE.Vector2()); uni('uWakeSize', 160); uni('uBoatSpeed', 0);
+  uni('uReflOn', 1); uni('uNormalOn', 1); uni('uPBROn', 1); uni('uTexOn', 1); uni('uCloudK', 0.45);
+  uni('uWaterAlb', new THREE.Vector3(0.0045, 0.028, 0.055)); uni('uShallowAlb', new THREE.Vector3(0.02, 0.15, 0.13));
+  uni('uEnvTex', null); uni('uFoamTex', null); uni('uWaterN', null); uni('uGustTex', null); uni('uWakeTex', null);
+  const isl = [], plp = [], plc = [];
+  for (let i = 0; i < 4; i++) isl.push(new THREE.Vector4(0, 0, 0, 0.05));
+  for (let i = 0; i < 6; i++) { plp.push(new THREE.Vector4(0, 0, 0, 0)); plc.push(new THREE.Vector3()); }
+  uni('uIsland', isl); uni('uPLPos', plp); uni('uPLCol', plc);
+}
+
+export function createWater(renderer) {
+  const pos = new Float32Array((NA + 1) * (NR + 1) * 3), idx = new Uint32Array(NA * NR * 6);
+  let k = 0;
+  for (let j = 0; j <= NR; j++) for (let i = 0; i <= NA; i++) { pos[k++] = i / NA * 2 - 1; pos[k++] = j / NR; pos[k++] = 0; }
+  k = 0;
+  for (let j = 0; j < NR; j++) for (let i = 0; i < NA; i++) {
+    const a = j * (NA + 1) + i, b = a + 1, c = a + NA + 1, d = c + 1;
+    idx[k++] = a; idx[k++] = c; idx[k++] = b; idx[k++] = b; idx[k++] = c; idx[k++] = d;
+  }
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+  geo.setIndex(new THREE.BufferAttribute(idx, 1));
+  const mat = new THREE.ShaderMaterial({
+    uniforms: pick('uGridOrigin', 'uGridYaw', 'uGridHalf', 'uGridSpace', 'uTime', 'uWaveDK', 'uWaveAP', 'uNight', 'uHs', 'uRipple', 'uCapMss', 'uFoamJ',
+      'uGustScale', 'uGustOff', 'uWindVec', 'uWindKn', 'uWakeOrigin', 'uWakeSize', 'uBoatSpeed', 'uReflOn', 'uNormalOn', 'uPBROn', 'uTexOn', 'uCloud', 'uCloudK', 'uCloudWind',
+      'uKeyDir', 'uKeyColor', 'uSkyAmb', 'uWaterAlb', 'uShallowAlb', 'uEnvTex', 'uNoiseTex', 'uFoamTex', 'uWaterN', 'uGustTex', 'uWakeTex', 'uIsland', 'uPLPos', 'uPLCol', ...RT_UNIS),
+    vertexShader: VERT, fragmentShader: FRAG, side: THREE.DoubleSide,
+  });
+  const mesh = new THREE.Mesh(geo, mat);
+  mesh.frustumCulled = false; mesh.renderOrder = 500;
+
+  // dümen suyu haritası (ping-pong)
+  const mk = () => new THREE.WebGLRenderTarget(512, 512, { depthBuffer: false, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter, wrapS: THREE.ClampToEdgeWrapping, wrapT: THREE.ClampToEdgeWrapping });
+  let wa = mk(), wb = mk();
+  const stamps = []; for (let i = 0; i < 8; i++) stamps.push(new THREE.Vector4(0, 0, 1, 0));
+  const wakeMat = new THREE.ShaderMaterial({
+    uniforms: { uPrev: { value: null }, uShift: { value: new THREE.Vector2() }, uOrigin: { value: new THREE.Vector2() }, uDecay: { value: 0 }, uSize: U.uWakeSize, uFrame: U.uFrame, uStamp: { value: stamps } },
+    vertexShader: FS_VERT, fragmentShader: WAKE_FRAG, depthTest: false, depthWrite: false,
+  });
+  const origin = new THREE.Vector2(1e9, 0), texel = 160 / 512;
+  const _d = new THREE.Vector3(), _c = [[-1, -1], [1, -1], [-1, 1], [1, 1], [0, -1], [-1, 0], [1, 0]];
+
+  return {
+    mesh, stamps,
+    // kameranın gördüğü deniz dilimini kapla
+    updateGrid(camera) {
+      camera.getWorldDirection(_d);
+      const yaw = Math.atan2(_d.x, -_d.z);
+      let half = 0.3, steep = _d.y < -0.82;
+      for (const c of _c) {
+        _d.set(c[0], c[1], 0.5).unproject(camera).sub(camera.position);
+        const hl = Math.hypot(_d.x, _d.z);
+        if (hl < 1e-5) { steep = true; continue; }
+        let a = Math.atan2(_d.x, -_d.z) - yaw; a = Math.abs(Math.atan2(Math.sin(a), Math.cos(a)));
+        if (a > half) half = a;
+      }
+      half = half * 1.14 + 0.07;
+      if (steep || half > 2.2) half = Math.PI;
+      U.uGridOrigin.value.copy(camera.position); U.uGridYaw.value = yaw; U.uGridHalf.value = half;
+    },
+    // dümen suyu haritasını tekneyle birlikte kaydır, söndür, yeni köpüğü bas
+    updateWake(pass, bx, bz, dt) {
+      const ox = Math.round(bx / texel) * texel, oz = Math.round(bz / texel) * texel;
+      const sh = wakeMat.uniforms.uShift.value;
+      if (origin.x > 1e8) sh.set(5, 5); else sh.set((ox - origin.x) / 160, (oz - origin.y) / 160);
+      origin.set(ox, oz);
+      wakeMat.uniforms.uOrigin.value.copy(origin);
+      wakeMat.uniforms.uDecay.value = Math.min(0.2, dt / 10);
+      wakeMat.uniforms.uPrev.value = wa.texture;
+      pass.render(renderer, wakeMat, wb);
+      const t = wa; wa = wb; wb = t;
+      U.uWakeTex.value = wa.texture; U.uWakeOrigin.value.copy(origin);
+    },
+  };
+}

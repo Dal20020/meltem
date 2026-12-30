@@ -1,0 +1,351 @@
+// Arayüz: göstergeler, rüzgâr kadranı, yeke, halat şeritleri, menüler, etiketler, harita.
+import { THREE, DEG, clamp } from './lib.js';
+import { KN, pointOfSail, sheetToBoomDeg, REEF_MARK, LINE_DEF } from './physics.js';
+
+const $ = (id) => document.getElementById(id);
+const pct = (v) => Math.round(v * 100) + '%';
+export const LINE_UI = {
+  mainSheet: { ad: 'ANA ISKOTA', rc: 'rgba(29,63,138,0.7)', travel: 250, fmt: (v) => Math.round(sheetToBoomDeg(v)) + '°' },
+  jibP: { ad: 'FLOK İSKELE', rc: 'rgba(179,32,42,0.7)', travel: 230, fmt: (v) => v > 0.97 ? 'boş' : pct(1 - v) },
+  jibS: { ad: 'FLOK SANCAK', rc: 'rgba(28,138,76,0.7)', travel: 230, fmt: (v) => v > 0.97 ? 'boş' : pct(1 - v) },
+  halyard: { ad: 'MANDAR', rc: 'rgba(179,32,42,0.6)', travel: 440, fmt: pct },
+  furl: { ad: 'SARMA', rc: 'rgba(74,120,200,0.8)', travel: 420, fmt: (v) => v < 0.03 ? 'açık' : pct(v) },
+  vang: { ad: 'BUMBA BASKISI', rc: 'rgba(22,24,28,0.8)', travel: 200, fmt: pct },
+  backstay: { ad: 'KIÇ ISTRALYA', rc: 'rgba(22,24,28,0.6)', travel: 200, fmt: pct },
+  outhaul: { ad: 'ALTABAŞO', rc: 'rgba(120,110,90,0.7)', travel: 200, fmt: pct },
+  cunningham: { ad: 'KANİNGAM', rc: 'rgba(22,24,28,0.7)', travel: 200, fmt: pct },
+  traveler: { ad: 'ARABA', rc: 'rgba(208,56,56,0.7)', travel: 200, fmt: (v) => v < 0.03 ? 'orta' : pct(v) },
+  reef1: { ad: 'CAMADAN 1', rc: 'rgba(28,138,76,0.6)', travel: 220, fmt: pct },
+  reef2: { ad: 'CAMADAN 2', rc: 'rgba(224,192,64,0.8)', travel: 220, fmt: pct },
+};
+const LABELS = [
+  ['Arma ve yelkenler', [['mainMid', 'Ana yelken'], ['jibMid', 'Flok'], ['mast', 'Direk'], ['boomMid', 'Bumba'], ['spreader', 'Gurcata'], ['forestay', 'Baş ıstralya'], ['backstay', 'Kıç ıstralya'], ['shroud', 'Çarmıh'], ['windex', 'Rüzgâr göstergesi'], ['keel', 'Salma'], ['rudder', 'Dümen palası']]],
+  ['Halatlar', [['head', 'Mandar'], ['sheetBoom', 'Ana ıskota'], ['car', 'Iskota arabası'], ['vangBoom', 'Bumba baskısı'], ['jibClew', 'Flok ıskotası'], ['boomEnd', 'Camadan halatları'], ['cunn', 'Kaningam'], ['clew', 'Altabaşo gergisi'], ['backTackle', 'Kıç ıstralya gergisi'], ['furlDrum', 'Sarma tamburu ve halatı']]],
+  ['Güverte donanımı', [['winch', 'Vinç'], ['clutch', 'Halat kilitleri'], ['jibCar', 'Flok arabası'], ['tiller', 'Yeke'], ['pulpit', 'Baş korkuluk'], ['stanchion', 'Puntel ve vardavela'], ['bowCleat', 'Koç boynuzu'], ['halyardDeck', 'Mandarın güverte yolu']]],
+];
+const FEATS = [['model', '3D model', 'Kapalıyken tel kafes görünür: bütün geometri kodla üretilir.'], ['tex', 'Prosedürel doku', 'Tik güverte, yelken bezi, halat örgüsü, köpük, bulut: görsel dosyası yok.'],
+  ['normal', 'Normal map', 'Su çırpıntısı, güverte kaymazı, halat örgüsü, yelken dikişleri.'], ['pbr', 'PBR', 'Jelkot, alüminyum, paslanmaz, vernikli ahşap; suda Fresnel ve GGX parlaması.'],
+  ['inst', 'Instancing', 'Şamandıralar, kayalar, martılar, tekneler, ışıklar: her tür tek çizim.'], ['emissive', 'Emissive', 'Seyir fenerleri, fener lambası, kamara ışığı, gösterge ekranı, bloom.'],
+  ['refl', 'Reflection', 'Suda gök ve tekne yansıması; gövdede ve paslanmazda ortam yansıması.'], ['particles', 'Particle system', 'Pruva serpintisi, yağmur, dalga püskürtüsü, gece yakamoz.'],
+  ['volfog', 'Volumetric fog', 'Hacim içinde yürütülen sis; güneş, fener ve seyir fenerleri sisi aydınlatır.'], ['rt', 'Ray tracing', 'Sudaki tekne yansıması, gölgeler, su altı karinası ve sis hüzmeleri ışın izlenir.'],
+  ['pt', 'Path tracing örneklemesi', 'Yelkenden güverteye seken dolaylı ışık: her karede rastgele ışın, kareler arası birikir.'], ['taa', 'Zamansal yeniden oluşturma', 'Düşük çözünürlükte çizilir, kareler biriktirilerek tam çözünürlüğe çıkar (DLSS mantığı).']];
+
+export function initUI(G) {
+  const s = G.s, body = document.body;
+  const strips = {};
+  // ---- halat şeridi ----
+  function makeStrip(key, parent, short) {
+    const d = LINE_UI[key], el = document.createElement('div');
+    el.className = 'rope'; el.dataset.line = key; el.style.setProperty('--rc', d.rc);
+    el.setAttribute('role', 'slider'); el.setAttribute('aria-label', d.ad); el.tabIndex = 0;
+    el.innerHTML = `<span class="rl">${short || d.ad}</span><div class="rtw"><div class="rt"></div><div class="rm"></div><div class="ri"></div></div><span class="rv">0</span>`;
+    parent.appendChild(el);
+    const rt = el.querySelector('.rt'), rm = el.querySelector('.rm'), ri = el.querySelector('.ri'), rv = el.querySelector('.rv');
+    let lastY = 0, active = false;
+    el.addEventListener('pointerdown', (e) => { active = true; lastY = e.clientY; el.setPointerCapture(e.pointerId); e.preventDefault(); });
+    el.addEventListener('pointermove', (e) => { if (!active) return; const dy = e.clientY - lastY; lastY = e.clientY; if (dy !== 0) G.haul(key, dy / d.travel); e.preventDefault(); });
+    const end = () => { active = false; };
+    el.addEventListener('pointerup', end); el.addEventListener('pointercancel', end);
+    el.addEventListener('keydown', (e) => { if (e.key === 'ArrowDown') G.haul(key, 0.04); else if (e.key === 'ArrowUp') G.haul(key, -0.04); });
+    const st = { el, rt, rm, ri, rv, key, last: -1, lastTxt: '' };
+    (strips[key] = strips[key] || []).push(st);
+    return st;
+  }
+  const main = $('strips');
+  makeStrip('mainSheet', main, 'ANA<br>ISKOTA'); makeStrip('jibP', main, 'FLOK<br>İSKELE'); makeStrip('jibS', main, 'FLOK<br>SANCAK');
+  const dscr = $('drawer-scr');
+  // sıra: önce yelken basma ve camadan halatları, sonra ince ayarlar
+  for (const k of ['halyard', 'reef1', 'reef2', 'furl', 'vang', 'backstay', 'outhaul', 'traveler', 'cunningham']) makeStrip(k, dscr, LINE_UI[k].ad.replace(' ', '<br>'));
+  function refreshStrips() {
+    for (const key in strips) for (const st of strips[key]) {
+      const v = s.L[key], pulled = LINE_DEF[key].pull > 0 ? v : 1 - v;
+      if (Math.abs(v - st.last) > 0.0015) {
+        st.last = v; const h = st.rt.clientHeight || 100;
+        st.rm.style.transform = `translateY(${(pulled * (h - 3)).toFixed(1)}px)`;
+        st.rt.style.backgroundPositionY = (pulled * 220).toFixed(0) + 'px';
+        const txt = LINE_UI[key].fmt(v); if (txt !== st.lastTxt) { st.rv.textContent = txt; st.lastTxt = txt; }
+        st.el.setAttribute('aria-valuenow', Math.round(pulled * 100));
+      }
+      st.el.classList.toggle('load', s.load[key] > 0.55);
+    }
+    // ana ıskotada ideal trim işareti
+    for (const st of strips.mainSheet) { const h = st.rt.clientHeight || 100; st.ri.style.display = s.areaMain > 0 ? 'block' : 'none'; st.ri.style.transform = `translateY(${((1 - s.sheetIdeal) * (h - 2)).toFixed(1)}px)`; }
+    for (const st of strips.jibP.concat(strips.jibS)) st.el.classList.toggle('auto', s.autoJib);
+    for (const st of strips.mainSheet) st.el.classList.toggle('auto', s.autoMain);
+  }
+
+  // ---- yeke ----
+  const til = $('tiller'), knob = $('t-knob'), rudEl = $('t-rud');
+  let tilActive = false, tilV = 0;
+  const tilSet = (e) => { const r = til.getBoundingClientRect(), half = r.width / 2 - 30; tilV = clamp((e.clientX - (r.left + r.width / 2)) / half, -1, 1); G.setRudder(tilV); };
+  til.addEventListener('pointerdown', (e) => { tilActive = true; til.setPointerCapture(e.pointerId); tilSet(e); e.preventDefault(); });
+  til.addEventListener('pointermove', (e) => { if (tilActive) { tilSet(e); e.preventDefault(); } });
+  const tilEnd = () => { tilActive = false; tilV = 0; G.setRudder(0); };
+  til.addEventListener('pointerup', tilEnd); til.addEventListener('pointercancel', tilEnd);
+  til.addEventListener('keydown', (e) => { if (e.key === 'ArrowLeft') G.setRudder(-0.6); else if (e.key === 'ArrowRight') G.setRudder(0.6); });
+  til.addEventListener('keyup', () => G.setRudder(0));
+
+  // ---- kamera: sürükle döndür, iki parmakla yakınlaş ----
+  const cv = $('gl'), pts = new Map(); let pinch = 0;
+  cv.addEventListener('pointerdown', (e) => { pts.set(e.pointerId, [e.clientX, e.clientY]); cv.setPointerCapture(e.pointerId); if (pts.size === 2) { const a = [...pts.values()]; pinch = Math.hypot(a[0][0] - a[1][0], a[0][1] - a[1][1]); } });
+  cv.addEventListener('pointermove', (e) => {
+    const p = pts.get(e.pointerId); if (!p) return;
+    if (pts.size === 1) G.camInput(-(e.clientX - p[0]) * 0.006, (e.clientY - p[1]) * 0.005);
+    p[0] = e.clientX; p[1] = e.clientY;
+    if (pts.size === 2) { const a = [...pts.values()], d = Math.hypot(a[0][0] - a[1][0], a[0][1] - a[1][1]); if (pinch > 0 && d > 0) G.camZoom(pinch / d); pinch = d; }
+  });
+  const cvEnd = (e) => { pts.delete(e.pointerId); pinch = 0; };
+  cv.addEventListener('pointerup', cvEnd); cv.addEventListener('pointercancel', cvEnd);
+  cv.addEventListener('wheel', (e) => { G.camZoom(e.deltaY > 0 ? 1.08 : 0.93); e.preventDefault(); }, { passive: false });
+  // klavye (masaüstü)
+  const keys = {};
+  window.addEventListener('keydown', (e) => {
+    keys[e.key] = true;
+    if (e.key === 'c') G.nextCam(); else if (e.key === 'l') toggleLabels();
+    if (['a', 'ArrowLeft'].includes(e.key) && document.activeElement === document.body) G.setRudder(-0.7);
+    if (['d', 'ArrowRight'].includes(e.key) && document.activeElement === document.body) G.setRudder(0.7);
+  });
+  window.addEventListener('keyup', (e) => { keys[e.key] = false; if (['a', 'd', 'ArrowLeft', 'ArrowRight'].includes(e.key)) G.setRudder(0); });
+
+  // ---- düğmeler ve menüler ----
+  const sheets = { menu: $('menu'), crew: $('crew') };
+  const openSheet = (n) => { for (const k in sheets) sheets[k].classList.toggle('show', k === n); if (n === 'menu') refreshMenu(); if (n === 'crew') refreshCrew(); };
+  $('b-menu').addEventListener('click', () => openSheet(sheets.menu.classList.contains('show') ? '' : 'menu'));
+  $('b-crew').addEventListener('click', () => openSheet(sheets.crew.classList.contains('show') ? '' : 'crew'));
+  $('b-cam').addEventListener('click', () => G.nextCam());
+  // etiketler: kapalı -> arma -> halatlar -> güverte -> kapalı
+  function setLabelGroup(n) {
+    G.set.labels = n; $('b-label').classList.toggle('on', n > 0); labBox.style.display = n > 0 ? 'block' : 'none';
+    labs.forEach((L) => { const on = L.group === n - 1; L.on = on; if (!on) { L.el.style.display = 'none'; L.dot.style.display = 'none'; L.line.style.display = 'none'; } });
+    if (n > 0) labCap.textContent = LABELS[n - 1][0];
+  }
+  function toggleLabels() { setLabelGroup(((G.set.labels | 0) + 1) % (LABELS.length + 1)); }
+  $('b-label').addEventListener('click', toggleLabels);
+  document.querySelectorAll('[data-close]').forEach((b) => b.addEventListener('click', () => openSheet('')));
+  const drawer = $('drawer'), bl = $('b-lines');
+  // bağlama düğmesi
+  const act = $('action'); let actMode = '';
+  act.addEventListener('click', () => { if (actMode === 'cast') G.castOff(); else if (actMode === 'pick') G.pickUp(); });
+  // eğitim kartı göstergelerin altından başlar, düğme sırasına taşmaz; sığmayan metin kartın içinde kayar
+  const landQ = window.matchMedia('(orientation: landscape) and (max-height: 520px)');
+  function fitLesson() {
+    const L = $('lesson'), B = $('l-body');
+    if (!L.classList.contains('show')) return;
+    B.style.maxHeight = '';
+    if (body.classList.contains('info')) { L.style.top = ''; return; }
+    L.style.top = landQ.matches ? '' : Math.round($('inst').getBoundingClientRect().bottom + 12) + 'px';
+    if (L.classList.contains('min')) return;
+    const limit = Math.min(bl.getBoundingClientRect().top, !landQ.matches && act.classList.contains('show') ? act.getBoundingClientRect().top : 1e9) - 8;
+    const over = L.getBoundingClientRect().bottom - limit;
+    if (over > 0) B.style.maxHeight = Math.max(38, B.offsetHeight - over) + 'px';
+  }
+  // çekmece açıkken düğmesi ve bağlama düğmesi çekmecenin üstündeki sıraya taşınır (üst üste binmesinler)
+  const placeDrawerBtn = () => {
+    const on = drawer.classList.contains('show');
+    body.classList.toggle('drawer-open', on);
+    if (!on) { bl.style.bottom = ''; act.style.bottom = ''; fitLesson(); return; }
+    const y = (parseFloat(getComputedStyle(drawer).bottom) || 0) + drawer.offsetHeight + 6;
+    bl.style.bottom = y + 'px'; act.style.bottom = y + 'px';
+    fitLesson();
+  };
+  const setDrawer = (on) => { drawer.classList.toggle('show', on); bl.classList.toggle('pri', on); bl.setAttribute('aria-expanded', on ? 'true' : 'false'); for (const k in strips) for (const st of strips[k]) st.last = -1; placeDrawerBtn(); };
+  window.addEventListener('resize', () => setTimeout(placeDrawerBtn, 60));
+  if (document.fonts && document.fonts.ready) document.fonts.ready.then(() => placeDrawerBtn()).catch(() => {});      // yazı tipi geç gelirse ölçüler değişir
+  bl.addEventListener('click', () => setDrawer(!drawer.classList.contains('show')));
+  document.querySelectorAll('[data-start]').forEach((b) => b.addEventListener('click', () => { body.classList.add('playing'); openSheet(''); G.start(b.dataset.start); if (b.dataset.start !== 'seyir') setDrawer(true); else setDrawer(false); }));
+  // seçenek çipleri
+  function chips(box, items, get, set) {
+    box.innerHTML = '';
+    for (const [v, ad] of items) { const b = document.createElement('button'); b.className = 'chip'; b.textContent = ad; b.dataset.v = v; b.addEventListener('click', () => { set(v); mark(); }); box.appendChild(b); }
+    const mark = () => box.querySelectorAll('.chip').forEach((b) => b.classList.toggle('on', String(get()) === b.dataset.v)); mark(); return mark;
+  }
+  const marks = [];
+  marks.push(chips($('c-weather'), Object.entries(G.WEATHER).map(([k, w]) => [k, w.ad]), () => G.set.weather, (v) => { G.set.weather = v; G.apply.weather(false); if (v === 'firtina' && G.set.windKn < 24) { G.set.windKn = 26; G.apply.wind(false); windUI(); } G.saveSettings(); }));
+  marks.push(chips($('c-time'), Object.entries(G.TIMES).map(([k, w]) => [k, w.ad]), () => G.set.time, (v) => { G.set.time = v; G.apply.time(false); G.saveSettings(); }));
+  marks.push(chips($('c-quality'), Object.entries(G.QUALITY).map(([k, w]) => [k, w.ad]), () => G.set.quality, (v) => { G.set.quality = v; G.qualityLock = true; G.apply.quality(); G.saveSettings(); }));
+  const bindChips = (box, get, set) => { const mark = () => box.querySelectorAll('.chip').forEach((b) => b.classList.toggle('on', String(get()) === b.dataset.v)); box.querySelectorAll('.chip').forEach((b) => b.addEventListener('click', () => { set(b.dataset.v); marks.forEach((m) => m()); })); marks.push(mark); mark(); };
+  bindChips($('c-tiller'), () => G.set.tillerMode, (v) => { G.set.tillerMode = v; G.saveSettings(); });
+  bindChips($('st-tiller'), () => G.set.tillerMode, (v) => { G.set.tillerMode = v; G.saveSettings(); });
+  bindChips($('c-sound'), () => (G.set.sound ? 1 : 0), (v) => { G.set.sound = v === '1'; G.audioMute && G.audioMute(!G.set.sound); G.saveSettings(); });
+  const BEAU = [[1, 'sakin'], [4, 'hafif esinti'], [7, 'hafif rüzgâr'], [11, 'tatlı rüzgâr'], [17, 'mutedil rüzgâr'], [22, 'sert rüzgâr'], [28, 'kuvvetli rüzgâr'], [34, 'fırtınamsı'], [99, 'fırtına']];
+  const COMP = ['K', 'KKD', 'KD', 'DKD', 'D', 'DGD', 'GD', 'GGD', 'G', 'GGB', 'GB', 'BGB', 'B', 'BKB', 'KB', 'KKB'];
+  const rw = $('r-wind'), rd = $('r-dir');
+  function windUI() { rw.value = G.set.windKn; rd.value = G.set.windDir; $('o-wind').textContent = G.set.windKn + ' kn · ' + BEAU.find((b) => G.set.windKn < b[0])[1]; $('o-dir').textContent = G.set.windDir + '° ' + COMP[Math.round(G.set.windDir / 22.5) % 16]; }
+  rw.addEventListener('input', () => { G.set.windKn = +rw.value; G.apply.wind(false); windUI(); G.saveSettings(); });
+  rd.addEventListener('input', () => { G.set.windDir = +rd.value; G.apply.wind(true); windUI(); G.saveSettings(); });
+  windUI();
+  // grafik anahtarları
+  const gf = $('g-feat');
+  for (const [k, ad, acik] of FEATS) {
+    const b = document.createElement('button'); b.className = 'tg'; b.innerHTML = `<span class="sw"></span><span><b>${ad}</b><small>${acik}</small></span>`;
+    b.addEventListener('click', () => { G.set.feat[k] = !G.set.feat[k]; b.classList.toggle('on', G.set.feat[k]); G.apply.features(); G.saveSettings(); });
+    b.classList.toggle('on', !!G.set.feat[k]); b.setAttribute('aria-pressed', G.set.feat[k] ? 'true' : 'false'); gf.appendChild(b);
+  }
+  $('m-tabs').querySelectorAll('.chip').forEach((b) => b.addEventListener('click', () => { $('m-tabs').querySelectorAll('.chip').forEach((x) => x.classList.toggle('on', x === b)); document.querySelectorAll('.pane').forEach((p) => p.classList.toggle('show', p.id === b.dataset.pane)); refreshMenu(); }));
+  function refreshMenu() {
+    const c = G.world.counts, total = c.marks + c.rocks + c.boats + c.gulls + c.town + 60;
+    $('g-stat').textContent = `İç çizim ${G.stats.res || ''} · ${Math.round(G.fps)} kare/sn${G.stats.refresh === 30 ? ' (tarayıcı 30\'a sınırlıyor: düşük güç modu olabilir)' : ''} · ${total} instanced nesne · ${G.stats.particles || 0} parçacık. Kare hızı düşerse iç çözünürlük kendiliğinden iner, toparlanınca yükselir.`;
+    $('s-best').textContent = G.course.best ? `En iyi rota süren: ${G.fmtTime(G.course.best)}` : 'Rota: dört turuncu şamandırayı sırayla dön, bağlama şamandırasına geri gel.';
+    marks.forEach((m) => m());
+  }
+  $('b-photo').addEventListener('click', () => { openSheet(''); body.classList.add('photo'); G.setPhoto(true); });
+  $('photo-exit').addEventListener('click', () => { body.classList.remove('photo'); G.setPhoto(false); });
+  // mürettebat
+  const crewT = [['cr-jib', 'autoJib'], ['cr-tune', 'autoTune'], ['cr-main', 'autoMain']];
+  function refreshCrew() { for (const [id, k] of crewT) $(id).classList.toggle('on', !!s[k]); }
+  for (const [id, k] of crewT) $(id).addEventListener('click', () => { s[k] = !s[k]; refreshCrew(); });
+  document.querySelectorAll('[data-crew]').forEach((b) => b.addEventListener('click', () => { G.crew(b.dataset.crew); openSheet(''); }));
+
+  // ---- etiketler ----
+  const labBox = $('labels'), labSvg = $('lab-svg'), labCap = $('lab-cap'); labBox.style.display = 'none';
+  const labs = [];
+  LABELS.forEach(([, items], gi) => items.forEach(([key, ad]) => {
+    const el = document.createElement('div'); el.className = 'lab'; el.textContent = ad; labBox.appendChild(el);
+    const dot = document.createElement('div'); dot.className = 'dot'; labBox.appendChild(dot);
+    const line = document.createElementNS('http://www.w3.org/2000/svg', 'line'); labSvg.appendChild(line);
+    labs.push({ key, el, dot, line, group: gi, on: false, w: ad.length * 7.3 + 14 });
+  }));
+  const v = new THREE.Vector3(), placed = [];
+  function updateLabels(camera, W, H) {
+    placed.length = 0;
+    const top = 150, bot = H - 250;
+    for (const L of labs) {
+      if (!L.on) continue;
+      const p = G.rig.anchor(L.key, v);
+      let ok = !!p;
+      if (ok) { v.project(camera); ok = v.z < 1 && Math.abs(v.x) < 0.98 && Math.abs(v.y) < 0.98; }
+      if (!ok) { L.el.style.display = 'none'; L.dot.style.display = 'none'; L.line.style.display = 'none'; continue; }
+      const ax = (v.x * 0.5 + 0.5) * W, ay = (-v.y * 0.5 + 0.5) * H, right = ax < W * 0.5;
+      // etiketi tekneden dışarı, boş kenara doğru aç
+      let x = right ? Math.min(ax + 46, W - L.w - 6) : Math.max(ax - 46 - L.w, 6), y = clamp(ay - 10, top, bot);
+      for (let k = 0; k < 8; k++) { let hit = false; for (const q of placed) if (Math.abs(q[1] - y) < 22 && x < q[0] + q[2] && x + L.w > q[0]) { y = q[1] + 22; hit = true; } if (!hit) break; }
+      placed.push([x, y, L.w]);
+      L.el.style.display = 'block'; L.el.style.transform = `translate(${x.toFixed(0)}px,${y.toFixed(0)}px)`;
+      L.dot.style.display = 'block'; L.dot.style.transform = `translate(${ax.toFixed(0)}px,${ay.toFixed(0)}px)`;
+      L.line.style.display = 'block'; L.line.setAttribute('x1', ax.toFixed(0)); L.line.setAttribute('y1', ay.toFixed(0)); L.line.setAttribute('x2', (right ? x : x + L.w).toFixed(0)); L.line.setAttribute('y2', (y + 10).toFixed(0));
+    }
+  }
+
+  // ---- kadran ve harita ----
+  const dial = $('dial').getContext('2d'), mini = $('mini').getContext('2d');
+  function drawDial() {
+    const c = dial, R = 104, cx = 116, cy = 116;
+    c.clearRect(0, 0, 232, 232); c.lineCap = 'round';
+    c.strokeStyle = 'rgba(243,239,229,0.38)'; c.lineWidth = 2; c.beginPath(); c.arc(cx, cy, R, 0, 6.2832); c.stroke();
+    const arc = (a0, a1, col) => { c.strokeStyle = col; c.lineWidth = 7; c.beginPath(); c.arc(cx, cy, R - 6, (a0 - 90) * DEG, (a1 - 90) * DEG); c.stroke(); };
+    arc(22, 58, 'rgba(52,211,132,0.85)'); arc(-58, -22, 'rgba(255,82,82,0.85)');
+    c.strokeStyle = 'rgba(243,239,229,0.5)'; c.lineWidth = 2;
+    for (let a = 0; a < 360; a += 30) { const sn = Math.sin(a * DEG), cs = -Math.cos(a * DEG); c.beginPath(); c.moveTo(cx + sn * (R - 14), cy + cs * (R - 14)); c.lineTo(cx + sn * (R - (a % 90 ? 20 : 26)), cy + cs * (R - (a % 90 ? 20 : 26))); c.stroke(); }
+    // tekne
+    c.fillStyle = 'rgba(243,239,229,0.16)'; c.strokeStyle = 'rgba(243,239,229,0.9)'; c.lineWidth = 2.2;
+    c.beginPath(); c.moveTo(cx, cy - 46); c.bezierCurveTo(cx + 19, cy - 18, cx + 17, cy + 22, cx + 12, cy + 42); c.lineTo(cx - 12, cy + 42); c.bezierCurveTo(cx - 17, cy + 22, cx - 19, cy - 18, cx, cy - 46); c.fill(); c.stroke();
+    // yelkenler
+    c.lineWidth = 4; c.strokeStyle = '#f3efe5';
+    if (s.areaJib > 0) { c.beginPath(); c.moveTo(cx, cy - 44); c.quadraticCurveTo(cx + Math.sin(s.jib) * 20 + Math.cos(s.jib) * 6 * Math.sign(s.jib), cy - 44 + Math.cos(s.jib) * 20, cx + Math.sin(s.jib) * 36, cy - 44 + Math.cos(s.jib) * 36); c.stroke(); }
+    if (s.areaMain > 0) { c.beginPath(); c.moveTo(cx, cy - 8); c.quadraticCurveTo(cx + Math.sin(s.boom) * 22 + Math.cos(s.boom) * 7 * Math.sign(s.boom), cy - 8 + Math.cos(s.boom) * 22, cx + Math.sin(s.boom) * 44, cy - 8 + Math.cos(s.boom) * 44); c.stroke(); }
+    const arrow = (ang, col, len, w) => {
+      const sn = Math.sin(ang), cs = -Math.cos(ang), x0 = cx + sn * (R - 2), y0 = cy + cs * (R - 2), x1 = cx + sn * (R - len), y1 = cy + cs * (R - len);
+      c.strokeStyle = col; c.fillStyle = col; c.lineWidth = w; c.beginPath(); c.moveTo(x0, y0); c.lineTo(x1, y1); c.stroke();
+      c.beginPath(); c.moveTo(x1, y1); c.lineTo(x1 + sn * 12 - cs * 8, y1 + cs * 12 + sn * 8); c.lineTo(x1 + sn * 12 + cs * 8, y1 + cs * 12 - sn * 8); c.fill();
+    };
+    arrow(s.twa, 'rgba(243,239,229,0.75)', 24, 3);
+    arrow(s.awa, '#ff6a2a', 34, 5);
+    c.fillStyle = '#f3efe5'; c.font = '600 21px "Barlow Condensed", "Arial Narrow", sans-serif'; c.textAlign = 'center';
+    c.fillText(Math.round(Math.abs(s.awa) / DEG) + '°', cx, cy + 78);
+  }
+  function drawMini() {
+    const c = mini, S = 184, sc = 0.165, cx = S / 2, cy = S / 2;
+    c.clearRect(0, 0, S, S);
+    const X = (x) => cx + (x - s.x) * sc, Y = (z) => cy + (z - s.z) * sc;
+    c.fillStyle = 'rgba(160,150,120,0.9)';
+    for (const is of G.WORLD.islands) { c.beginPath(); c.arc(X(is[0]), Y(is[1]), Math.max(3, is[2] * sc), 0, 6.2832); c.fill(); }
+    G.WORLD.marks.forEach((m, i) => { const next = G.course.idx === i; c.fillStyle = '#ff6a2a'; c.beginPath(); c.arc(X(m[0]), Y(m[1]), next ? 6 : 4, 0, 6.2832); c.fill(); if (next) { c.strokeStyle = '#f3efe5'; c.lineWidth = 2; c.beginPath(); c.arc(X(m[0]), Y(m[1]), 10, 0, 6.2832); c.stroke(); } });
+    c.fillStyle = '#f3efe5'; c.beginPath(); c.arc(X(G.WORLD.mooring[0]), Y(G.WORLD.mooring[1]), 4, 0, 6.2832); c.fill();
+    c.fillStyle = 'rgba(243,239,229,0.55)'; for (const b of G.world.ai) c.fillRect(X(b.x) - 2, Y(b.z) - 2, 4, 4);
+    c.save(); c.translate(cx, cy); c.rotate(s.psi); c.fillStyle = '#f3efe5'; c.beginPath(); c.moveTo(0, -11); c.lineTo(6, 8); c.lineTo(-6, 8); c.fill(); c.restore();
+    // rüzgâr oku (estiği yöne doğru)
+    c.save(); c.translate(24, 24); c.rotate(s.twd + Math.PI); c.strokeStyle = '#ff6a2a'; c.fillStyle = '#ff6a2a'; c.lineWidth = 3; c.beginPath(); c.moveTo(0, 13); c.lineTo(0, -8); c.stroke(); c.beginPath(); c.moveTo(0, -15); c.lineTo(6, -5); c.lineTo(-6, -5); c.fill(); c.restore();
+  }
+
+  // ---- bildirimler, eğitim kartı ----
+  const toast = $('toast'); let toastT = 0;
+  const lesson = { el: $('lesson'), title: $('l-title'), bodyEl: $('l-body'), task: $('l-task'), dots: $('l-dots'), next: $('l-next'), skip: $('l-skip') };
+  const mk = $('marker'), mkT = $('mk-t');
+  const el = { spd: $('v-spd'), hdg: $('v-hdg'), tws: $('v-tws'), heel: $('v-heel'), vmg: $('v-vmg'), lee: $('v-lee'), pos: $('v-pos'), tack: $('v-tack'), trM: $('tr-m'), trJ: $('tr-j') };
+  const setTxt = (e, t) => { if (e.textContent !== t) e.textContent = t; };
+  let slow = 0, frameN = 0, lesTitle = '', lesOpen = true, lesPin = false, lesT = 0, hlSig = '', lesSig = '';
+  lesson.el.addEventListener('click', (e) => { if (e.target.closest('button')) return; lesOpen = !lesOpen; lesPin = true; lesson.el.classList.toggle('min', !lesOpen && !body.classList.contains('info')); fitLesson(); });
+  const trimTxt = (deg, area, luff) => area <= 0 ? ['inik', ''] : luff > 0.5 ? ['yapraklıyor · kas', 'w'] : deg < -4 ? ['kas', 'w'] : deg > 7 ? ['laşka et', 'w'] : ['iyi', 'g'];
+
+  const ui = {
+    strips,
+    lesson(o) {
+      const wasInfo = body.classList.contains('info');
+      body.classList.toggle('lesson-on', !!o); body.classList.toggle('info', !!(o && o.info));
+      if (wasInfo !== body.classList.contains('info')) placeDrawerBtn();
+      if (!o) { lesson.el.classList.remove('show'); lesTitle = ''; lesSig = ''; return; }
+      if (o.title !== lesTitle) { lesTitle = o.title; lesOpen = true; lesPin = false; lesT = 10; }
+      const min = !lesOpen && !o.info && !o.done, sig = o.title + '|' + min + '|' + !!o.done + '|' + !!o.next;
+      lesson.el.classList.add('show'); lesson.el.classList.toggle('min', min);
+      setTxt(lesson.title, o.title); setTxt(lesson.bodyEl, o.body);
+      setTxt(lesson.task, o.task || ''); lesson.task.classList.toggle('done', !!o.done); setTxt(lesson.dots, o.dots || '');
+      lesson.next.style.display = o.next ? '' : 'none'; setTxt(lesson.next, o.nextLabel || 'İleri');
+      if (sig !== lesSig) { lesSig = sig; fitLesson(); }
+    },
+    onLesson(next, skip) { lesson.next.onclick = next; lesson.skip.onclick = skip; },
+    // vurgulanan halatlar değişince çekmece de ona göre açılır ya da kapanır (yalnız ana şeritler gerekiyorsa görüş açık kalsın)
+    highlight(keys) {
+      const sig = keys ? keys.join() : '';
+      if (sig === hlSig) return;
+      hlSig = sig;
+      for (const k in strips) for (const st of strips[k]) st.el.classList.toggle('hl', !!keys && keys.includes(k));
+      if (keys) {
+        setDrawer(keys.some((k) => !['mainSheet', 'jibP', 'jibS'].includes(k)));
+        // vurgulanan ilk çekmece halatı görünür olsun
+        const first = [...dscr.children].find((c) => keys.includes(c.dataset.line));
+        if (first && (first.offsetLeft < dscr.scrollLeft || first.offsetLeft + first.offsetWidth > dscr.scrollLeft + dscr.clientWidth)) dscr.scrollLeft = Math.max(0, first.offsetLeft - 8);
+      }
+    },
+    setLabels(n) { setLabelGroup(n | 0); },
+    update(dt, camera) {
+      frameN++;
+      const W = window.innerWidth, H = window.innerHeight;
+      if (lesT > 0 && !lesPin) { lesT -= dt; if (lesT <= 0) lesOpen = false; }
+      if (!body.classList.contains('playing')) return;
+      refreshStrips();
+      knob.style.transform = `translateX(${(tilV * (til.clientWidth / 2 - 30)).toFixed(1)}px)`;
+      rudEl.style.transform = `translateX(${(s.rudder * (G.set.tillerMode === 'yeke' ? -1 : 1) * (til.clientWidth / 2 - 30)).toFixed(1)}px)`;
+      if (keys.w) G.haul('mainSheet', dt * 0.5); if (keys.s) G.haul('mainSheet', -dt * 0.5);
+      if (G.set.labels) updateLabels(camera, W, H);
+      // sıradaki şamandıra işareti
+      const c = G.course, tgt = c.running ? (c.idx < G.WORLD.marks.length ? G.WORLD.marks[c.idx] : G.WORLD.mooring) : (!s.moored && G.mode !== 'egitim' ? G.WORLD.marks[0] : null);
+      if (tgt && !G.photo) {
+        v.set(tgt[0], 3.2, tgt[1]).project(camera);
+        let x = v.x, y = v.y; if (v.z > 1) { x = -x; y = -1; }
+        x = clamp(x, -0.86, 0.86); y = clamp(y, -0.45, 0.62);
+        mk.style.display = 'block'; mk.style.transform = `translate(${clamp((x * 0.5 + 0.5) * W - 34, 6, W - 76).toFixed(0)}px,${((-y * 0.5 + 0.5) * H - 14).toFixed(0)}px)`;
+        if (frameN % 12 === 0) setTxt(mkT, (c.idx < G.WORLD.marks.length ? (c.idx + 1) + '. ' : 'Bağlama ') + Math.round(Math.hypot(tgt[0] - s.x, tgt[1] - s.z)) + ' m');
+      } else mk.style.display = 'none';
+      // bildirim kuyruğu
+      toastT -= dt;
+      if (toastT <= 0) { if (G.msg.length) { const m = G.msg.shift(); toast.textContent = m.text; toast.className = 'sh show ' + m.kind; toastT = m.secs; } else if (toast.classList.contains('show')) toast.classList.remove('show'); }
+      slow += dt; if (slow < 0.1) return; slow = 0;
+      setTxt(el.spd, (s.sog / KN).toFixed(1)); setTxt(el.hdg, String(Math.round(((s.psi / DEG) % 360 + 360) % 360)).padStart(3, '0'));
+      setTxt(el.tws, Math.round(s.tws / KN) + ' kn'); setTxt(el.heel, Math.round(Math.abs(s.phi) / DEG) + '°'); setTxt(el.vmg, (s.vmg / KN).toFixed(1)); setTxt(el.lee, Math.abs(s.leeway / DEG).toFixed(0) + '°');
+      const sails = s.areaMain > 0 || s.areaJib > 0;
+      setTxt(el.pos, s.moored ? 'Şamandırada' : (sails ? pointOfSail(s.twa) : 'Yelkensiz'));
+      setTxt(el.tack, s.moored ? 'pruva rüzgârda' : (sails ? (s.twa >= 0 ? 'sancak kontra' : 'iskele kontra') : 'sürükleniyor'));
+      const tm = trimTxt(s.trimMain, s.areaMain, s.luffMain), tj = trimTxt(s.trimJib, s.areaJib, s.luffJib);
+      setTxt(el.trM, tm[0]); el.trM.className = tm[1]; setTxt(el.trJ, tj[0]); el.trJ.className = tj[1];
+      drawDial(); drawMini();
+      // bağlama düğmesi
+      const want = s.moored && (s.areaMain > 4 || s.areaJib > 4) ? 'cast' : (G.nearMooring ? 'pick' : '');
+      if (want !== actMode) { actMode = want; act.classList.toggle('show', !!want); act.textContent = want === 'cast' ? 'Baş halatını mola et' : 'Şamandırayı al'; fitLesson(); }
+      if (sheets.menu.classList.contains('show') && frameN % 30 === 0) refreshMenu();
+    },
+  };
+  // hazır olunca başlat düğmelerini aç
+  const enable = () => { if (G.ready) document.querySelectorAll('#start [data-start]').forEach((b) => { b.disabled = false; }); else setTimeout(enable, 100); };
+  enable();
+  return ui;
+}

@@ -1,0 +1,5 @@
+{"dpr":2,"steps":[{"tap":"#start [data-start=egitim]"},
+{"js":"__sim.setScale(0.5); __sim.s.L.halyard=1; __sim.s.L.furl=0; __sim.tutorial.goto(6); __run(14, 0.05); 1","png":"/home/claude/sailtest/s1.png"},
+{"js":"__sim.tutorial.goto(12); __run(14, 0.05); 1","png":"/home/claude/sailtest/s2.png"},
+{"js":"__sim.tutorial.goto(13); __run(8, 0.05); document.getElementById('b-lines').click(); __run(8, 0.05); 1","png":"/home/claude/sailtest/s3.png"}
+]}

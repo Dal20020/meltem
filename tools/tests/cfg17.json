@@ -1,0 +1,4 @@
+{"dpr":2,"steps":[{"tap":"#start [data-start=seyir]"},
+{"js":"__sim.setScale(1); document.getElementById('hud').style.display='none'; __sim.set.time='gunduz'; __sim.apply.time(true); __sim.cam.yaw=0.6; __sim.cam.pitch=0.15; __sim.cam.dist=14; __sim.ff(3); __sim.camSnap(); __run(8); for (let i = 0; i < 14; i++) { __sim.camInput(0.022, 0.0); __sim.setRudder(0.5); __run(1); } JSON.stringify({kn: (__sim.s.sog/0.5144).toFixed(1), err: (__sim.shaderErrors||[]).join('|').slice(0,400)})","png":"/home/claude/sailtest/s1.png"},
+{"js":"for (let i = 0; i < 6; i++) { __sim.camInput(0.022, 0.0); __run(1); } 1","png":"/home/claude/sailtest/s2.png"}
+]}

@@ -1,0 +1,61 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024">
+  <!-- Meltem uygulama simgesi: günbatımında apaz seyreden sloop. Köşeleri telefon yuvarlar; kare ve dolu çizilir. -->
+  <defs>
+    <linearGradient id="sky" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#061a2c"/>
+      <stop offset="0.4" stop-color="#114863"/>
+      <stop offset="0.68" stop-color="#3d8796"/>
+      <stop offset="0.86" stop-color="#e9a868"/>
+      <stop offset="1" stop-color="#ffdba6"/>
+    </linearGradient>
+    <linearGradient id="sea" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#1b6a82"/>
+      <stop offset="0.35" stop-color="#0d445c"/>
+      <stop offset="1" stop-color="#04131d"/>
+    </linearGradient>
+    <radialGradient id="sun" cx="0.5" cy="0.5" r="0.5">
+      <stop offset="0" stop-color="#fff4d2" stop-opacity="1"/>
+      <stop offset="0.16" stop-color="#ffd58c" stop-opacity="0.9"/>
+      <stop offset="0.5" stop-color="#ff9a4a" stop-opacity="0.35"/>
+      <stop offset="1" stop-color="#ff7a2e" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="main" x1="0" y1="0" x2="1" y2="0.2">
+      <stop offset="0" stop-color="#fffbf2"/>
+      <stop offset="1" stop-color="#e9dfca"/>
+    </linearGradient>
+    <linearGradient id="jib" x1="1" y1="0" x2="0" y2="0.3">
+      <stop offset="0" stop-color="#f1e8d6"/>
+      <stop offset="1" stop-color="#cdbfa6"/>
+    </linearGradient>
+    <linearGradient id="glit" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#ffd59a" stop-opacity="0.85"/>
+      <stop offset="1" stop-color="#ff9a4a" stop-opacity="0"/>
+    </linearGradient>
+  </defs>
+  <rect width="1024" height="718" fill="url(#sky)"/>
+  <circle cx="884" cy="716" r="300" fill="url(#sun)"/>
+  <circle cx="884" cy="700" r="50" fill="#fff6dc"/>
+  <rect y="716" width="1024" height="308" fill="url(#sea)"/>
+  <!-- güneşin sudaki yolu -->
+  <g stroke="#ffd59a" stroke-linecap="round" fill="none">
+    <path d="M836 734 L932 734" stroke-width="9" stroke-opacity="0.75"/>
+    <path d="M850 756 L918 756" stroke-width="8" stroke-opacity="0.55"/>
+    <path d="M862 778 L906 778" stroke-width="7" stroke-opacity="0.4"/>
+  </g>
+  <g transform="rotate(3.5 512 760)">
+    <!-- direk ve bumba -->
+    <path d="M524 150 L524 742" stroke="#f6f1e6" stroke-width="13" stroke-linecap="round"/>
+    <path d="M524 676 L812 690" stroke="#f6f1e6" stroke-width="11" stroke-linecap="round"/>
+    <!-- ana yelken ve flok -->
+    <path d="M536 172 Q 752 420 806 676 L 536 664 Z" fill="url(#main)"/>
+    <path d="M510 226 L 250 700 L 506 660 Q 492 440 510 226 Z" fill="url(#jib)"/>
+    <!-- gövde -->
+    <path d="M196 716 Q 214 720 250 720 L 838 720 Q 860 720 868 712 Q 846 800 742 812 L 338 812 Q 236 800 196 716 Z" fill="#06121c"/>
+    <path d="M232 738 L 846 738" stroke="#ff6a2a" stroke-width="17" stroke-linecap="round"/>
+  </g>
+  <!-- öndeki dalgalar gövdenin altını örter -->
+  <path d="M0 806 Q 128 776 256 806 T 512 806 T 768 806 T 1024 806 L1024 1024 L0 1024 Z" fill="#0c4159"/>
+  <path d="M0 806 Q 128 776 256 806 T 512 806 T 768 806 T 1024 806" fill="none" stroke="#cfe9ee" stroke-opacity="0.55" stroke-width="7"/>
+  <path d="M0 880 Q 128 850 256 880 T 512 880 T 768 880 T 1024 880 L1024 1024 L0 1024 Z" fill="#072c3f"/>
+  <path d="M0 952 Q 128 926 256 952 T 512 952 T 768 952 T 1024 952 L1024 1024 L0 1024 Z" fill="#041a27"/>
+</svg>
