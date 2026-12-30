@@ -18,10 +18,12 @@ export function createWaves(opts = {}) {
 
   // ---- dokular ve uniform'lar ----
   const texD = [], texP = [], O = [], M = [];
-  function mkTex(N) {
+  // aniso: eğik bakışta süzme kalitesi. Uzun dalgalarda yüksek (ufka doğru sırtlar seçilsin), ince çırpıntıda kapalı (ekran kartına yük;
+  // seçilemeyen çırpıntı zaten pürüze dönüşür).
+  function mkTex(N, aniso = 1) {
     const z = new Uint16Array(texLen(N));
     const t = new THREE.DataTexture(z.subarray(0, N * N * 4), N, N, THREE.RGBAFormat, THREE.HalfFloatType);
-    t.wrapS = t.wrapT = THREE.RepeatWrapping; t.minFilter = THREE.LinearMipmapLinearFilter; t.magFilter = THREE.LinearFilter; t.generateMipmaps = false; t.anisotropy = 4;
+    t.wrapS = t.wrapT = THREE.RepeatWrapping; t.minFilter = THREE.LinearMipmapLinearFilter; t.magFilter = THREE.LinearFilter; t.generateMipmaps = false; t.anisotropy = aniso;
     setMips(t, z, N); return t;
   }
   function setMips(t, buf, N) {
@@ -31,9 +33,9 @@ export function createWaves(opts = {}) {
   }
   for (let c = 0; c < NOC; c++) { O.push(gfx ? new THREE.Vector4() : null); M.push(gfx ? new THREE.Vector4() : null); }
   if (gfx) {
-    for (let c = 0; c < NOC; c++) { texD[c] = mkTex(CASC[c].N); uni('uOcD' + c, texD[c]); if (CASC[c].geom) { texP[c] = mkTex(CASC[c].N); uni('uOcP' + c, texP[c]); } }
+    for (let c = 0; c < NOC; c++) { texD[c] = mkTex(CASC[c].N, [4, 2, 1, 1][c]); uni('uOcD' + c, texD[c]); if (CASC[c].geom) { texP[c] = mkTex(CASC[c].N); uni('uOcP' + c, texP[c]); } }
     uni('uOcO', O); uni('uOcW', M);
-    texD[WAKE.C] = mkTex(WAKE.N); uni('uWkD', texD[WAKE.C]); uni('uWkO', new THREE.Vector4(0, 0, 1 / WAKE.L0, WAKE.N / WAKE.L0)); uni('uWkC', new THREE.Vector4(0, 0, 0.34 * WAKE.L0, 0.42 * WAKE.L0));
+    texD[WAKE.C] = mkTex(WAKE.N, 2); uni('uWkD', texD[WAKE.C]); uni('uWkO', new THREE.Vector4(0, 0, 1 / WAKE.L0, WAKE.N / WAKE.L0)); uni('uWkC', new THREE.Vector4(0, 0, 0.34 * WAKE.L0, 0.42 * WAKE.L0));
   }
   const U_wkO = gfx ? uni('uWkO').value : null, U_wkC = gfx ? uni('uWkC').value : null;
   // tekne izi: kaynaklar (mutlak konum) ve çizimde kullanılacak çevre
