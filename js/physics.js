@@ -230,7 +230,10 @@ export function stepBoat(s, env, dt, t) {
   // --- mürettebat yardımı ---
   const bestBoom = bestBoomAngle(awaAbs);
   const depower = sm(24, 38, heelDeg) * 0.35;
-  s.sheetIdeal = Math.min(1, boomDegToSheet(Math.max(2, bestBoom - travDeg)) + depower);
+  // Dümen rüzgârdan kaçmaya basılı ama tekne yol alıp dönemiyorsa (tramola sonrası, dalgada) ana yelken
+  // tekneyi orsaya çekiyordur: mürettebat ıskotayı boşaltır, tekne düşüp yol alınca geri alır.
+  const stuck = sm(0.5, 0.95, -Math.sign(twa || 1) * s.rudder) * (1 - sm(2.0, 4.0, s.sog / KN));
+  s.sheetIdeal = Math.min(1, boomDegToSheet(Math.max(2, bestBoom - travDeg)) + depower + 0.3 * stuck);
   if (s.autoMain && s.areaMain > 0) L.mainSheet = approach(L.mainSheet, s.sheetIdeal, 1.6, 0.5 / (1 + 2 * s.load.mainSheet), dt);
   if (s.autoJib) {
     const wantDeg = Math.min(85, Math.max(9, bestBoom + 5));

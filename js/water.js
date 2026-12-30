@@ -167,6 +167,10 @@ void main() {
   float crest = smoothstep(-0.15, 0.9, h / max(uHs, 0.12));
   float sss = pow(max(dot(V, -normalize(uKeyDir + N * 0.5)), 0.0), 3.0) * crest;
   body += vec3(0.015, 0.20, 0.17) * uKeyColor * (0.3183 * sss * sh * 0.55);
+  // tepeler ince ve aydınlık, çukurlar koyu: kapalı havada da dalganın biçimi okunur
+  float big = smoothstep(0.5, 2.2, uHs);
+  body *= mix(1.0, 0.62 + 0.95 * crest * crest, big);
+  body += vec3(0.006, 0.050, 0.046) * uSkyAmb * (crest * crest * crest * big * 2.2);
   if (hullD < 3.0) {
     vec4 und = rtUnder(vWorld, refract(-V, N, 0.75), uKeyColor * sh, uSkyAmb);
     body = mix(body, und.rgb, und.a);
@@ -192,8 +196,16 @@ void main() {
   // köpük: dalga tepeleri, dümen suyu, borda ve kıyı
   float J = (1.0 - jxx) * (1.0 - jzz) - jxz * jxz;
   float crestFoam = smoothstep(uFoamJ, uFoamJ - 0.20, J) * (0.6 + 0.6 * gust);
+  // Kırılan tepeler: rüzgâr sertleştikçe en yüksek tepeler beyazlar (12 knotta tek tük, 30 knotta her yerde).
+  // Daha sertinde kırılan köpük rüzgâr boyunca şeritler halinde sürüklenir.
+  float wc = clamp((uWindKn - 11.0) / 21.0, 0.0, 1.0);
+  float capN = texture(uNoiseTex, p * 0.011 + uWindVec * uTime * 0.012).r;
+  float capFoam = wc * smoothstep(0.86 - 0.40 * wc, 1.22 - 0.34 * wc, h / max(uHs, 0.12) + 0.5 * (capN - 0.5)) * (0.75 + 0.5 * gust);
+  vec2 pws = vec2(dot(p, uWindVec), dot(p, vec2(-uWindVec.y, uWindVec.x)));
+  float streak = max(wc - 0.45, 0.0) * 0.5 * smoothstep(0.52, 0.85, texture(uNoiseTex, pws * vec2(0.0035, 0.045) + vec2(uTime * 0.004, 0.0)).g);
   float hullFoam = exp(-max(hullD, 0.0) * 4.5) * clamp(uBoatSpeed * 0.42, 0.0, 1.0) * (0.35 + 0.9 * smoothstep(0.5, 0.97, hullS));
-  float cov = clamp(crestFoam * 1.15 + smoothstep(0.55, 0.95, wk) * 0.9 + hullFoam + shore * 0.9, 0.0, 1.0);
+  // tepe köpüğü hiçbir zaman dolu beyaz olmaz: köpük dokusu onu dantel gibi böler
+  float cov = clamp(min(crestFoam * 1.15 + capFoam * 0.72 + streak, 0.8) + smoothstep(0.55, 0.95, wk) * 0.9 + hullFoam + shore * 0.9, 0.0, 1.0);
   if (cov > 0.01) {
     // köpük rüzgâr boyunca uzar (rüzgâr şeritleri)
     vec2 pw = vec2(dot(p, uWindVec), dot(p, vec2(-uWindVec.y, uWindVec.x)));
