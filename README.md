@@ -10,7 +10,7 @@ Sitenin adresini Safari'de aç → Paylaş → Ana Ekrana Ekle → Ekle. Simgede
 
 - `index.html`: sayfa, arayüz ve stil
 - `js/`: oyun (fizik, tekne modeli, arma, deniz, gökyüzü, ışın izleme, arayüz, eğitim, ses)
-- `js/boats.js`, `js/hull.js`: filo (on tekne) ve gövde formu; ayrıntı aşağıda
+- `js/boats.js`, `js/hull.js`, `js/guverte.js`, `js/govde.js`, `js/donanim.js`, `js/boatmodel.js`: filo (on tekne), gövde formu, güverte planları, gövde ağları, donanım, modelin kurulması; ayrıntı aşağıda
 - `js/ocean.js`, `js/oceanworker.js`, `js/waves.js`, `js/water.js`: deniz; ayrıntı aşağıda
 - `js/geodem.js`, `js/geodata.js`, `js/geo.js`, `js/terrain.js`, `js/chart.js`: Saronik haritası (ölçülmüş yükseklik, kıyı, arazi, harita ekranı); ayrıntı aşağıda
 - `js/relief.js`, `js/jeo.js`, `js/flora.js`, `js/kiyi.js`, `js/assets.js`: adaların kabartısı, kaya türü ve bitki örtüsü, ağaçlar, kıyı kayaları, doku yükleme; ayrıntı aşağıda
@@ -92,10 +92,26 @@ python3 tools/geo/build.py /tmp/saronik_dem js /tmp/onizleme
 
 ## Tekneler
 
-On tekne `js/boats.js` içinde tanımlıdır: 5,5 m sportif günlük tekne, 6,5 m çift salmalı küçük gezi teknesi, 7,6 m eğitim sloopu, 8,6 m klasik gezi teknesi, 9,5 m modern aile teknesi, 10,4 m performans gezi teknesi, 11,6 m gezi teknesi, 12,5 m klasik açık deniz teknesi, 13,7 m modern büyük gezi teknesi, 15,2 m performans yatı.
+On tekne, on ayrı tasarım (`js/boats.js`): gövde yapımı, güverte planı, kamara, kıç, arma, yelken kesimi, boya ve donanım her birinde ayrıdır.
 
-- Hiçbiri gerçek bir markanın ya da modelin kopyası değildir. Ölçüler ve oranlar o boydaki teknelerde alışılmış aralıklardan seçilmiştir (yelken alanı / deplasman, deplasman / su hattı boyu, safra oranı); çizgiler iki ana akımı izler: klasik (uzun bodoslamalar, su hattı boyun üçte ikisi kadar, dar kıç, belirgin küpeşte hattı, uzun salma) ve modern (dik baş, kıça kadar geniş gövde, sintine köşesi, çift simit, çift dümen, baş bastonu, borda penceresi).
-- Görüntü: gövde formu parametreleri (`hull.js`: en geniş yer, kıç daralması, baş dolgunluğu, bodoslama dikliği, kesit köşeliliği, küpeşte hattı) ve arma oranları tekneye göre değişir; model eninde, yüksekliğinde ve boyunda ayrı ölçeklenir. Korkuluk, kaporta, simit, vinç gibi insan boyundaki parçalar tekneyle birlikte büyümez. Tekne değişince model ve arma yeniden kurulur.
+| Tekne | Boy | Tasarım |
+|---|---|---|
+| İMBAT | 5,5 m | Açık kıçlı spor tekne: direğe kadar havuzluk, ayak kayışları, asma dümen, karbon baş bastonu, gri membran yelken |
+| ESİNTİ | 6,5 m | Düz levhalardan köşeli gövde: bordadan bordaya yükselen kamara, açılır tavan, çift salma, takma motor, kızıl yelken |
+| MELTEM | 7,6 m | Eğitim sloopu: yalın yerleşim, yeke, bulblu salma. Dersler bu teknede yapılır |
+| POYRAZ | 8,6 m | Bindirme kaplama ahşap klasik: maun kamara, pirinç lumbozlar, kelebek ışıklık, ahşap direk ve cıvadra, uzun salma |
+| KIBLE | 9,5 m | Modern aile teknesi: boydan cam, serpinti körüğü, katlı tente, masa, katlanan yüzme platformu, çift dümen |
+| LODOS | 10,4 m | Performans gezi teknesi: kama kesitli alçak kamara, açık kıç, çift karbon simit, siyah membran yelken |
+| YILDIZ | 11,6 m | Güverte salonlu gezi teknesi: çepeçevre cam, kolçaklı havuzluk, basamaklı kıç, tik güverte |
+| SAMYELİ | 12,5 m | İki ucu sivri açık deniz teknesi: parampet, platformlu cıvadra, trinket, rüzgâr dümeni, damda ahşap bot |
+| KARAYEL | 13,7 m | Boyasız alüminyum keşif teknesi: camlı siper, kıç kemerinde güneş panelleri, radar, rüzgâr türbini, mataforada bot |
+| BORA | 15,2 m | Düz güverteli performans yatı: gömme camlar, V bumba, karbon arma, bot garajı |
+
+- Hiçbiri gerçek bir markanın ya da modelin kopyası değildir. Ölçüler ve oranlar o boydaki teknelerde alışılmış aralıklardan seçilmiştir (yelken alanı / deplasman, deplasman / su hattı boyu, safra oranı); donanım o türden teknelerde görülen çözümlerden yola çıkılarak çizilmiştir.
+- Gövde (`js/hull.js`, `js/govde.js`): form parametreleri (en geniş yer, kıç daralması, baş dolgunluğu, bodoslama dikliği, kesit köşeliliği, küpeşte hattı) ve yapım biçimi (yuvarlak kalıp, sintine köşesi, bindirme tahta, düz levha). Kıç aynası düz, eğimli, açık ya da basamaklı olabilir.
+- Güverte (`js/guverte.js`): havuzluk, oturak, kolçak, kamara boy kesiti, ikinci kademe ve kıç basamakları tek bir yükseklik işlevinden gelir (`deckY`). Ağ, kaplama dokusu, vinç ve halatların oturduğu yüzey aynı işlevi okur.
+- Donanım (`js/donanim.js`): parça kitaplığı (kaporta, lumboz, vinç, simit, masa, körük, kemer, bot, takma motor …) ve her teknenin kendi donatımı. Parçalar gerçek ölçüleriyle verilir; tekne büyüse de insan boyunda kalır.
+- Gölge: kamara, kolçak ve donanımın güverteye düşürdüğü güneş gölgesi, tekneye özgü bir yükseklik haritasında ışın yürütülerek bulunur (`js/boatmodel.js`, `haritaCiz`).
 - Fizik: tekne boy ölçeğiyle (K = boy / 7,6) 7,6 m'lik model tekneye indirgenir (Froude benzerliği: uzunluk K, hız ve süre √K, kuvvet K³). Kütle, yelken alanı, kuvvet merkezlerinin yüksekliği, salma alanı ve açıklık oranı, direnç, atalet her tekne için gerçek değerinden hesaplanır.
 - Yatma: doğrultma momenti = deplasman × GZ(φ). GM gövdenin kendi hidrostatiğinden çıkar (su hattı ataleti / deplasman hacmi + hacim merkezi − ağırlık merkezi; ağırlık merkezi safra oranı, salma tipi, borda ve direk yüksekliği, mürettebattan). Geniş modern gövde biçim dengesiyle az yatar; dar klasik gövde çabuk yatar, safrasıyla durur. Küpeşte suya girince biçim dengesi artmayı keser. Tek ayar katsayısı taban teknenin dengesine oturtulmuştur.
 - Dalga: aynı deniz küçük tekne için model ölçüsünde daha büyüktür (Hs / K): küçük tekne daha çok baş kıç vurur, daha sık dalar, dalgada daha çok yol kaybeder; büyük tekne yarıp geçer.
@@ -142,6 +158,7 @@ node tools/tests/trim_table.mjs                         # her ince ayar halatın
 node tools/tests/t_fleet.mjs                            # on teknenin hız ve yatma tablosu (tarayıcı gerekmez)
 MELTEM_ROOT="$(pwd)" python3 tools/tests/t_boats.py yan   # on teknenin görüntüleri (guverte, basust, dumen, alt; STORM=1 fırtınada, LIFT=1 susuz)
 MELTEM_ROOT="$(pwd)" python3 tools/tests/t_fleet_storm.py # aynı fırtınada teknelerin savrulması
+MELTEM_ROOT="$(pwd)" python3 tools/tests/tekne_gor.py ad b86,b125 kic,guverte,bas   # tekneyi oyunu açmadan, yalın ışıkta çeker (tools/tekne.html)
 MELTEM_ROOT="$(pwd)" python3 tools/tests/t_start.py     # açılışta tekne seçimi, yeniden kurma, bellek
 MELTEM_ROOT="$(pwd)" python3 tools/tests/t_moor.py      # şamandırada ve seyirde tekne değişimi, kayıt
 node tools/tests/t_core.mjs                             # dalga çekirdeği: doğruluk ve hız (t_sea.mjs, t_dir.mjs de tarayıcısızdır)

@@ -106,6 +106,15 @@ class Rope {
   }
 }
 
+// Bumbaya bağlı, tekneye özgü donatım: açık duran tembel çanta (yelken indirilince içine toplanır) ya da geniş V bumba
+function bumbaDonat(boom, model, geo) {
+  const look = model.d.spec.look, M = model.M, L = RIG.boomLen, [kx, ky] = model.k; if (!look.bumba) return;
+  const pos = [], idx = [], n = 22, V = look.bumba === 'v', kes = V ? [[-0.170, 0.150], [-0.160, 0.158], [-0.060, -0.055], [0, -0.070], [0.060, -0.055], [0.160, 0.158], [0.170, 0.150]] : [[-0.150, 0.235], [-0.128, 0.120], [-0.075, 0.020], [-0.052, -0.045], [0.052, -0.045], [0.075, 0.020], [0.128, 0.120], [0.150, 0.235]], m = kes.length;
+  for (let i = 0; i <= n; i++) { const t = i / n, z = V ? 0.10 + t * (L - 0.12) : 0.22 + t * (L - 0.34), k = V ? Math.min(1, 0.45 + 1.6 * t) * (1 - 0.30 * Math.max(0, t - 0.7) / 0.3) : 1 - 0.42 * t, dal = V ? 0 : 0.018 * Math.sin(t * 40); for (const [x, y] of kes) pos.push(x * k / kx + (V ? 0 : dal * Math.sign(x) * Math.max(0, y) * 2.2), (y > 0 ? y * k : y) / ky + (V ? 0 : 0.012 * Math.sin(t * 27 + x * 9) * (y > 0.2 ? 1 : 0)), z); }
+  for (let i = 0; i < n; i++) for (let j = 0; j < m - 1; j++) { const a = i * m + j, b = a + m; idx.push(a, b, a + 1, a + 1, b, b + 1); }
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setIndex(idx); g.computeVertexNormals(); boom.add(new THREE.Mesh(g, V ? M.alu : M.canta)); if (V) M.alu.side = THREE.DoubleSide; void geo;
+}
+
 export function createRig(model, scene) {
   const { root, M, geo } = model, [kx, ky, kz] = model.k;
   LUFF = sub(RIG.mainHead, RIG.mainTack); JLUFF = sub(RIG.jibHead, RIG.jibTack);
@@ -113,11 +122,15 @@ export function createRig(model, scene) {
     jib: 0, jtwist: 0.2, jside: 1, jcamber: 0, jdepth: 0.13, jluff: 0, out: 0 };
   // --- bumba ---
   const boom = new THREE.Group(); boom.position.set(...RIG.goose); boom.rotation.order = 'YXZ'; root.add(boom);
-  const bm = new THREE.Mesh(new THREE.CylinderGeometry(0.047, 0.055, RIG.boomLen, 10), M.alu); bm.rotation.x = Math.PI / 2; bm.position.z = RIG.boomLen / 2; bm.scale.set(0.8, 1, 1.15); boom.add(bm);
+  const bm = new THREE.Mesh(new THREE.CylinderGeometry(0.047, 0.055, RIG.boomLen, 10), M.alu); bm.rotation.x = Math.PI / 2; bm.position.z = RIG.boomLen / 2; bm.scale.set(0.8, 1, 1.15); boom.add(bm); bm.material = M.direk || M.alu;
+  bumbaDonat(boom, model, geo);
   const bagGeo = new THREE.CylinderGeometry(1, 1, 1, 12, 14);
   { const p = bagGeo.attributes.position; for (let i = 0; i < p.count; i++) { const y = p.getY(i), k = 1 + 0.16 * Math.sin(y * 31 + p.getX(i) * 3) + 0.1 * Math.sin(y * 57); p.setX(i, p.getX(i) * k); p.setZ(i, p.getZ(i) * k); } bagGeo.computeVertexNormals(); }
   const bag = new THREE.Mesh(bagGeo, M.sailBag); bag.rotation.x = Math.PI / 2; boom.add(bag);
   const roll = new THREE.Mesh(geo.cyl, M.sailRoll); root.add(roll);
+
+  // tembel ıstralyalar: direkten bumbaya inen ince halatlar, indirilen yelkeni çantanın üstünde tutar
+  const TB = model.d.spec.look.bumba ? [[0.55, 0.62], [0.55, 0.36]] : null, tembel = TB ? new THREE.InstancedMesh(geo.cyl6, M.wire, 4) : null, tG = new THREE.Object3D(); if (tembel) { tembel.frustumCulled = false; root.add(tembel); }
 
   // --- yelkenler ---
   const main = sailMesh(12, 68, M.sailMain), jib = sailMesh(10, 22, M.sailJib);        // ana yelken dikeyde sık: yaka kırışıkları seçilsin
@@ -160,7 +173,7 @@ export function createRig(model, scene) {
   const setBlock = (i, p) => { dm.position.set(p[0], p[1], p[2]); dm.updateMatrix(); blocks.setMatrixAt(i, dm.matrix); };
   // roda edilmiş halat kuyrukları: instancing
   const coilGeo = new THREE.TorusGeometry(0.085, 0.011, 6, 18); coilGeo.rotateX(Math.PI / 2);
-  const coilPos = [[0.36, 1.05], [-0.36, 1.05], [0.3, 2.6], [-0.38, 1.6]];
+  const coilPos = RIG.hal;
   const coils = new THREE.InstancedMesh(coilGeo, M.rope.plain, coilPos.length * 3);
   let ci = 0;
   for (const c of coilPos) for (let k = 0; k < 3; k++) { dm.position.set(c[0] + 0.012 * k, deckY(sOfZ(c[1]), c[0]) + 0.016 + 0.022 * k, c[1] + 0.01 * k); dm.rotation.set(0, k * 0.7, 0); dm.scale.setScalar(1 - 0.08 * k); dm.updateMatrix(); coils.setMatrixAt(ci++, dm.matrix); }
@@ -168,11 +181,11 @@ export function createRig(model, scene) {
   root.add(coils);
   // sabit halat yolları: mandar (direk dibi -> stoper -> vinç), sarma halatı (iskele güverte boyunca)
   const foot = RIG.mastFoot, yC = (x, z) => deckY(sOfZ(z), x) + 0.012;
-  { const p = [[0.05, foot[1] + 0.28, foot[2] + 0.07], [0.09, foot[1] + 0.03, foot[2] + 0.12], [0.27, yC(0.27, -0.4), -0.4], [RIG.clutch[0], yC(0.4, RIG.clutch[2]) + 0.03, RIG.clutch[2]], [RIG.winch[0] - 0.05, yC(0.55, RIG.winch[2]) + 0.06, RIG.winch[2]], [0.44, yC(0.44, 0.44) + 0.01, 0.44], [0.42, yC(0.42, 0.95), 0.95]];
+  { const p = [[0.05, foot[1] + 0.28, foot[2] + 0.07], [0.09, foot[1] + 0.03, foot[2] + 0.12], [0.27, yC(0.27, -0.4), -0.4], [RIG.clutch[0], yC(RIG.clutch[0], RIG.clutch[2]) + 0.03, RIG.clutch[2]], [RIG.mandar[0] - 0.05, yC(RIG.mandar[0] - 0.05, RIG.mandar[2]) + 0.06, RIG.mandar[2]], ...RIG.mandarSon.map((q) => [q[0], yC(q[0], q[1]) + 0.004, q[1]])];
     p.forEach((q, i) => R.halDeck.setP(i, q)); R.halDeck.commit(p.length); }
   { const pts = [[RIG.jibTack[0] - 0.04, RIG.jibTack[1] - 0.1, RIG.jibTack[2]]];
     for (const s of [0.9, 0.78, 0.61, 0.44, 0.33]) pts.push([-(halfBeam(s) - 0.085), sheerY(s) + 0.035, zOfS(s)]);
-    pts.push([-(RIG.cockpitHW + 0.12), yC(0.68, 1.3) + 0.02, 1.3], [-(RIG.cockpitHW + 0.1), yC(0.66, 1.55), 1.55]);
+    for (const [x, z, h] of RIG.sarma) pts.push([x, yC(x, z) + h, z]);
     pts.forEach((q, i) => R.furl.setP(i, q)); R.furl.commit(pts.length); }
 
   // --- kurdeleler (telltale): flok orsa yakasında üç çift, ana yelken güngörmezinde üç tek ---
@@ -242,6 +255,8 @@ export function createRig(model, scene) {
       boomPt(0, 0, tmp); U.uBoomA.value.set(tmp[0], tmp[1], tmp[2]).applyMatrix4(wx);
       boomPt(RIG.boomLen, 0, tmp); U.uBoomB.value.set(tmp[0], tmp[1], tmp[2]).applyMatrix4(wx);
 
+      if (tembel) { let q = 0; for (const sg of [1, -1]) for (const [f, b] of TB) { const a = RIG.mp(f), e = boomPt(RIG.boomLen * b, 0.16, tmp), ax = a[0] + sg * 0.05, x = e[0] + Math.cos(st.boom) * sg * 0.14 / kx, z = e[2] - Math.sin(st.boom) * sg * 0.14 / kx; placeBetween(tG, ax, a[1], a[2] + 0.04, x, e[1], z, 0.0028); tG.updateMatrix(); tembel.setMatrixAt(q++, tG.matrix); } tembel.instanceMatrix.needsUpdate = true; }
+
       // --- halatlar ---
       // ana ıskota palangası: bumba -> araba; yelken yapraklarken ıskota boşalır ve sarkar
       const lee = Math.sign(s.boom) || s.tackSide || 1;
@@ -252,11 +267,11 @@ export function createRig(model, scene) {
       const sag = mainUp ? Math.min(0.8, slackDeg * 0.022) : Math.min(0.5, Ln.mainSheet * 0.5);
       for (let k = 0; k < 3; k++) {
         const o = (k - 1) * 0.022, r = R.sheet[k];
-        r.sag(0, 8, [bs[0], bs[1], bs[2] + o], [ct[0], ct[1], ct[2] + o], sag * (1 + 0.15 * k), (x, z) => (Math.abs(x) < RIG.cockpitHW && z > 0.72 && z < 3.15) ? RIG.travY - RIG.cockpitD + 0.03 : deckFloor(x, z));
+        r.sag(0, 8, [bs[0], bs[1], bs[2] + o], [ct[0], ct[1], ct[2] + o], sag * (1 + 0.15 * k), deckFloor);
         r.commit(8);
       }
       setBlock(0, [bs[0], bs[1] + 0.02, bs[2]]); setBlock(1, [ct[0], ct[1], ct[2]]);
-      R.sheetTail.sag(0, 8, [ct[0], ct[1] - 0.02, ct[2] + 0.04], [carX * 0.4 + 0.1, RIG.travY - RIG.cockpitD + 0.04, RIG.travZ + 0.62], 0.12); R.sheetTail.commit(8);
+      R.sheetTail.sag(0, 8, [ct[0], ct[1] - 0.02, ct[2] + 0.04], [carX * 0.4 + 0.1, deckFloor(carX * 0.4 + 0.1, RIG.travZ + RIG.kuyrukZ) + 0.01, RIG.travZ + RIG.kuyrukZ], 0.12, deckFloor); R.sheetTail.commit(8);
       R.trav.set(0, -RIG.travHalf - 0.06, RIG.travY + 0.02, RIG.travZ + 0.03); R.trav.set(1, carX - 0.05, RIG.travY + 0.03, RIG.travZ + 0.03); R.trav.set(2, carX + 0.05, RIG.travY + 0.03, RIG.travZ + 0.03); R.trav.set(3, RIG.travHalf + 0.06, RIG.travY + 0.02, RIG.travZ + 0.03); R.trav.commit(4);
       // bumba baskısı
       const vb = boomPt(RIG.vangBoom, -0.07, L('vangBoom')), vm = cp(L('vangMast'), [0, RIG.mastFoot[1] + 0.14, RIG.mastFoot[2] + 0.09]);
@@ -273,7 +288,7 @@ export function createRig(model, scene) {
         if (sameSide || !jibUp) n = r.sag(0, 10, clew, carP, 0.05 + slack * 0.9, deckFloor);
         else { const fwd = [-sg * 0.02, Math.max(clew[1] - 0.15, RIG.mastFoot[1] + 0.25), RIG.mastFoot[2] - 0.32]; n = r.sag(0, 5, clew, fwd, 0.05 + slack * 0.3, deckFloor); n = r.sag(n - 1, 6, fwd, carP, 0.15 + slack * 0.7, deckFloor); }
         n = r.sag(n - 1, 4, carP, win, 0.01, deckFloor);
-        n = r.sag(n - 1, 5, win, [sg * (RIG.cockpitHW - 0.12), RIG.travY - RIG.cockpitD + 0.04, RIG.winch[2] + 0.75], 0.1);
+        n = r.sag(n - 1, 5, win, [sg * RIG.kuyruk[0], deckFloor(RIG.kuyruk[0], RIG.kuyruk[1]) + 0.01, RIG.kuyruk[1]], 0.1, deckFloor);
         r.commit(n);
       }
       // mandar: direk tepesi makarası -> mandar yakası
@@ -293,8 +308,9 @@ export function createRig(model, scene) {
       const cl = mainUp ? mainPoint(1, st.drop, st, L('clew')) : boomPt(RIG.mainFoot * 0.95, 0.06, L('clew'));
       R.out.set(0, cl[0], cl[1], cl[2]); R.out.set(1, be[0], be[1], be[2]); R.out.commit(2);
       // kıç ıstralya palangası
-      for (let k = 0; k < 2; k++) { const o = (k - 0.5) * 0.035; R.back[k].set(0, RIG.backstayJoin[0] + o, RIG.backstayJoin[1], RIG.backstayJoin[2]); R.back[k].set(1, RIG.backstayDeck[0] + o * 2, RIG.backstayDeck[1], RIG.backstayDeck[2]); R.back[k].commit(2); }
-      setBlock(4, RIG.backstayJoin); setBlock(5, RIG.backstayDeck); setBlock(6, [0.09, RIG.mastFoot[1] + 0.03, RIG.mastFoot[2] + 0.12]); setBlock(7, [-0.09, RIG.mastFoot[1] + 0.03, RIG.mastFoot[2] + 0.12]);
+      // kıçı açık ya da basamaklı teknede palanganın iki kolu omuzluklara açılır, ortada geçit kalır
+      for (let k = 0; k < 2; k++) { const o = (k - 0.5) * 0.035; R.back[k].set(0, RIG.backstayJoin[0] + o, RIG.backstayJoin[1], RIG.backstayJoin[2]); R.back[k].set(1, RIG.backstayDeck[0] + o * 2 + (k ? 1 : -1) * RIG.backAcik, RIG.backstayDeck[1], RIG.backstayDeck[2]); R.back[k].commit(2); }
+      setBlock(4, RIG.backstayJoin); setBlock(5, [RIG.backAcik, RIG.backstayDeck[1], RIG.backstayDeck[2]]); setBlock(6, [0.09, RIG.mastFoot[1] + 0.03, RIG.mastFoot[2] + 0.12]); setBlock(7, [-0.09, RIG.mastFoot[1] + 0.03, RIG.mastFoot[2] + 0.12]);
       for (let i = 8; i < 12; i++) setBlock(i, [0, -50, 0]);
       blocks.instanceMatrix.needsUpdate = true;
       // şamandıra halatı (dünya ekseninde)
@@ -376,8 +392,8 @@ export function createRig(model, scene) {
   let hlSig = '';
   const STATIC = {
     mast: RIG.mp(0.6), spreader: [0.5, RIG.mp(0.47)[1], RIG.mp(0.47)[2] + 0.1], forestay: RIG.fs(0.5), backstay: [0, 6.2, 1.6], shroud: [0.95, 3.4, -0.6],
-    winch: [RIG.winch[0], 1.4, RIG.winch[2]], clutch: [-RIG.clutch[0], 1.36, RIG.clutch[2]], traveler: [0.3, RIG.travY, RIG.travZ], tiller: [0, 1.12, 2.2], keel: [0, -0.9, -0.2], rudder: [0, -0.5, 3.0],
-    pulpit: [0, 1.6, -3.9], stanchion: [1.1, 1.25, 0.2], jibCar: [RIG.jibCar[0], 1.36, RIG.jibCar[2]], halyardDeck: [0.3, 1.33, -0.4], furlDrum: [0, 1.25, -3.85],
+    winch: [RIG.winch[0], RIG.winch[1] + 0.12, RIG.winch[2]], clutch: [-RIG.clutch[0], RIG.clutch[1] + 0.08, RIG.clutch[2]], traveler: [0.3, RIG.travY, RIG.travZ], tiller: [0, 1.12, 2.2], keel: [0, -0.9, -0.2], rudder: [0, -0.5, 3.0],
+    pulpit: [0, 1.6, -3.9], stanchion: [1.1, 1.25, 0.2], jibCar: [RIG.jibCar[0], RIG.jibCar[1] + 0.06, RIG.jibCar[2]], halyardDeck: [0.3, deckFloor(0.3, -0.4) + 0.05, -0.4], furlDrum: [0, RIG.jibTack[1] - 0.08, RIG.jibTack[2] - 0.02],
     boomMid: [0, RIG.goose[1], RIG.goose[2] + 1.6], mainMid: [0.2, 5.5, 0.2], jibMid: [0.2, 4.2, -2.6], windex: [0, RIG.mastTop[1] + 0.25, RIG.mastTop[2] - 0.3], backTackle: [0, 1.5, 3.44],
   };
   return rig;

@@ -24,7 +24,7 @@ export function initRTUniforms() {
   uni('uBoatK', 1); uni('uSailCol', new THREE.Vector3(0.86, 0.85, 0.80)); uni('uHullCol', new THREE.Vector3(0.88, 0.88, 0.85)); uni('uFoulCol', new THREE.Vector3(0.30, 0.055, 0.05));
 }
 export const RT_UNIS = ['uTri', 'uBoatInv', 'uBoatMat', 'uBoatSphere', 'uMastA', 'uMastB', 'uBoomA', 'uBoomB', 'uHullC', 'uHullR',
-  'uKeelC', 'uKeelR', 'uObjSph', 'uObjCol', 'uLhA', 'uLhB', 'uRTOn', 'uSailTrans', 'uFrame', 'uSoft', 'uSailUp', 'uHf0', 'uHf1', 'uHf2', 'uBoatK', 'uSailCol', 'uHullCol', 'uFoulCol'];
+  'uKeelC', 'uKeelR', 'uObjSph', 'uObjCol', 'uLhA', 'uLhB', 'uRTOn', 'uSailTrans', 'uFrame', 'uSoft', 'uSailUp', 'uHf0', 'uHf1', 'uHf2', 'uHf3', 'uBoatK', 'uSailCol', 'uHullCol', 'uFoulCol'];
 
 export const RT_GLSL = HULL_GLSL + /* glsl */`
 uniform vec3 uTri[12];

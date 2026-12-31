@@ -1,0 +1,25 @@
+<!doctype html><meta charset="utf-8"><body style="margin:0;background:#8fa6b8"><canvas id="c" style="display:block"></canvas><script>window.MELTEM_THREE_URL = new URL('../vendor/' + 'three.module.min.js', location.href).href;</script><script type="module">
+// Tek tekneyi yalın ışıkta gösterir: tasarım çalışırken oyunu açmadan bakmak için (tools/tests/tekne_gor.py bununla çeker).
+import { loadThree, THREE, U, uni } from '../js/lib.js';
+await loadThree();
+const rt = await import('../js/rt.js'), BM = await import('../js/boatmodel.js'), RG = await import('../js/rig.js'), B = await import('../js/boats.js'), TX = await import('../js/textures.js');
+for (const k in rt) if (/^init|^create/i.test(k) && typeof rt[k] === 'function') try { rt[k](); } catch (e) { console.warn(k, String(e)); }
+const W = innerWidth, H = innerHeight, renderer = new THREE.WebGLRenderer({ canvas: document.getElementById('c'), antialias: true, preserveDrawingBuffer: true }); renderer.setSize(W, H); renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 1.0;
+const kd = new THREE.Vector3(-0.45, 0.62, 0.55).normalize();
+uni('uKeyDir', kd); uni('uKeyColor', new THREE.Vector3(3, 2.85, 2.6)); uni('uSkyAmb', new THREE.Vector3(0.5, 0.6, 0.75)); uni('uTime', 3); uni('uPTOn', 1); uni('uNoiseTex', TX.makeNoiseTex());
+const scene = new THREE.Scene(), dl = new THREE.DirectionalLight(0xfff1dc, 3.0); dl.position.copy(kd).multiplyScalar(50); scene.add(dl);
+{ const s2 = new THREE.Scene(), g = new THREE.SphereGeometry(10, 32, 24), m = new THREE.ShaderMaterial({ side: THREE.BackSide, vertexShader: 'varying vec3 v; void main(){ v = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.); }', fragmentShader: 'varying vec3 v; void main(){ float y = normalize(v).y; vec3 c = y > 0. ? mix(vec3(.78,.86,.95), vec3(.20,.38,.72), pow(y,.55)) : mix(vec3(.30,.40,.48), vec3(.03,.10,.16), pow(-y,.5)); gl_FragColor = vec4(c*1.1,1.); }' }); s2.add(new THREE.Mesh(g, m)); const pm = new THREE.PMREMGenerator(renderer); scene.environment = pm.fromScene(s2).texture; scene.background = new THREE.Color(0x9fb4c4); }
+const su = new THREE.Mesh(new THREE.PlaneGeometry(200, 200), new THREE.MeshStandardMaterial({ color: 0x24506a, roughness: 0.35 })); su.rotation.x = -Math.PI / 2; su.position.y = -0.02; scene.add(su);
+const cam = new THREE.PerspectiveCamera(35, W / H, 0.05, 300); let model = null, rig = null, cur = null;
+const PH = await import('../js/physics.js'); const s = PH.createBoatState(); PH.presetSailing(s);
+Object.assign(s, { boom: 0.40, camber: 1, twist: 11, depthMain: 0.12, depthLow: 0.12, depthUp: 0.12, draft: 0.44, luffMain: 0, wrinkle: 0.2, boomLift: 0.01, jib: 0.34, jibCamber: 1, depthJib: 0.13, luffJib: 0, aws: 7, awa: -0.75, tackSide: 1, moored: false }); Object.assign(s.load, { jibS: 0.8, jibP: 0 });
+window.goster = (id, o = {}) => {
+  const t0 = performance.now(); if (cur !== id) { const d = B.derive(B.boatById(id)); if (model) { scene.remove(model.root); if (rig) rig.dispose(); } model = BM.createBoatModel(renderer, d, model || undefined); scene.add(model.root); rig = null; try { rig = RG.createRig(model, scene); } catch (e) { console.error('rig ' + e); } cur = id; }
+  const t1 = performance.now(), K = B.boatById(id).boy / 7.6; model.root.updateMatrixWorld(true); U.uBoatMat.value.copy(model.root.matrixWorld); U.uBoatInv.value.copy(model.root.matrixWorld).invert(); if (U.uBoatSphere) U.uBoatSphere.value.set(0, 0.43 * BM.RIG.mastTop[1] * model.k[1], -0.3, 9 * K);
+  if (rig && !o.armasiz) try { s.L.halyard = o.yelken === false ? 0 : 1; s.L.furl = o.yelken === false ? 1 : 0; for (let i = 0; i < 40; i++) rig.update(s, 0.05, i * 0.05, model.root.matrixWorld); } catch (e) { console.error('rig.update ' + (e.stack || e)); }
+  su.visible = o.su !== false; cam.fov = o.fov || 35; const p = o.p || [9, 5, 12], t = o.t || [0, 1, 0], k = o.olcek === false ? 1 : K; cam.position.set(p[0] * k, p[1] * k, p[2] * k); cam.lookAt(t[0] * k, t[1] * k, t[2] * k); cam.updateProjectionMatrix(); renderer.render(scene, cam);
+  let v = 0, n = 0; model.root.traverse((m) => { if (m.isMesh) { n++; v += m.geometry.attributes.position.count; } });
+  return { ms: Math.round(t1 - t0), ag: n, kose: v, cizim: renderer.info.render.calls, ucgen: renderer.info.render.triangles };
+};
+window.__ready = true;
+</script>

@@ -513,16 +513,27 @@ async function boot(saved) {
     return 1 - U.uCloudK.value * smoothstep(covT, covT + 0.22, n);
   }
 
+  // Açılış vitrini: kamera seçilen teknenin çevresinde ağır ağır döner; tekne, yazıların arasında kalan boşluğa oturtulur.
+  const vit = { az: 0.62, el: 0.16, bekle: 0 };
+  G.vitrin = (dx, dy) => { vit.az -= dx * 0.0075; vit.el = clamp(vit.el + dy * 0.004, 0.02, 1.15); vit.bekle = 3.5; };
+  function vitrinKamera(dt) {
+    const R = document.getElementById('st-orta').getBoundingClientRect(), W = innerWidth, Hh = innerHeight, yatay = W > Hh, w = yatay ? 0.46 : 0.94, h = Math.max(0.24, R.height / Hh) + (yatay ? 0.5 : 0), cy = yatay ? 0.60 : (R.top + R.height * 0.72) / Hh, cx = yatay ? 0.53 : 0.5;
+    if (vit.bekle > 0) vit.bekle -= dt; else { vit.az += dt * 0.085; vit.el += (0.17 + 0.09 * Math.sin(G.t * 0.11) - vit.el) * Math.min(1, dt * 0.25); }
+    const L = BD.spec.boy, tv = Math.tan(camera.fov * DEG / 2), th = tv * camera.aspect, al = Math.abs(Math.sin(vit.az)), en = L * (0.30 + 0.86 * al), dist = Math.max(en * 0.5 / (th * w), L * 0.62 / (tv * h)) * 1.06 + L * 0.18, az = s.psi + Math.PI + vit.az;
+    camTarget.set(s.x, s.y * 0.5 + 0.75 * BD.spec.fb, s.z); v3.set(camTarget.x + Math.sin(az) * Math.cos(vit.el) * dist, camTarget.y + Math.sin(vit.el) * dist, camTarget.z - Math.cos(az) * Math.cos(vit.el) * dist);
+    const wy = waves.height(v3.x, v3.z, G.simT) + 0.9; if (v3.y < wy) v3.y = wy;
+    camPos.copy(v3); camera.position.copy(v3); camera.up.set(0, 1, 0); camera.lookAt(camTarget); camera.rotateX((2 * cy - 1) * Math.atan(tv)); camera.rotateY((2 * cx - 1) * Math.atan(th)); camera.updateMatrixWorld();
+  }
+
   function updateCamera(dt) {
     // serbest kamera: yalnız görüntü sınamalarında (G.freeCam: konum ve bakılan nokta, mutlak koordinat)
     if (G.freeCam) { const f = G.freeCam; camera.position.set(f[0] - org.x, f[1], f[2] - org.z); camera.up.set(0, 1, 0); camera.lookAt(f[3] - org.x, f[4], f[5] - org.z); if (f[6]) camera.fov = f[6]; camera.updateMatrixWorld(); return; }
+    if (G.demo) { vitrinKamera(dt); return; }
     const c = G.cam, fx = Math.sin(s.psi), fz = -Math.cos(s.psi);
     c.heading += wrapPi(s.psi - c.heading) * Math.min(1, dt * 1.4);
     if (c.mode === 'dumenci') {
       // göz: yekede rüzgârüstü oturakta, simitte simidin arkasında ayakta (çift simitte rüzgârüstündekinde). İnsan boyu tekneyle büyümez.
-      const wh = BD.spec.look.steer, ky = model.k[1], kz = model.k[2], xw = model.wheels.length > 1 ? Math.abs(model.wheels[1].parent.position.x) : 0.55;
-      const side = -(s.crew || 0) * xw;
-      v3.set(side, RIG.travY - RIG.cockpitD + 0.03 + (wh === 'yeke' ? 1.46 : 1.62) / ky, wh === 'yeke' ? 2.45 : 2.42 + 0.5 / kz).applyMatrix4(model.root.matrixWorld);
+      const dm = model.dum; v3.set(-(s.crew || 0) * dm.x, dm.y, dm.z).applyMatrix4(model.root.matrixWorld);
       camPos.lerp(v3, Math.min(1, dt * 14));
       const az = s.psi + c.yaw, pt = clamp(c.pitch - 0.25, -1.1, 1.0);
       camera.position.copy(camPos);

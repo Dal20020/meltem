@@ -1,5 +1,5 @@
 # Telefon boyutunda (390×844, 2 kat yoğunluk) oyun görüntüleri: takip, dümenci, yakın tekne.
-import sys, json, time
+import sys, json, time, os
 sys.path.insert(0, '/home/claude/sailtest')
 import shot
 from playwright.sync_api import sync_playwright
@@ -13,6 +13,7 @@ with sync_playwright() as p:
     pg.goto(f'http://127.0.0.1:{port}/index.html'); pg.wait_for_function("window.__sim && (window.__sim.ready || window.__simError)", timeout=120000); print(pg.evaluate("window.__simError||''"))
     pg.evaluate("""() => { const G = __sim; let t = performance.now(); window.__run = (n) => { for (let i = 0; i < n; i++) { t += 1000 / 60; G.frame(t); } }; document.body.classList.add('ready'); __run(2); }"""); pg.click('#start [data-start=seyir]')
     pg.evaluate("""() => { const G = __sim; G.setScale(0.67); document.getElementById('hud').style.visibility = 'hidden'; }"""); ims = []
+    if os.environ.get('TEKNE'): pg.evaluate("(id) => { __sim.set.boat = id; __sim.changeBoat(id); __run(2); }", os.environ['TEKNE'])
     for v in V:
         if SEL and v[0] not in SEL: continue
         v = v + [None] * (8 - len(v)); t = time.time()

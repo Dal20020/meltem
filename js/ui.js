@@ -232,12 +232,17 @@ export function initUI(G) {
   const boatTxt = () => {
     const d = G.boatSpec(G.set.boat), r = d.real, sp = d.spec, f = (v, n = 1) => v.toFixed(n).replace('.', ',');
     const t = `${sp.ad} · ${f(r.boy)} m ${sp.tip}\nEn ${f(r.en, 2)} m · su çekimi ${f(r.suCekimi, 2)} m · ${r.deplasman >= 1000 ? f(r.deplasman / 1000) + ' t' : r.deplasman + ' kg'} · yelken ${Math.round(r.yelken)} m² · direk ${f(r.direk)} m · gövde hızı ${f(r.govdeHizi)} kn\n${sp.oz} ${sp.not}`;
-    for (const id of ['st-boat-txt', 'c-boat-txt']) $(id).style.whiteSpace = 'pre-line';
-    $('st-boat-txt').textContent = t; $('c-boat-txt').textContent = t + '\nEğitim hep 7,6 m\'lik MELTEM ile yapılır.';
-    $('st-boat-name').textContent = f(r.boy) + ' m ' + sp.tip;
+    $('c-boat-txt').style.whiteSpace = 'pre-line'; $('c-boat-txt').textContent = t + '\nEğitim hep 7,6 m\'lik MELTEM ile yapılır.';
+    // açılış ekranı: ad ve tür büyük, altında ölçüler ve teknenin huyu
+    $('st-boat-ad').textContent = sp.ad; $('st-boat-name').textContent = f(r.boy) + ' m ' + sp.tip;
+    $('st-boat-txt').textContent = `En ${f(r.en, 1)} m · su çekimi ${f(r.suCekimi, 1)} m · ${r.deplasman >= 1000 ? f(r.deplasman / 1000) + ' t' : r.deplasman + ' kg'} · yelken ${Math.round(r.yelken)} m². ${sp.not}`;
+    const c = $('st-boat').querySelector('.chip.on'); if (c && c.offsetParent) { const k = $('st-boat'); k.scrollTo({ left: c.offsetLeft - k.offsetLeft - (k.clientWidth - c.offsetWidth) / 2, behavior: 'smooth' }); }
   };
   const boatItems = G.BOATS.map((b) => [b.id, String(b.boy).replace('.', ',')]);
-  const pickBoat = (v) => { if (v === G.set.boat) return; G.set.boat = v; G.saveSettings(); boatTxt(); G.changeBoat(v); marks.forEach((m) => m()); };
+  let kurT = 0; const pickBoat = (v) => { if (v === G.set.boat) return; G.set.boat = v; G.saveSettings(); marks.forEach((m) => m()); boatTxt(); clearTimeout(kurT); if (G.demo && !G.manualLoop) kurT = setTimeout(() => G.demo && G.changeBoat(G.set.boat), 70); else G.changeBoat(v); };      // açılışta ad hemen değişir; art arda dokununca yalnız son seçilen kurulur
+  const kaydir = (d) => { const n = G.BOATS.length, i = G.BOATS.findIndex((b) => b.id === G.set.boat); pickBoat(G.BOATS[(i + d + n) % n].id); }; $('st-prev').addEventListener('click', () => kaydir(-1)); $('st-next').addEventListener('click', () => kaydir(1));
+  // açılışta parmakla sürükleyince kamera teknenin çevresinde döner
+  { const st = $('start'); let id = null, x = 0, y = 0; st.addEventListener('pointerdown', (e) => { if (e.target.closest('button, #st-boat')) return; id = e.pointerId; x = e.clientX; y = e.clientY; try { st.setPointerCapture(id); } catch (_) { /* yok say */ } }); st.addEventListener('pointermove', (e) => { if (e.pointerId !== id) return; G.vitrin && G.vitrin(e.clientX - x, e.clientY - y); x = e.clientX; y = e.clientY; }); for (const t of ['pointerup', 'pointercancel']) st.addEventListener(t, (e) => { if (e.pointerId === id) id = null; }); }
   marks.push(chips($('st-boat'), boatItems, () => G.set.boat, pickBoat));
   marks.push(chips($('c-boat'), boatItems, () => G.set.boat, pickBoat));
   boatTxt();

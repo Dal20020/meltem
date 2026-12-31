@@ -7,7 +7,7 @@
 <meta name="claude:search" content="Üç boyutlu gerçekçi yelkenli simülatörü. Şamandıradan ayrılır, mandarla yelken basar, ıskota, bumba baskısı, kıç ıstralya gibi her halatı parmağınla çekerek tekneyi rüzgârda yürütürsün; başında adım adım yelken eğitimi var. Okyanus, gökyüzü, sis ve ışın izlemeli yansımalarla sinematik görünür. Yelken oyunu, sailing simulator, tekne simülasyonu.">
 <!-- pwa:start  Bu blok yalnızca bağımsız sitede vardır; Claude içindeki sürüm için tools/artifact.py çıkarır. -->
 <meta name="description" content="Üç boyutlu gerçekçi yelkenli simülatörü: her halat elinde, başında adım adım yelken eğitimi var.">
-<meta name="meltem-version" content="31.12.2026 10:29" data-build="961fd356e1b1180b-311220261029">
+<meta name="meltem-version" content="31.12.2026 11:53" data-build="1b10baaec57412d1-311220261153">
 <meta name="theme-color" content="#06121c">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -259,18 +259,24 @@ body.cam-hint #swipe { display: block; }
 .ders b { display: block; font-family: var(--inst); font-size: 16.5px; font-weight: 600; letter-spacing: 0.3px; } .ders small { display: block; font-size: 13px; color: var(--dim); line-height: 1.25; }
 .gl { display: grid; grid-template-columns: auto 1fr; gap: 5px 12px; font-size: 14px; line-height: 1.35; } .gl dt { font-family: var(--inst); font-weight: 600; font-size: 15px; letter-spacing: 0.3px; white-space: nowrap; } .gl dd { margin: 0; color: var(--dim); }
 .pane { display: none; } .pane.show { display: block; }
-#start { position: absolute; inset: 0; display: flex; flex-direction: column; justify-content: flex-end; padding: 0 calc(20px + var(--sr)) calc(26px + var(--sb)) calc(20px + var(--sl)); background: linear-gradient(180deg, rgba(6, 18, 28, 0.0) 28%, rgba(6, 18, 28, 0.62) 58%, rgba(6, 18, 28, 0.93) 100%); }
-#start h1 { font-family: var(--display); font-style: italic; font-weight: 500; font-size: clamp(58px, 19vw, 104px); line-height: 0.92; margin: 0; letter-spacing: -1.5px; }
-#start .sub { font-family: var(--inst); font-size: 17px; letter-spacing: 1.6px; text-transform: uppercase; color: var(--dim); margin: 10px 0 18px; }
-#start .go { display: grid; gap: 8px; max-width: 420px; }
-#start .go button { text-align: left; padding: 12px 14px; border-radius: 10px; border: 1px solid var(--line); background: rgba(243, 239, 229, 0.07); }
-#start .go button b { display: block; font-family: var(--inst); font-size: 20px; font-weight: 600; letter-spacing: 0.5px; } #start .go button small { display: block; font-size: 13.5px; color: var(--dim); margin-top: 1px; }
+/* açılış: üstte ad, ortada seçilen tekne (parmakla çevrilir), altta tekne seçimi ve başlangıç düğmeleri */
+#start { position: absolute; inset: 0; display: flex; flex-direction: column; padding: calc(16px + var(--st)) calc(18px + var(--sr)) calc(14px + var(--sb)) calc(18px + var(--sl)); background: linear-gradient(180deg, rgba(6, 18, 28, 0.42) 0%, rgba(6, 18, 28, 0.0) 22%, rgba(6, 18, 28, 0.0) 44%, rgba(6, 18, 28, 0.66) 62%, rgba(6, 18, 28, 0.93) 100%); touch-action: none; }
+#start h1 { font-family: var(--display); font-style: italic; font-weight: 500; font-size: clamp(46px, 14vw, 84px); line-height: 0.92; margin: 0; letter-spacing: -1.2px; }
+#start .sub { font-family: var(--inst); font-size: 14px; letter-spacing: 1.4px; text-transform: uppercase; color: var(--dim); margin: 7px 0 0; }
+#st-orta { flex: 1 1 auto; min-height: 90px; }
+#start .tekne { display: flex; align-items: center; gap: 10px; }
+#start .tekne .ad { flex: 1; min-width: 0; text-align: center; } #start .tekne .ad b { display: block; font-family: var(--inst); font-size: 30px; font-weight: 600; letter-spacing: 3.5px; line-height: 1.05; } #start .tekne .ad span { display: block; font-size: 14.5px; color: var(--dim); }
+#start .tekne button { flex: 0 0 50px; height: 50px; border-radius: 50%; border: 1px solid var(--line); background: rgba(6, 18, 28, 0.42); display: grid; place-items: center; } #start .tekne button svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; } #start .tekne button:active { background: rgba(243, 239, 229, 0.22); }
+#st-boat { flex-wrap: nowrap; overflow-x: auto; margin: 9px calc(-18px - var(--sr)) 0 calc(-18px - var(--sl)); padding: 0 calc(18px + var(--sr)) 0 calc(18px + var(--sl)); scrollbar-width: none; touch-action: pan-x; } #st-boat::-webkit-scrollbar { display: none; } #st-boat .chip { flex: 0 0 auto; }
+#start .note { margin: 8px 0 11px; text-shadow: 0 1px 6px rgba(6, 18, 28, 0.7); }
+#start .go { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; } #start .go .pri { grid-column: 1 / -1; }
+#start .go button { text-align: left; padding: 10px 13px; border-radius: 10px; border: 1px solid var(--line); background: rgba(243, 239, 229, 0.07); }
+#start .go button b { display: block; font-family: var(--inst); font-size: 20px; font-weight: 600; letter-spacing: 0.5px; } #start .go button small { display: block; font-size: 13px; line-height: 1.25; color: var(--dim); margin-top: 1px; }
 #start .go button.pri { background: var(--signal); border-color: var(--signal); color: #1b0d05; } #start .go button.pri small { color: rgba(27, 13, 5, 0.75); }
 #start .go button:disabled { opacity: 0.45; } #st-resume { grid-column: 1 / -1; border-color: var(--signal) !important; }
-#start .opts { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; margin-top: 14px; font-family: var(--inst); font-size: 15px; color: var(--dim); letter-spacing: 0.6px; }
-#load-step { font-family: var(--inst); font-size: 15px; letter-spacing: 0.8px; color: var(--dim); min-height: 20px; margin-top: 12px; }
+#start .opts { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; margin-top: 10px; font-family: var(--inst); font-size: 15px; color: var(--dim); letter-spacing: 0.6px; }
+#load-step { font-family: var(--inst); font-size: 15px; letter-spacing: 0.8px; color: var(--dim); min-height: 20px; margin-top: 8px; } body.ready #load-step { display: none; }
 #load-step.err { color: #ffb38f; }
-body.ready #load-step { visibility: hidden; }
 #gl { opacity: 0; transition: opacity 0.7s ease; }
 body.ready #gl { opacity: 1; }
 body:not(.playing) #inst, body:not(.playing) #dialwrap, body:not(.playing) #btns, body:not(.playing) #ctl, body:not(.playing) #trim, body:not(.playing) #b-lines { display: none; }
@@ -291,7 +297,11 @@ body.photo #photo-exit { display: block; }
   #mini { display: none; } #rows { display: none; } #pos span { display: none; } #toast { bottom: calc(206px + var(--sb)); }
   /* yatayda küçük harita yok: hedef satırı sol üstte durur, dokununca harita açılır */
   #navline { position: fixed; left: calc(14px + var(--sl)); top: calc(132px + var(--st)); text-align: left; padding: 6px 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--panel); }
-  #start h1 { font-size: 58px; } #start .go { grid-template-columns: repeat(3, 1fr); max-width: none; }
+  /* açılış yatayda: solda tekne seçimi, sağda başlangıç düğmeleri, tekne ortada */
+  #start { background: linear-gradient(90deg, rgba(6, 18, 28, 0.80) 0%, rgba(6, 18, 28, 0.42) 30%, rgba(6, 18, 28, 0.0) 46%, rgba(6, 18, 28, 0.0) 62%, rgba(6, 18, 28, 0.78) 100%); }
+  #start h1 { font-size: 44px; } #start .sub { font-size: 12.5px; margin-top: 4px; } #st-orta { min-height: 0; } #start .alt { display: grid; grid-template-columns: minmax(0, 312px) minmax(0, 232px); justify-content: space-between; align-items: end; column-gap: 20px; }
+  #start .sol, #start .sag { min-width: 0; } #st-boat { margin: 8px 0 0; padding: 0; } #start .note { margin: 6px 0 0; font-size: 12.5px; } #start .go { grid-template-columns: 1fr; gap: 6px; } #start .go button { padding: 7px 12px; } #start .go button b { font-size: 17.5px; } #start .go button small { font-size: 12px; } #start .opts { margin-top: 7px; }
+  #start .tekne .ad b { font-size: 25px; } #start .tekne button { flex-basis: 42px; height: 42px; }
 }
 @media (orientation: portrait) and (max-height: 750px) {
   /* kısa dikey ekran (uygulama çubukları, küçük telefon): göstergeler ve şeritler sıkışır */
@@ -374,17 +384,24 @@ body.photo #photo-exit { display: block; }
 </div>
 <button class="tb" id="photo-exit">Fotoğraf modundan çık</button>
 <div id="start">
-  <h1>Meltem</h1>
-  <p class="sub"><span id="st-boat-name">7,6 m sloop</span> · Saronik Körfezi · her halat elinde</p>
-  <div class="go">
-    <button data-start="devam" id="st-resume" hidden disabled><b>Seyre devam et</b><small id="st-resume-txt"></small></button>
-    <button class="pri" data-start="egitim" disabled><b>Eğitimle başla</b><small id="st-egitim-txt">20 kısa ders: her halat için ayrı. Her adımda tek iş; ne yapacağını ekran gösterir.</small></button>
-    <button data-start="seyir" disabled><b>Seyre başla</b><small>Yelkenler basılı. Flok ve ince ayar mürettebatta, dümen ve ana ıskota sende.</small></button>
-    <button data-start="tam" disabled><b>Tam elle</b><small>Şamandıradan, yardımsız. Bütün halatlar sende.</small></button>
+  <div><h1>Meltem</h1><p class="sub">Saronik Körfezi · her halat elinde</p></div>
+  <div id="st-orta"></div>
+  <div class="alt">
+    <div class="sol">
+      <div class="tekne"><button id="st-prev" aria-label="Önceki tekne"><svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg></button><div class="ad" aria-live="polite"><b id="st-boat-ad">MELTEM</b><span id="st-boat-name">7,6 m eğitim sloopu</span></div><button id="st-next" aria-label="Sonraki tekne"><svg viewBox="0 0 24 24"><path d="M9 5l7 7-7 7"/></svg></button></div>
+      <div class="chips" id="st-boat" aria-label="Tekne boyu, metre"></div>
+      <p class="note" id="st-boat-txt"></p>
+    </div>
+    <div class="sag">
+      <div class="go">
+        <button data-start="devam" id="st-resume" hidden disabled><b>Seyre devam et</b><small id="st-resume-txt"></small></button>
+        <button class="pri" data-start="egitim" disabled><b>Eğitimle başla</b><small id="st-egitim-txt">20 kısa ders: her halat için ayrı, her adımda tek iş.</small></button>
+        <button data-start="seyir" disabled><b>Seyre başla</b><small>Yelkenler basılı, ince ayar mürettebatta.</small></button>
+        <button data-start="tam" disabled><b>Tam elle</b><small>Şamandıradan, bütün halatlar sende.</small></button>
+      </div>
+      <div class="opts"><span>Dümen</span><span class="chips" id="st-tiller"><button class="chip" data-v="simit">Simit</button><button class="chip" data-v="yeke">Yeke</button></span></div>
+    </div>
   </div>
-  <div class="opts"><span>Tekne (m)</span><span class="chips" id="st-boat"></span></div>
-  <p class="note" id="st-boat-txt"></p>
-  <div class="opts"><span>Dümen</span><span class="chips" id="st-tiller"><button class="chip" data-v="simit">Simit</button><button class="chip" data-v="yeke">Yeke</button></span></div>
   <div id="load-step">Yükleniyor…</div>
 </div>
 

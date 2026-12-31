@@ -22,11 +22,18 @@ with sync_playwright() as p:
     m0 = json.loads(pg.evaluate("() => JSON.stringify(__sim.renderer.info.memory)"))
     # çipe dokun: 15,2
     t0 = time.time(); pg.evaluate("() => { const t0 = performance.now(); [...document.querySelectorAll('#st-boat .chip')].find((b) => b.textContent === '15,2').click(); window.__ms = performance.now() - t0; __run(3); }")
-    txt = pg.evaluate("() => document.getElementById('st-boat-txt').textContent + ' // ' + document.getElementById('st-boat-name').textContent + ' // ' + __sim.boat + ' ' + Math.round(window.__ms) + ' ms'")
+    txt = pg.evaluate("() => document.getElementById('st-boat-ad').textContent + ' // ' + document.getElementById('st-boat-txt').textContent + ' // ' + document.getElementById('st-boat-name').textContent + ' // ' + __sim.boat + ' ' + Math.round(window.__ms) + ' ms'")
     print('  ', txt.replace('\n', ' | '))
     check('15,2 seçilince tekne BORA oldu', 'BORA' in txt and 'b152' in txt)
     pg.evaluate("() => { __sim.setScale(1); __run(30); }"); pg.screenshot(path='/home/claude/sailtest/start_b152.png', timeout=240000)
+    # oklar: sonraki tekne başa döner, önceki geri gelir; sürükleyince kamera döner
+    r = pg.evaluate("() => { const o = []; document.getElementById('st-next').click(); __run(2); o.push(__sim.boat); document.getElementById('st-prev').click(); __run(2); o.push(__sim.boat); return o.join(' '); }"); check('oklarla tekne değişiyor', r == 'b55 b152', r)
+    a0 = pg.evaluate("() => { __run(2); const c = __sim.camera.position, s = __sim.s; return Math.atan2(c.x - s.x, c.z - s.z); }")
+    pg.mouse.move(120, 220); pg.mouse.down(); pg.mouse.move(260, 225, steps=5); pg.mouse.up()
+    a1 = pg.evaluate("() => { __run(2); const c = __sim.camera.position, s = __sim.s; return Math.atan2(c.x - s.x, c.z - s.z); }"); d = abs((a1 - a0 + 3.14159) % 6.28318 - 3.14159); check('sürükleyince kamera teknenin çevresinde dönüyor', 0.6 < d < 1.6, round(d, 2))
+    pg.evaluate("() => { __sim.setScale(1); __run(12); }"); pg.screenshot(path='/home/claude/sailtest/start_b152.png', timeout=240000)
     # hepsini iki tur dolaş: bellek birikmemeli
+    m0 = json.loads(pg.evaluate("() => { const G = __sim; G.set.boat = 'b76'; G.changeBoat('b76'); __run(6); return JSON.stringify(G.renderer.info.memory); }"))      # kamera döndükten sonraki hâl: kasaba parçaları görüşe göre yüklenir
     r = json.loads(pg.evaluate("""() => { const G = __sim, ms = []; for (let k = 0; k < 2; k++) for (const b of G.BOATS) { const t0 = performance.now(); G.set.boat = b.id; G.changeBoat(b.id); ms.push(Math.round(performance.now() - t0)); __run(2); }
       G.set.boat = 'b76'; G.changeBoat('b76'); __run(2); return JSON.stringify({ ms, mem: G.renderer.info.memory, progs: G.renderer.info.programs.length }); }"""))
     print('  tekne kurma süreleri (ms):', r['ms'], ' bellek önce', m0, 'sonra', r['mem'], 'program', r['progs'])
