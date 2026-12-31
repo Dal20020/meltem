@@ -58,7 +58,7 @@ export function createAudio() {
       tgt(N.wind.g.gain, Math.min(0.5, 0.03 + aws * 0.028)); tgt(N.wind.fl.frequency, 260 + aws * 38);
       tgt(N.whistle.g.gain, Math.max(0, kn - 17) * 0.004); tgt(N.whistle.fl.frequency, 1700 + kn * 28);
       tgt(N.water.g.gain, Math.min(0.55, sp * sp * 0.035)); tgt(N.water.fl.frequency, 260 + sp * 230);
-      const luff = Math.max(s.areaMain > 0 ? s.luffMain : 0, s.areaJib > 0 ? s.luffJib : 0) * Math.min(1, aws / 6);
+      const luff = Math.max(s.areaMain > 0 ? s.luffMain : 0, s.areaJib > 0 ? s.luffJib : 0, s.bal && s.bal.disari > 0.3 ? 1 - s.bal.dolu : 0) * Math.min(1, aws / 6);
       tgt(N.luff.g.gain, luff * 0.09, 0.1); tgt(N.lfoGain.gain, luff * 0.12, 0.1); tgt(N.lfo.frequency, 6 + aws * 0.5);
       // gövdeye vuran dalga
       slapT -= dt; if (slapT <= 0) { slapT = 0.8 + Math.random() * 2.2; burst(0.25, 0.04 + Math.min(0.12, s.slam * 0.1), 260 + Math.random() * 200, 0.6); }
@@ -68,6 +68,7 @@ export function createAudio() {
     },
     event(type, power = 1) {
       if (!ctx) return;
+      if (type === 'balon') { burst(0.22, 0.30 * power + 0.05, 420, 0.6); blip(150, 60, 0.18, 0.22 * power); return; }      // balon patlayarak açılır
       if (type === 'gybe') { blip(110, 38, 0.35, 0.5 * Math.min(1, 0.4 + power)); burst(0.2, 0.25 * power, 900, 0.5); }
       else if (type === 'tack') { burst(0.5, 0.12, 500, 0.6); }
       else if (type === 'bell') { blip(1318, 1310, 1.4, 0.12); blip(1975, 1960, 0.9, 0.05); }

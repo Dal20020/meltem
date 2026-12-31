@@ -87,11 +87,11 @@ vec3 edgeF(vec3 a, vec3 b) {
 }
 vec4 sailBounce(vec3 p, vec3 n, vec3 keyDir, vec3 keyCol, vec3 amb) {
   vec4 o = vec4(0.0);
-  for (int i = 0; i < 4; i++) {
-    if ((i < 2 && uSailUp.x < 0.5) || (i >= 2 && uSailUp.y < 0.5)) continue;
+  for (int i = 0; i < 6; i++) {
+    if ((i < 2 ? uSailUp.x : i < 4 ? uSailUp.y : uSailUp.z) < 0.5) continue;
     vec3 a = uTri[3 * i], b = uTri[3 * i + 1], c = uTri[3 * i + 2], g = normalize(cross(b - a, c - a)), va = normalize(a - p), vb = normalize(b - p), vc = normalize(c - p);
     vec3 F = edgeF(va, vb) + edgeF(vb, vc) + edgeF(vc, va); float sd = dot(g, p - a); if (sd > 0.0) F = -F; float l = length(F), f = max((l * l + dot(F, n)) / (l + 1.0), 0.0) * smoothstep(0.02, 0.20, abs(sd));
-    o += vec4(rtShadeSail(g, sd > 0.0 ? -g : g, keyDir, keyCol, amb), 1.0) * f;
+    o += vec4(rtShadeBez(i < 4 ? uSailCol : uBalCol, g, sd > 0.0 ? -g : g, keyDir, keyCol, amb), 1.0) * f;
   }
   return o;
 }
@@ -102,11 +102,11 @@ vec4 ptBounce(vec3 p, vec3 n, vec2 px, vec3 keyDir, vec3 keyCol, vec3 amb) {
   vec3 d = normalize((t1 * cos(ph) + t2 * sin(ph)) * sr + n * sqrt(1.0 - r2));
   if (!rtNearBoat(p, d, 0.0)) return vec4(0.0);
   float tB = 1e9, e; vec3 col = vec3(0.0);
-  for (int i = 0; i < 4; i++) {
-    if ((i < 2 && uSailUp.x < 0.5) || (i >= 2 && uSailUp.y < 0.5)) continue;
+  for (int i = 0; i < 6; i++) {
+    if ((i < 2 ? uSailUp.x : i < 4 ? uSailUp.y : uSailUp.z) < 0.5) continue;
     vec3 a = uTri[3 * i], b = uTri[3 * i + 1], c = uTri[3 * i + 2];
     float t = rayTri(p, d, a, b, c, e);
-    if (t > 0.05 && t < tB) { tB = t; col = rtShadeSail(normalize(cross(b - a, c - a)), d, keyDir, keyCol, amb); }
+    if (t > 0.05 && t < tB) { tB = t; col = rtShadeBez(i < 4 ? uSailCol : uBalCol, normalize(cross(b - a, c - a)), d, keyDir, keyCol, amb); }
   }
   return tB < 1e8 ? vec4(col, 1.0) : vec4(0.0);
 }`;
@@ -187,7 +187,7 @@ ${RT_GLSL}${PT_GLSL}${o.gv ? GV_GLSL : ''}${o.gv === true ? KISI_GLSL : ''}`)
       if (o.sail) extra += `
   #if NUM_DIR_LIGHTS > 0
   { float back = max(dot(-geometryNormal, directionalLights[0].direction), 0.0);
-    reflectedLight.directDiffuse += directionalLights[0].color * rtVis * back * 0.34 * BRDF_Lambert(material.diffuseColor); }
+    reflectedLight.directDiffuse += directionalLights[0].color * rtVis * back * ${(o.sail === true ? 0.34 : o.sail).toFixed(2)} * BRDF_Lambert(material.diffuseColor); }
   #endif`;
       if (o.pt) extra += `
   if (uPTOn > 0.5) {
@@ -327,7 +327,7 @@ export function createBoatModel(renderer, d, prev) {
     const ropeMat = (tex, color, r) => patchMaterial(std({ map: tex.map, normalMap: tex.normal, color, roughness: 0.9, metalness: 0 }), { thin: r });
     // eğitimde gösterilen halat: turuncu parlar (şiddeti main.js nabız gibi oynatır)
     M.ropeHL = patchMaterial(std({ color: 0x3a1a06, emissive: 0xff6a2a, emissiveIntensity: 3, roughness: 0.9, metalness: 0 }), { thin: 0.02 });
-    M.rope = { mainP: ropeMat(T.ropeBlue, 0xffc4bc, 0.006), mainS: ropeMat(T.ropeBlue, 0xbdf0ca, 0.006), jibP: ropeMat(T.ropeRed, 0xffffff, 0.006), jibS: ropeMat(T.ropeGreen, 0xffffff, 0.006), halyard: ropeMat(T.ropeRed, 0xf4f0e4, 0.005),
+    M.rope = { mainP: ropeMat(T.ropeBlue, 0xffc4bc, 0.006), mainS: ropeMat(T.ropeBlue, 0xbdf0ca, 0.006), jibP: ropeMat(T.ropeRed, 0xffffff, 0.006), jibS: ropeMat(T.ropeGreen, 0xffffff, 0.006), balP: ropeMat(T.ropeRed, 0xffd9a8, 0.006), balS: ropeMat(T.ropeGreen, 0xffe2a0, 0.006), halyard: ropeMat(T.ropeRed, 0xf4f0e4, 0.005),
       furl: ropeMat(T.ropeW, 0x4a78c8, 0.004), reef1: ropeMat(T.ropeGreen, 0xe8f0e0, 0.004), reef2: ropeMat(T.ropeW, 0xe0c040, 0.004), vang: ropeMat(T.ropeBlack, 0xffffff, 0.005),
       back: ropeMat(T.ropeBlack, 0xdcdcdc, 0.005), plain: ropeMat(T.ropeW, 0xe8e2d0, 0.007), trav: ropeMat(T.ropeW, 0xd03838, 0.004) };
 
@@ -549,5 +549,14 @@ export function createBoatModel(renderer, d, prev) {
 
   // dümencinin gözü: yekede rüzgârüstünde oturur, simitte simidin arkasında ayakta durur
   const w0 = wheels.length ? wheels[0].parent.position : null, dz = w0 ? w0.z + 0.55 / kz : look.steer === 'yeke' ? (asma ? 2.35 : 2.45) : 2.6, dum = { x: wheels.length > 1 ? Math.abs(w0.x) : 0.55 * (wheels.length ? 0.6 : 1), y: deckY(sOfZ(Math.min(dz, 3.4)), 0) + (w0 ? 1.62 : 1.46) / ky, z: dz };
-  return { root, M, T, rudder, rudders, wheels, yeke, dum, geo: { cyl, cyl6, box, sph }, rod, bx, tube, takim: P, navLights: [M.navR, M.navG, M.navW, M.navA], sternLight: [sx, sternY, zOfS(0) + 0.02], flagTop, featureAt, d, k: d.k };
+  // balon bezi ilk donatılışta çizilir (doku 512 x 1024); tekne değişince yeniden
+  const balonMalzeme = () => {
+    if (T.balonId !== spec.id || !M.sailBal) {
+      if (T.balon) { T.balon.map.dispose(); T.balon.normal.dispose(); } T.balon = TX.makeBalonTex(d.balon); T.balonId = spec.id;
+      if (!M.sailBal) M.sailBal = patchMaterial(std({ map: T.balon.map, normalMap: T.balon.normal, roughness: 0.50, metalness: 0, side: cift, normalScale: new THREE.Vector2(0.9, 0.9) }), { rt: true, shadowMask: 5, sail: 0.60 });
+      else { M.sailBal.map = T.balon.map; M.sailBal.normalMap = T.balon.normal; delete M.sailBal.userData.base; M.sailBal.needsUpdate = true; }
+    }
+    U.uBalCol.value.fromArray(T.balon.ort); return M.sailBal;
+  };
+  return { root, M, T, balonMalzeme, rudder, rudders, wheels, yeke, dum, geo: { cyl, cyl6, box, sph }, rod, bx, tube, takim: P, navLights: [M.navR, M.navG, M.navW, M.navA], sternLight: [sx, sternY, zOfS(0) + 0.02], flagTop, featureAt, d, k: d.k };
 }

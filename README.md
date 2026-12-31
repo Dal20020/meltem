@@ -130,9 +130,18 @@ On tekne, on ayrı tasarım (`js/boats.js`): gövde yapımı, güverte planı, k
 - Bumba önleyici (`preventer`) bumbayı bulunduğu yanda başa bağlar. Mürettebat menüsünde üç komut vardır: ayı bacağı, gönder, bumba önleyici.
 - Halat adları ve görevleri Boğaziçi Üniversitesi Yelken Takımı eğitim belgeleriyle karşılaştırıldı (pupa palangası, alt yaka, kaningam).
 
+## Balon
+
+- Altı teknede simetrik (gönderli), dördünde asimetrik (bastonlu) balon vardır; ölçüleri armadan çıkar (`boats.js` balonOlcu), rengi ve deseni her teknede ayrıdır (`textures.js` makeBalonTex). Doku ilk donatılışta çizilir.
+- Kuvvet ve donanım `js/balon.js`: mandar, iki ıskota (rüzgârüstündeki gönderin ucundan geçer: kasınca gönder kıça gelir), gönder üst ve alt baskısı, bastonlularda tack halatı. Trim kuralı gerçekteki gibidir: ıskota yaka kıvrılana dek boşlanır, bir tutam alınır. Fazla boş ya da fazla orsada söner; fazla kasılınca hız düşer, tekne yatar. Sert havada dar açıda broşa girer. Mandar hızlı boşlanırsa balon suya düşer.
+- Kumaş `js/balonbez.js`: 13 x 17 düğüm, gerçek metre ölçüsünde, küçük adımlı konum tabanlı çözüm; rüzgâr basıncı her gözün yönüne göre etki eder. Basılırken ip gibi yükselir, dolunca patlayarak açılır, yakası kıvrılır, sönünce çırpınır, ana yelkenin içinden geçmez. `js/balonciz.js` bunu donanıma bağlar ve iki kat sık ağa çizer.
+- Işın izleme iki üçgen daha taşır (`uTri` 12–17): balon güverteye gölge düşürür, denizde yansır, kendi rengini güverteye seker.
+- Ekip komutları: balonu bas / indir, balonla kavança, balonu donat. Elle kullanım için bütün halatları çekmecededir; balon basılıyken ana sırada flok yerine balon ıskotaları durur.
+- Sınama: `python3 tools/tests/t_balon.py ETİKET görünüşler` (`TEKNE=b104`, `ARAYUZ=1`).
+
 ## Eğitim
 
-Yirmi iki kısa ders (`js/tutorial.js`); her biri tek bir halatı ya da tek bir manevrayı öğretir: ekran, mandar, sarma halatı, flok ıskotaları ve ayrılış, dümen, ana ıskota, iki ana ıskota, flok trimi, tramola, kavança, pupa ve ayı bacağı, ıskota arabası, kıç ıstralya, alt yaka, kaningam, bumba baskısı, camadan vurmak, floku küçültmek, ikinci camadan, camadanı çözmek, şamandırayı almak, yelkeni indirmek.
+Yirmi yedi kısa ders (`js/tutorial.js`); her biri tek bir halatı ya da tek bir manevrayı öğretir: ekran, mandar, sarma halatı, flok ıskotaları ve ayrılış, dümen, ana ıskota, iki ana ıskota, flok trimi, tramola, kavança, pupa ve ayı bacağı, balon (basmak, trim, kavança, indirmek, bastonlu balon), ıskota arabası, kıç ıstralya, alt yaka, kaningam, bumba baskısı, camadan vurmak, floku küçültmek, ikinci camadan, camadanı çözmek, şamandırayı almak, yelkeni indirmek.
 
 - Her adım tek bir iş ister ve tamamlandığını teknenin durumundan anlar. Kartta ne yapılacağı, altında neden yapıldığı ve o anki değer yazar.
 - Yönlendirme: yalnız gösterilen halatın şeridi yanar, üstünde yön oku (aşağı: kas, yukarı: laşka) ve hedef çizgisi durur; öbür halatlar ve dümen kilitlidir. Teknede o halat turuncu parlar, kamera ona bakar, adı yanında yazar.

@@ -7,7 +7,7 @@
 <meta name="claude:search" content="Üç boyutlu gerçekçi yelkenli simülatörü. Şamandıradan ayrılır, mandarla yelken basar, ıskota, bumba baskısı, kıç ıstralya gibi her halatı parmağınla çekerek tekneyi rüzgârda yürütürsün; başında adım adım yelken eğitimi var. Okyanus, gökyüzü, sis ve ışın izlemeli yansımalarla sinematik görünür. Yelken oyunu, sailing simulator, tekne simülasyonu.">
 <!-- pwa:start  Bu blok yalnızca bağımsız sitede vardır; Claude içindeki sürüm için tools/artifact.py çıkarır. -->
 <meta name="description" content="Üç boyutlu gerçekçi yelkenli simülatörü: her halat elinde, başında adım adım yelken eğitimi var.">
-<meta name="meltem-version" content="31.12.2026 14:05" data-build="8a6682d35cf80ab7-311220261405">
+<meta name="meltem-version" content="31.12.2026 15:35" data-build="cb44797e9c2fbac6-311220261535">
 <meta name="theme-color" content="#06121c">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -199,8 +199,9 @@ body.guide .rope:not(.hl) { opacity: 0.3; } body.guide .rope:not(.hl) .rt { filt
 .rope.no, #tiller.no, #action.no { animation: nope 0.28s; }
 @keyframes nope { 25% { transform: translateX(-4px); } 75% { transform: translateX(4px); } }
 #tiller.lock { opacity: 0.38; } #tiller.lock .cap { visibility: hidden; }
-#t-crew { position: absolute; left: 0; right: 0; top: 7px; text-align: center; font-family: var(--inst); font-size: 11.5px; font-weight: 600; letter-spacing: 1.3px; color: var(--paper); display: none; pointer-events: none; }
-#tiller.lock.crew #t-crew, #tiller.tut #t-crew { display: block; } #tiller.tut .cap { visibility: hidden; }
+#t-crew i { font-style: normal; }
+#t-crew { position: absolute; left: 12px; right: 12px; top: 7px; justify-content: space-between; font-family: var(--inst); font-size: 11.5px; font-weight: 600; letter-spacing: 1.3px; color: var(--paper); display: none; pointer-events: none; }
+#tiller.lock.crew #t-crew, #tiller.tut #t-crew { display: flex; } #tiller.tut .cap { visibility: hidden; }
 #tiller.hl { box-shadow: 0 0 0 2px var(--signal), 0 0 18px rgba(255, 106, 42, 0.6); }
 #t-arr { position: absolute; left: 0; right: 0; top: 50%; height: 0; pointer-events: none; display: none; }
 #t-arr::before, #t-arr::after { content: ''; position: absolute; top: -8px; width: 13px; height: 13px; border-right: 4px solid var(--signal); border-bottom: 4px solid var(--signal); filter: drop-shadow(0 0 2px rgba(0, 0, 0, 0.8)); }
@@ -232,7 +233,7 @@ body.cam-hint #swipe { display: block; }
 <button class="tb" id="b-lines" aria-expanded="false">Halatlar</button>
 <div id="drawer"><div class="scr" id="drawer-scr"></div></div>
 <div id="ctl">
-  <div id="tiller" role="slider" aria-label="Dümen" aria-valuemin="-100" aria-valuemax="100" aria-valuenow="0" tabindex="0"><span class="cap">İSKELE</span><span class="cap r">SANCAK</span><span id="t-crew">DÜMEN MÜRETTEBATTA</span><div id="t-arr"></div><div id="t-rud"></div><div id="t-knob"></div></div>
+  <div id="tiller" role="slider" aria-label="Dümen" aria-valuemin="-100" aria-valuemax="100" aria-valuenow="0" tabindex="0"><span class="cap">İSKELE</span><span class="cap r">SANCAK</span><span id="t-crew"><i>DÜMEN</i><i>EKİPTE</i></span><div id="t-arr"></div><div id="t-rud"></div><div id="t-knob"></div></div>
   <div id="strips"></div>
 </div>
 
@@ -323,10 +324,11 @@ body.photo #photo-exit { display: block; }
   <h3>Mürettebat</h3>
   <button class="tg" id="cr-dumen"><span class="sw"></span><span><b>Dümen bırakılınca ekip tutar</b><small>Dümeni bıraktığın andaki rüzgâr açısı korunur. Sürgüye dokununca dümen yine sende.</small></span></button>
   <button class="tg" id="cr-jib"><span class="sw"></span><span><b>Flok mürettebatta</b><small>Tramolada eski ıskotayı laşka eder, yenisini alır, floku kurdelelere göre trim eder.</small></span></button>
+  <button class="tg" id="cr-balon"><span class="sw"></span><span><b>Balon ıskotaları mürettebatta</b><small>Gönderi rüzgâra dik tutar, ıskotayı yaka kıvrılana dek boşlayıp geri alır, kavançada gönderi öbür yana takar.</small></span></button>
   <button class="tg" id="cr-tune"><span class="sw"></span><span><b>İnce ayar mürettebatta</b><small>Pupa palangası, kıç ıstralya, alt yaka, kaningam ve arabayı rüzgâra göre ayarlar.</small></span></button>
   <button class="tg" id="cr-main"><span class="sw"></span><span><b>Ana ıskotalar mürettebatta</b><small>İskele ve sancak ana ıskotayı birlikte kullanır, yelkeni en iyi açıda tutar, kavançada bumbayı ortaya alır.</small></span></button>
   <h4>Komutlar</h4>
-  <div class="chips"><button class="chip" data-crew="hoist">Yelkenleri bas</button><button class="chip" data-crew="ayi" id="cr-ayi">Ayı bacağı yap</button><button class="chip" data-crew="gonder" id="cr-gonder">Gönderi tak</button><button class="chip" data-crew="onleyici" id="cr-on">Bumba önleyici bağla</button><button class="chip" data-crew="reef1">1. camadan vur</button><button class="chip" data-crew="reef2">2. camadan vur</button><button class="chip" data-crew="shake">Camadanı çöz</button><button class="chip" data-crew="douse">Yelkenleri indir</button></div>
+  <div class="chips"><button class="chip" data-crew="hoist">Yelkenleri bas</button><button class="chip" data-crew="balon" id="cr-bas">Balonu bas</button><button class="chip" data-crew="balonKavanca" id="cr-kav">Balonla kavança</button><button class="chip" data-crew="balonDonat" id="cr-hazir">Balonu donat</button><button class="chip" data-crew="ayi" id="cr-ayi">Ayı bacağı yap</button><button class="chip" data-crew="gonder" id="cr-gonder">Gönderi tak</button><button class="chip" data-crew="onleyici" id="cr-on">Bumba önleyici bağla</button><button class="chip" data-crew="reef1">1. camadan vur</button><button class="chip" data-crew="reef2">2. camadan vur</button><button class="chip" data-crew="shake">Camadanı çöz</button><button class="chip" data-crew="douse">Yelkenleri indir</button></div>
   <p class="note">Bir halatı elle çektiğinde o iş mürettebattan sana geçer; buradan geri verebilirsin.</p>
   <div class="lrow" style="margin-top:12px"><button class="tb pri" data-close="crew">Tamam</button></div>
 </div>

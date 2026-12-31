@@ -11,6 +11,7 @@
 // Başka boylar (5,5 / 10,4 / 13,7 m) aynı tasarımın büyütülmüş ya da küçültülmüş hâlidir ve Froude benzerliğiyle çözülür:
 // bu dosyadaki model hep 7,6 m'lik tekneyi hesaplar; stepBoat çevreyi ve durumu ölçekleyip geri çevirir (aşağıda).
 
+import { BALON_LINES, balonState, balonStep, balonEkip } from './balon.js';
 import { HULL, setHullForm, keelY, sheerY, halfBeam, hullHalfWidth, zOfS } from './hull.js';
 export const KN = 0.514444;
 export const DEG = Math.PI / 180;
@@ -33,6 +34,7 @@ export const BOAT = {
   rudHeel: 0.6,                         // çok yatınca dümen palasının sudan çıkmasıyla tutuş kaybı (çift dümende az)
   araba: 0,                             // 1: ana ıskota tek halattır (iki ucu iki yana iner), ray üstünde arabası vardır; 0: iki yanda iki ayrı ana ıskota
   yanKol: 1,                            // açılmış yelkenin tekneyi yandan itmesi (geniş ve hafif gövdede dümen daha rahat karşılar)
+  balAlan: 39, balAsim: 0, balCe: 5.5,  // balon: alanı (model ölçüsünde), 1: asimetrik (bastonlu, gönderi yok), kuvvet merkezinin yüksekliği
   gzA: 0.25, phiDeck: 1.5,              // doğrultma kolu eğrisi: yatınca artan biçim dengesi; küpeştenin suya girdiği açıdan sonra artmaz
 };
 const BOAT0 = { ...BOAT };
@@ -53,6 +55,7 @@ export const LINE_DEF = {
   cunningham: { pull: +1, init: 0.0 },   // kaningam
   traveler:   { pull: -1, init: 0.0 },   // ana yelken arabası: 0 = ortada, 1 = rüzgâraltında (yalnız raylı teknelerde)
   preventer:  { pull: +1, init: 0.0 },   // bumba önleyicisi: bumba cundasından başa gider, kasılınca bumba karşıya geçemez
+  ...BALON_LINES,
 };
 export const LINE_KEYS = Object.keys(LINE_DEF);
 
@@ -175,7 +178,8 @@ export function createBoatState() {
     boom: 0, jib: 0, camber: 0, jibCamber: 0, luffMain: 1, luffJib: 1, crew: 0,
     rudder: 0, rudderCmd: 0,
     L, load: Object.fromEntries(LINE_KEYS.map((k) => [k, 0])),
-    autoMain: false, autoJib: false, autoTune: false, autoDumen: false,
+    autoMain: false, autoJib: false, autoTune: false, autoDumen: false, autoBal: true,
+    bal: balonState(), fBal: 0,
     moored: false, moorX: 0, moorZ: 0, moorTension: 0, moorLen: BOAT.mooringLine,
     // türetilmiş
     awa: 0, aws: 0, twa: 0, tws: 0, twd: 0, sog: 0, cog: 0, vmg: 0, leeway: 0,
@@ -202,6 +206,7 @@ export function reefBlocked(s, level) { return s.L.halyard > REEF_MARK[level] + 
 export function haulLine(s, key, amt) {
   if (key === 'mainSheet') { haulLine(s, s.mainKey, amt); s.L.mainP = s.L.mainS = s.L[s.mainKey]; return; }      // iki ana ıskota birlikte
   const d = LINE_DEF[key];
+  if (BALON_LINES[key] && !s.bal.hazir) return;                    // balon donatılmadan halatları takılı değildir
   let g = 1;
   if (amt > 0) g = 1 / (1 + 6 * s.load[key]);
   else g = 1 + 1.5 * s.load[key];
@@ -238,7 +243,7 @@ function sailForce(af, ar, beta, area, clK, cdK, extraCD, out) {
   out.alpha = alpha * (crossc * (beta >= 0 ? 1 : -1) >= 0 ? 1 : 1);
   out.mag = Math.hypot(out.f, out.r);
 }
-const _m = { f: 0, r: 0, alpha: 0, mag: 0 }, _j = { f: 0, r: 0, alpha: 0, mag: 0 };
+const _m = { f: 0, r: 0, alpha: 0, mag: 0 }, _j = { f: 0, r: 0, alpha: 0, mag: 0 }, _b = { f: 0, r: 0, mag: 0, ce: 5, x: 1.7, lat: 0, yal: 0 };
 
 function approach(cur, target, up, down, dt) {
   const d = target - cur;
@@ -436,7 +441,10 @@ function stepModel(s, env, dt, t) {
   sailForce(af, ar, s.jib, s.areaJib, clJ, cdJ, 0, _j);
   const luffJ = s.areaJib > 0 ? 1 - sm(luffLoJ, luffLoJ + 6.5, Math.min(_j.alpha, 180 - _j.alpha)) : 0;
   if (luffJ > 0) { const q = 0.5 * 1.225 * aws * s.areaJib * 0.10 * luffJ; _j.f += q * af; _j.r += q * ar; }
-  const jibK = 1 - 0.80 * s.ort;
+  // balon
+  if (s.autoBal) balonEkip(s, B, awaAbs, side, bSide, dt);
+  balonStep(s, B, af, ar, aws, awaAbs, side, bSide, dt, _b); s.fBal = _b.mag;
+  const jibK = (1 - 0.80 * s.ort) * (1 - 0.6 * s.bal.dolu * (s.jib * s.bal.yan > 0 ? 1 : 0.3));
   _j.f *= jibK; _j.r *= jibK;
   s.luffMain += (luffM - s.luffMain) * Math.min(1, dt * 6);
   s.luffJib += (Math.max(luffJ, 0.75 * s.ort) - s.luffJib) * Math.min(1, dt * 6);
@@ -455,9 +463,9 @@ function stepModel(s, env, dt, t) {
   const qa = 0.5 * 1.225 * Math.hypot(af, arFlat);
   const Xwd = qa * af * 1.1, Ywd = qa * arFlat * 3.4;
 
-  const Fsf = _m.f + _j.f + Xwd;
-  const FsrSail = _m.r + _j.r;
-  s.driveN = _m.f + _j.f;
+  const Fsf = _m.f + _j.f + _b.f + Xwd;
+  const FsrSail = _m.r + _j.r + _b.r;
+  s.driveN = _m.f + _j.f + 0.55 * _b.f;      // balon başı biraz da yukarı çeker
 
   // halat yükleri (arayüz ve çekme ağırlığı için)
   const ld = s.load;
@@ -520,12 +528,12 @@ function stepModel(s, env, dt, t) {
   const Y = FsrSail * cosPhi + Ywd + Yk + Ycf + Yr + Ym + Yw;
   s.u += (X / (mTot * 1.08) + s.v * s.om) * dt;
   s.v += (Y / (mTot * 1.6) - s.u * s.om) * dt;
-  const ceAvg = (_m.mag * ceM + _j.mag * ceJ) / Math.max(1, _m.mag + _j.mag);
+  const ceAvg = (_m.mag * ceM + _j.mag * ceJ + _b.mag * _b.ce) / Math.max(1, _m.mag + _j.mag + _b.mag);
   // torba geriye kaydıkça ana yelkenin kuvveti de kıça kayar: tekne orsaya kaçar
-  let N = _m.r * cosPhi * (B.xMain - 1.2 * dOff) + _j.r * cosPhi * B.xJib + Ywd * 0.55
+  let N = _m.r * cosPhi * (B.xMain - 1.2 * dOff) + _j.r * cosPhi * B.xJib + _b.r * cosPhi * _b.x + Ywd * 0.55
         + (Yk + Ycf * 0.3) * B.xKeel + Yr * B.xRudder + Nm + Nw
-        - (_m.f + _j.f) * ceAvg * Math.sin(s.phi)
-        - (_m.f * 0.65 * Math.sin(s.boom) + _j.f * 0.5 * Math.sin(s.jib)) * cosPhi * B.yanKol      // açılmış yelken tekneyi kendi yanından iter: tek yanda açık yelken orsaya kaçırır, ayı bacağı dengelidir
+        - (_m.f + _j.f + _b.f) * ceAvg * Math.sin(s.phi)
+        - (_m.f * 0.65 * Math.sin(s.boom) + _j.f * 0.5 * Math.sin(s.jib) + _b.f * _b.lat) * cosPhi * B.yanKol      // açılmış yelken tekneyi kendi yanından iter: tek yanda açık yelken orsaya kaçırır, ayı bacağı dengelidir
         - 70 * Math.sin(s.phi) * u * ua;
   N += (-(2600 * ua + 900) * s.om - 9000 * s.om * Math.abs(s.om)) * B.dampY;
   s.om += (N / B.Izz) * dt;
@@ -539,16 +547,18 @@ function stepModel(s, env, dt, t) {
   // periyodunda bir o yana bir bu yana yatar. Baskı kasılınca kesilir.
   const rollAmp = sm(138, 160, Math.abs(twa) / DEG) * sm(11, 21, s.twist) * (s.areaMain > 2 ? 1 : 0) * Math.min(1.6, aws * aws / 36) * (kelebek ? 0.55 : 1);
   s.rollT += dt * 0.95 * Math.sqrt(B.rightingK / B.Ixx);          // teknenin kendi yalpa periyodu
-  const Mheel = _m.r * (ceM + B.clrDepth) + _j.r * (ceJ + B.clrDepth) + Ywd * 1.4 + 1500 * (B.rightingK / 19600) * rollAmp * Math.sin(s.rollT);
+  const Mheel = _m.r * (ceM + B.clrDepth) + _j.r * (ceJ + B.clrDepth) + _b.r * (_b.ce + B.clrDepth) + Ywd * 1.4 + 1500 * (B.rightingK / 19600) * (rollAmp + 1.6 * _b.yal * Math.min(2, aws * aws / 36)) * Math.sin(s.rollT);
   s.heelMoment = Mheel;
   // mürettebat yatmaya göre rüzgârüstüne asılır (12° yatmada tam asılma)
   const crewT = Math.max(-1, Math.min(1, -s.phi / (12 * DEG)));
   s.crew += Math.max(-dt * 0.7, Math.min(dt * 0.7, crewT - s.crew));
   const Mcrew = s.crew * B.crewMomentMax * Math.cos(s.phi);
+  // broş: balon doluyken tekne bayılır, dümen sudan çıkar ve tekne orsaya kaçar
+  s.brosT = s.bal.dolu > 0.4 && heelDeg > 27 && Math.abs(s.rudder) > 0.9 && awaAbs < 125 ? (s.brosT || 0) + dt : Math.min(0, (s.brosT || 0)) + dt * 0.1 * (s.brosT < 0 ? 10 : 0); if (s.brosT > 1.2) { s.brosT = -9; s.events.push({ type: 'bros' }); }
   const waveRoll = Math.atan(dl.egim), dWave = Math.max(-1.2, Math.min(1.2, (waveRoll - (s.egim === undefined ? waveRoll : s.egim)) / dt)); s.egim = waveRoll; s.degim = (s.degim || 0) + (dWave - (s.degim || 0)) * Math.min(1, dt * 20);
   // doğrultma momenti: deplasman x GZ(φ). GZ = GM sinφ (1 + gzA sin²φ); küpeşte suya girince (phiDeck) biçim dengesi artmayı keser.
   const Mright = -B.rightingK * Math.sin(s.phi - waveRoll * 0.92) * (1 + B.gzA * Math.pow(Math.sin(Math.min(Math.abs(s.phi), B.phiDeck)), 2));
-  const sailDamp = 260 * aws * (s.areaMain + s.areaJib) / 31;
+  const sailDamp = 260 * aws * (s.areaMain + s.areaJib + 0.5 * B.balAlan * s.bal.dolu) / 31;
   const Mdamp = -4300 * B.dampR * (s.dphi - 0.6 * s.degim) - sailDamp * s.dphi;      // su dönerken gövdeyi de sürükler; yelken havaya göre sönümler
   s.dphi += ((Mheel + Mcrew + Mright + Mdamp) / B.Ixx) * dt;
   s.phi += s.dphi * dt;
@@ -586,10 +596,12 @@ export function presetSailing(s) {
   const L = s.L;
   L.halyard = 1; L.furl = 0; L.mainSheet = 0.5; L.jibP = 1; L.jibS = 1;
   L.vang = 0.35; L.backstay = 0.2; L.outhaul = 0.5; L.cunningham = 0.1; L.traveler = 0; L.reef1 = 0; L.reef2 = 0;
-  s.moored = false;
+  s.moored = false; donanimSifir(s);
 }
+// gönder, ayı bacağı, bumba önleyici ve balon kaldırılır
+function donanimSifir(s) { s.gonder = 0; s.ayi = false; s.L.preventer = 0; for (const k in BALON_LINES) s.L[k] = BALON_LINES[k].init; s.bal = balonState(); s.bal.sim = !BOAT.balAsim; s.autoBal = true; }
 export function presetMoored(s) {
-  for (const k of LINE_KEYS) s.L[k] = LINE_DEF[k].init;
+  for (const k of LINE_KEYS) s.L[k] = LINE_DEF[k].init; donanimSifir(s);
   s.moored = true; s.u = s.v = s.om = 0; s.boom = 0; s.jib = 0;
   s.moorLen = BOAT.mooringLine * K;
 }

@@ -18,12 +18,18 @@ export const LINE_UI = {
   cunningham: { ad: 'KANİNGAM', rc: 'rgba(22,24,28,0.7)', travel: 200, fmt: pct },
   traveler: { ad: 'ARABA', rc: 'rgba(208,56,56,0.7)', travel: 200, fmt: (v) => v < 0.03 ? 'orta' : pct(v) },
   preventer: { ad: 'BUMBA ÖNLEYİCİ', kisa: 'BUMBA<small>ÖNLEYİCİ</small>', rc: 'rgba(120,90,40,0.7)', travel: 200, fmt: (v) => v < 0.03 ? 'yok' : v > 0.5 ? 'bağlı' : pct(v) },
+  balMandar: { ad: 'BALON MANDARI', kisa: 'BALON<small>MANDARI</small>', rc: 'rgba(200,60,50,0.7)', travel: 330, fmt: pct },
+  balP: { ad: 'BALON İSKELE', kisa: 'BALON<small>İSKELE</small>', rc: 'rgba(214,110,40,0.75)', yan: 'p', travel: 250, fmt: (v) => v > 0.97 ? 'boş' : pct(1 - v) },
+  balS: { ad: 'BALON SANCAK', kisa: 'BALON<small>SANCAK</small>', rc: 'rgba(120,150,40,0.75)', yan: 's', travel: 250, fmt: (v) => v > 0.97 ? 'boş' : pct(1 - v) },
+  gonUst: { ad: 'GÖNDER ÜST BASKI', kisa: 'GÖNDER<small>ÜST BASKI</small>', rc: 'rgba(90,90,100,0.7)', travel: 200, fmt: pct },
+  gonAlt: { ad: 'GÖNDER ALT BASKI', kisa: 'GÖNDER<small>ALT BASKI</small>', rc: 'rgba(60,60,70,0.7)', travel: 200, fmt: pct },
+  tack: { ad: 'TACK HALATI', kisa: 'TACK<small>HALATI</small>', rc: 'rgba(60,60,70,0.7)', travel: 200, fmt: pct },
   reef1: { ad: 'CAMADAN 1', rc: 'rgba(28,138,76,0.6)', travel: 220, fmt: pct },
   reef2: { ad: 'CAMADAN 2', rc: 'rgba(224,192,64,0.8)', travel: 220, fmt: pct },
 };
 const LABELS = [
   ['Arma ve yelkenler', [['mainMid', 'Ana yelken'], ['jibMid', 'Flok'], ['mast', 'Direk'], ['boomMid', 'Bumba'], ['spreader', 'Gurcata'], ['forestay', 'Baş ıstralya'], ['backstay', 'Kıç ıstralya'], ['shroud', 'Çarmıh'], ['windex', 'Rüzgâr göstergesi'], ['keel', 'Salma'], ['rudder', 'Dümen palası']]],
-  ['Halatlar', [['head', 'Mandar'], ['anaP', 'İskele ana ıskota'], ['anaS', 'Sancak ana ıskota'], ['vangBoom', 'Pupa palangası'], ['jibClew', 'Flok ıskotası'], ['boomEnd', 'Camadan halatları'], ['cunn', 'Kaningam'], ['clew', 'Alt yaka gergisi'], ['backTackle', 'Kıç ıstralya gergisi'], ['furlDrum', 'Sarma tamburu ve halatı']]],
+  ['Halatlar', [['head', 'Mandar'], ['anaP', 'İskele ana ıskota'], ['anaS', 'Sancak ana ıskota'], ['vangBoom', 'Pupa palangası'], ['jibClew', 'Flok ıskotası'], ['balClew', 'Balon ıskotası'], ['balHead', 'Balon mandarı'], ['boomEnd', 'Camadan halatları'], ['cunn', 'Kaningam'], ['clew', 'Alt yaka gergisi'], ['backTackle', 'Kıç ıstralya gergisi'], ['furlDrum', 'Sarma tamburu ve halatı']]],
   ['Güverte donanımı', [['winch', 'Vinç'], ['clutch', 'Halat kilitleri'], ['jibCar', 'Flok arabası'], ['tiller', 'Yeke'], ['pulpit', 'Baş korkuluk'], ['stanchion', 'Puntel ve vardavela'], ['bowCleat', 'Koç boynuzu'], ['halyardDeck', 'Mandarın güverte yolu']]],
 ];
 const FEATS = [['model', '3D model', 'Kapalıyken tel kafes görünür: bütün geometri kodla üretilir.'], ['tex', 'Prosedürel doku', 'Tik güverte, yelken bezi, halat örgüsü, köpük, bulut: görsel dosyası yok.'],
@@ -34,7 +40,7 @@ const FEATS = [['model', '3D model', 'Kapalıyken tel kafes görünür: bütün 
   ['pt', 'Seken ışık (path tracing)', 'Yelkenden güverteye ve bordaya seken ışık. Oyunda kapalı formülle hesaplanır (karıncasız); fotoğraf kipinde rastgele ışınlarla, kare kare birikerek.'], ['taa', 'Zamansal yeniden oluşturma', 'Düşük çözünürlükte çizilir, kareler biriktirilerek tam çözünürlüğe çıkar (DLSS mantığı).']];
 
 // eğitimde 'mainSheet' iki ana ıskotayı birden gösterir
-const ac = (keys) => keys.flatMap((k) => (k === 'mainSheet' ? ['mainP', 'mainS'] : [k])), ANA = ['mainSheet', 'mainP', 'mainS', 'jibP', 'jibS'];
+const ac = (keys) => keys.flatMap((k) => (k === 'mainSheet' ? ['mainP', 'mainS'] : [k])), ANA = ['mainSheet', 'mainP', 'mainS', 'jibP', 'jibS'], BALON = ['balMandar', 'balP', 'balS', 'gonUst', 'gonAlt', 'tack'];
 export function initUI(G) {
   const s = G.s, body = document.body;
   const strips = {};
@@ -86,16 +92,25 @@ export function initUI(G) {
       case 'cunningham': return `Kaningam ${P(L.cunningham)} · torba yeri ${P(s.draft)}` + (s.draft > 0.49 ? ' · geride, orsaya kaçırır: kas' : s.draft < 0.39 ? ' · fazla önde: laşka et' : ' · ortada');
       case 'traveler': return L.traveler < 0.03 ? `Araba ortada · bumba ${Math.round(Math.abs(s.boom) / DEG)}°` : `Araba ${P(L.traveler)} rüzgâraltında · bumba ${Math.round(Math.abs(s.boom) / DEG)}°` + (heel > 22 ? ' · yatma azalır' : '');
       case 'preventer': return L.preventer > 0.5 ? `Bumba önleyici bağlı · bumba ${Math.round(s.prevAci)}° ${s.prevYan > 0 ? 'sancakta' : 'iskelede'} tutuluyor` : 'Bumba önleyici · kas: bumba bulunduğu yanda bağlanır, kavança atamaz';
+      case 'balMandar': return `Balon mandarı ${P(L.balMandar)} · ` + (L.balMandar > 0.97 ? 'toka' : L.balMandar < 0.03 ? 'balon torbada' : s.bal.dolu > 0.5 ? 'balon dolu, ağır' : 'ara verme: tepeye kadar bas');
+      case 'balP': case 'balS': {
+        const b = s.bal, ad = (key === 'balP' ? 'İskele' : 'Sancak') + ' balon ıskotası', calis = (b.yan > 0 ? 'balS' : 'balP') === key;
+        if (L.balMandar < 0.03) return `${ad} · balon torbada`;
+        if (!calis) { if (!b.sim) return `${ad} · boşta (kavançada bu alınır)`; if (!b.gon) return `${ad} · gönder takılı değil`; const g = Math.abs(s.awa) / DEG - 90 - b.gonA; return `${ad} · gönder ${Math.round(b.gonA)}° · ` + (g > 12 ? 'gönder göster: kas' : g < -9 ? 'gönder koyver: boşla' : 'rüzgâra dik, iyi'); }
+        return `${ad} · ` + (b.dolu < 0.4 ? 'balon sönük: kas, dolsun' : b.kivrim > 0.62 ? 'yaka kıvrıldı: bir tutam kas' : b.fazla > 16 ? 'fazla kasılı: yaka kıvrılana dek boşla' : 'iyi: yaka kıvrılma sınırında');
+      }
+      case 'gonUst': case 'gonAlt': { const b = s.bal, y = b.gonY; return `Gönder ${key === 'gonUst' ? 'üst' : 'alt'} baskı ${P(L[key])} · ` + (L.gonAlt < 0.3 && b.dolu > 0.4 ? 'alt baskı boş: gönder havaya kalkıyor' : y > 0.72 ? 'gönder fazla yüksek' : y < 0.22 ? 'gönder fazla alçak' : 'gönder denize koşut'); }
+      case 'tack': return `Tack halatı ${P(L.tack)} · ` + (Math.abs(s.awa) / DEG > 135 && L.tack > 0.75 ? 'geniş seyir: biraz boşla, balon rüzgârüstüne açılsın' : L.tack < 0.7 && Math.abs(s.awa) / DEG < 115 ? 'dar açı: kas, köşe bastona insin' : 'iyi');
       default: return '';
     }
   }
   // ---- eğitim kilidi: derste yalnız gösterilen halat ve dümen çalışır (G.lock'u eğitim kurar) ----
   const locked = (key) => !!G.lock && (key === 'tiller' ? G.lock.tiller : key === 'action' ? G.lock.action : !ac(G.lock.keys).includes(key));
-  let denyT = 0;
+  let denyT = 0, denyM = '';
   function deny(el) {
     el.classList.remove('no'); void el.offsetWidth; el.classList.add('no');
-    const now = performance.now(); if (now - denyT < 2600) return; denyT = now;
-    G.say(G.lock && G.lock.ad ? 'Şimdi sıra: ' + G.lock.ad : 'Bu adımda bir şeye dokunma: kartı oku', 'info', 2);
+    const now = performance.now(), m = G.lock && G.lock.ad ? 'Şimdi sıra: ' + G.lock.ad : 'Bu adımda bir şeye dokunma: kartı oku'; if (m === denyM && now - denyT < 2600) return; denyT = now; denyM = m;
+    G.say(m, 'info', 2);
   }
   // ---- halat şeridi ----
   function makeStrip(key, parent, short) {
@@ -116,10 +131,15 @@ export function initUI(G) {
     return st;
   }
   const main = $('strips');
-  makeStrip('mainP', main, 'ANA<small>İSKELE</small>'); makeStrip('mainS', main, 'ANA<small>SANCAK</small>'); makeStrip('jibP', main, 'FLOK<small>İSKELE</small>'); makeStrip('jibS', main, 'FLOK<small>SANCAK</small>');
+  makeStrip('mainP', main, 'ANA<small>İSKELE</small>'); makeStrip('mainS', main, 'ANA<small>SANCAK</small>'); makeStrip('jibP', main, 'FLOK<small>İSKELE</small>'); makeStrip('jibS', main, 'FLOK<small>SANCAK</small>'); makeStrip('balP', main); makeStrip('balS', main);
   const dscr = $('drawer-scr');
+  // balon donatılınca halatları çekmecenin başına gelir; balon basılıyken ana sırada flok yerine balon ıskotaları durur, flok ıskotaları çekmeceye geçer
+  for (const k of ['balMandar', 'balP', 'balS', 'gonUst', 'gonAlt', 'tack', 'jibP', 'jibS']) makeStrip(k, dscr);
   // sıra: önce yelken basma ve camadan halatları, sonra ince ayarlar
   for (const k of ['halyard', 'reef1', 'reef2', 'furl', 'vang', 'preventer', 'backstay', 'outhaul', 'traveler', 'cunningham']) makeStrip(k, dscr, LINE_UI[k].kisa || LINE_UI[k].ad.replace(' ', '<br>'));
+  let balDz = -1;
+  // halat şu an ana sırada mı (balon basılıyken flok ıskotaları çekmecededir)
+  const anaSira = (k) => { const u = s.bal.disari > 0.02 || s.L.balMandar > 0.02; return k === 'jibP' || k === 'jibS' ? !u : k === 'balP' || k === 'balS' ? u : ANA.includes(k); };
   function refreshStrips() {
     for (const key in strips) for (const st of strips[key]) {
       const v = s.L[key], pulled = LINE_DEF[key].pull > 0 ? v : 1 - v;
@@ -141,6 +161,12 @@ export function initUI(G) {
     for (const st of strips.jibP.concat(strips.jibS)) st.el.classList.toggle('auto', s.autoJib);
     for (const st of strips.mainP.concat(strips.mainS)) st.el.classList.toggle('auto', s.autoMain);
     for (const st of strips.traveler) st.el.style.display = BOAT.araba ? '' : 'none';
+    // balon: hangi halatlar nerede görünür
+    const b = s.bal, ucar = b.disari > 0.02 || s.L.balMandar > 0.02, dz = (b.hazir ? 1 : 0) + (ucar ? 2 : 0) + (b.sim ? 4 : 0);
+    if (dz !== balDz) { balDz = dz; const g = (st, on) => { st.el.style.display = on ? '' : 'none'; };
+      for (const k of ['jibP', 'jibS']) { g(strips[k][0], !ucar); g(strips[k][1], ucar); } for (const k of ['balP', 'balS']) { g(strips[k][0], ucar); g(strips[k][1], b.hazir && !ucar); }
+      g(strips.balMandar[0], b.hazir); for (const k of ['gonUst', 'gonAlt']) g(strips[k][0], b.hazir && b.sim); g(strips.tack[0], b.hazir && !b.sim); for (const k in strips) for (const st of strips[k]) st.last = -1; }
+    if (ucar) for (const k of ['balP', 'balS']) for (const st of strips[k]) { const cal = (b.yan > 0 ? 'balS' : 'balP') === k, id = cal ? b.idS : b.idG, on = cal || (b.sim && b.gon !== 0); st.el.classList.toggle('auto', s.autoBal); st.ri.style.display = on ? 'block' : 'none'; if (on) st.ri.style.transform = `translateY(${((1 - id) * ((st.rt.clientHeight || 100) - 2)).toFixed(1)}px)`; }
   }
 
   // ---- yeke ----
@@ -287,8 +313,8 @@ export function initUI(G) {
   $('b-photo').addEventListener('click', () => { openSheet(''); body.classList.add('photo'); G.setPhoto(true); });
   $('photo-exit').addEventListener('click', () => { body.classList.remove('photo'); G.setPhoto(false); });
   // mürettebat
-  const crewT = [['cr-dumen', 'autoDumen'], ['cr-jib', 'autoJib'], ['cr-tune', 'autoTune'], ['cr-main', 'autoMain']];
-  function refreshCrew() { for (const [id, k] of crewT) $(id).classList.toggle('on', !!s[k]); $('cr-ayi').textContent = s.kelebek || s.ayi ? 'Ayı bacağını boz' : 'Ayı bacağı yap'; $('cr-gonder').textContent = s.gonder ? 'Gönderi çıkar' : 'Gönderi tak'; $('cr-on').textContent = s.L.preventer > 0.5 ? 'Bumba önleyiciyi çöz' : 'Bumba önleyici bağla'; }
+  const crewT = [['cr-balon', 'autoBal'], ['cr-dumen', 'autoDumen'], ['cr-jib', 'autoJib'], ['cr-tune', 'autoTune'], ['cr-main', 'autoMain']];
+  function refreshCrew() { for (const [id, k] of crewT) $(id).classList.toggle('on', !!s[k]); $('cr-ayi').textContent = s.kelebek || s.ayi ? 'Ayı bacağını boz' : 'Ayı bacağı yap'; $('cr-gonder').textContent = s.gonder ? 'Gönderi çıkar' : 'Gönderi tak'; $('cr-bas').textContent = s.L.balMandar > 0.05 ? 'Balonu indir' : 'Balonu bas'; $('cr-hazir').textContent = s.bal.hazir ? 'Balonu kaldır' : 'Balonu donat'; $('cr-hazir').style.display = s.bal.disari > 0.02 ? 'none' : ''; $('cr-kav').style.display = s.bal.disari > 0.5 ? '' : 'none'; $('cr-on').textContent = s.L.preventer > 0.5 ? 'Bumba önleyiciyi çöz' : 'Bumba önleyici bağla'; }
   for (const [id, k] of crewT) $(id).addEventListener('click', () => { s[k] = !s[k]; if (k === 'autoDumen') { if (s[k]) G.dumenTut(); else { G.pilot = null; G.setRudder(0); } } refreshCrew(); });
   document.querySelectorAll('[data-crew]').forEach((b) => b.addEventListener('click', () => { G.crew(b.dataset.crew); openSheet(''); }));
 
@@ -349,6 +375,7 @@ export function initUI(G) {
     c.lineWidth = 4; c.strokeStyle = '#f3efe5';
     if (s.areaJib > 0) { c.beginPath(); c.moveTo(cx, cy - 44); c.quadraticCurveTo(cx + Math.sin(s.jib) * 20 + Math.cos(s.jib) * 6 * Math.sign(s.jib), cy - 44 + Math.cos(s.jib) * 20, cx + Math.sin(s.jib) * 36, cy - 44 + Math.cos(s.jib) * 36); c.stroke(); }
     if (s.areaMain > 0) { c.beginPath(); c.moveTo(cx, cy - 8); c.quadraticCurveTo(cx + Math.sin(s.boom) * 22 + Math.cos(s.boom) * 7 * Math.sign(s.boom), cy - 8 + Math.cos(s.boom) * 22, cx + Math.sin(s.boom) * 44, cy - 8 + Math.cos(s.boom) * 44); c.stroke(); }
+    if (s.bal.disari > 0.3) { const b = s.bal, y = b.yan, ga = b.sim && b.gon ? b.gonA * DEG : 0.05, x0 = cx - (b.sim ? y : 0) * Math.sin(ga) * 34, y0 = b.sim ? cy - 8 - Math.cos(ga) * 34 : cy - 54, x1 = cx + y * 34, y1 = cy - 26 + 14 * (b.sim ? Math.cos(ga) : 1), d = 20 * b.dolu + 3; c.strokeStyle = '#ffb066'; c.lineWidth = 4.5; c.beginPath(); c.moveTo(x0, y0); c.quadraticCurveTo((x0 + x1) / 2 + y * d * 0.6, (y0 + y1) / 2 - d * 1.5, x1, y1); c.stroke(); if (b.sim && b.gon) { c.strokeStyle = 'rgba(243,239,229,0.8)'; c.lineWidth = 2.5; c.beginPath(); c.moveTo(cx, cy - 8); c.lineTo(x0, y0); c.stroke(); } }
     const arrow = (ang, col, len, w) => {
       const sn = Math.sin(ang), cs = -Math.cos(ang), x0 = cx + sn * (R - 2), y0 = cy + cs * (R - 2), x1 = cx + sn * (R - len), y1 = cy + cs * (R - len);
       c.strokeStyle = col; c.fillStyle = col; c.lineWidth = w; c.beginPath(); c.moveTo(x0, y0); c.lineTo(x1, y1); c.stroke();
@@ -440,7 +467,7 @@ export function initUI(G) {
       if (!g) return;
       if (keysSig !== oldKeys || !oldKeys) {
         // gösterilen halat çekmecedeyse çekmece açılır ve o halat görünür yere kayar; değilse kapanır (görüş açık kalsın)
-        const need = g.keys.some((k) => !ANA.includes(k));
+        const need = g.keys.some((k) => !anaSira(k));
         if (need !== drawer.classList.contains('show')) setDrawer(need);
         const first = [...dscr.children].find((c) => g.keys.includes(c.dataset.line));
         if (first) dscr.scrollLeft = Math.max(0, first.offsetLeft - (dscr.clientWidth - first.offsetWidth) / 2);
@@ -461,9 +488,9 @@ export function initUI(G) {
       if (!body.classList.contains('playing')) return;
       refreshStrips();
       knob.style.transform = `translateX(${(tilV * (til.clientWidth / 2 - 30)).toFixed(1)}px)`;
-      const tut = !!G.pilot && !gd && !G.tillerHeld && !s.moored; if (til.classList.contains('tut') !== tut) til.classList.toggle('tut', tut); if (tut) setTxt(tCrew, 'EKİP TUTUYOR ' + Math.round(G.pilot.twa) + '°'); else if (gd) setTxt(tCrew, 'DÜMEN MÜRETTEBATTA');
+      const tut = !!G.pilot && !gd && !G.tillerHeld && !s.moored; if (til.classList.contains('tut') !== tut) til.classList.toggle('tut', tut); if (tut) { setTxt(tCrew.firstChild, 'EKİPTE'); setTxt(tCrew.lastChild, Math.round(G.pilot.twa) + '°'); } else if (gd) { setTxt(tCrew.firstChild, 'DÜMEN'); setTxt(tCrew.lastChild, 'EKİPTE'); }
       rudEl.style.transform = `translateX(${(s.rudder * (G.set.tillerMode === 'yeke' ? -1 : 1) * (til.clientWidth / 2 - 30)).toFixed(1)}px)`;
-      bl.classList.toggle('hl', !!gd && !drawer.classList.contains('show') && (!!gd.drawer || gd.keys.some((k) => !ANA.includes(k))));
+      bl.classList.toggle('hl', !!gd && !drawer.classList.contains('show') && (!!gd.drawer || gd.keys.some((k) => !anaSira(k))));
       if (!locked('mainP')) { if (keys.w) G.haul('mainSheet', dt * 0.5); if (keys.s) G.haul('mainSheet', -dt * 0.5); }
       if (G.set.labels || ptr.on) updateLabels(camera, W, H);
       // sıradaki şamandıra işareti
@@ -492,7 +519,7 @@ export function initUI(G) {
       setTxt(el.pos, s.moored ? 'Şamandırada' : (sails ? (s.kelebek ? 'Ayı bacağı' : pointOfSail(s.twa)) : 'Yelkensiz'));
       setTxt(el.tack, s.moored ? 'pruva rüzgârda' : (sails ? (s.kacma > 0 ? 'kaçıyor: kavança yakın' : s.tackSide < 0 ? 'sancak kontra' : 'iskele kontra') : 'sürükleniyor'));
       const tm = trimTxt(s.sheetIdeal - s.L.mainSheet, 0.07, s.areaMain, s.luffMain), tj = s.ort > 0.5 && s.areaJib > 0 ? ['sönük', 'w'] : trimTxt(s.jibIdeal - s.L[s.jibKey], 0.09, s.areaJib, s.luffJib);
-      setTxt(el.trM, tm[0]); el.trM.className = tm[1]; setTxt(el.trJ, tj[0]); el.trJ.className = tj[1];
+      setTxt(el.trM, tm[0]); el.trM.className = tm[1]; const bl2 = s.bal, bu = bl2.disari > 0.02; setTxt(el.trJ, bu ? (bl2.suda ? 'suda' : bl2.dolu < 0.4 ? (s.L.balMandar < 0.9 ? 'basılıyor' : 'sönük') : bl2.kivrim > 0.62 ? 'kıvrıldı: kas' : bl2.fazla > 16 ? 'boşla' : 'iyi') : tj[0]); el.trJ.className = bu ? (bl2.dolu > 0.4 && bl2.kivrim <= 0.62 && bl2.fazla <= 16 ? 'g' : 'w') : tj[1]; setTxt(el.trJ.previousElementSibling, bu ? 'BALON' : 'FLOK');
       // ana yelkenin biçimi: torba derinliği ve burkulma (rüzgârın istediğine yakınsa yeşil)
       if (s.areaMain > 0) { const dTw = s.twist - s.twistOpt; setTxt(el.trD, '%' + Math.round(s.depthMain * 100)); setTxt(el.trT, Math.round(s.twist) + '°' + (dTw > 4 ? ' açık' : dTw < -3 ? ' kapalı' : '')); el.trT.className = dTw > 4 || dTw < -3 ? 'w' : 'g'; }
       else { setTxt(el.trD, '—'); setTxt(el.trT, '—'); el.trT.className = ''; }

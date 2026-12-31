@@ -6,7 +6,7 @@ import { THREE, uni } from './lib.js';
 import { HULL_GLSL } from './hull.js';
 
 export function initRTUniforms() {
-  const tri = []; for (let i = 0; i < 12; i++) tri.push(new THREE.Vector3(0, -100, 0));
+  const tri = []; for (let i = 0; i < 18; i++) tri.push(new THREE.Vector3(0, -100, 0));
   uni('uTri', tri);
   uni('uBoatInv', new THREE.Matrix4()); uni('uBoatMat', new THREE.Matrix4());
   uni('uBoatSphere', new THREE.Vector4(0, 5, 0, 8));
@@ -19,23 +19,23 @@ export function initRTUniforms() {
   uni('uObjSph', sph); uni('uObjCol', col);
   uni('uLhA', new THREE.Vector4(0, -100, 0, 1)); uni('uLhB', new THREE.Vector4(0, -90, 0, 1));
   uni('uRTOn', 1); uni('uSailTrans', 0.22); uni('uFrame', 0); uni('uSoft', 1);
-  uni('uSailUp', new THREE.Vector2(1, 1));     // ana yelken / flok basılı mı (0..1)
+  uni('uSailUp', new THREE.Vector3(1, 1, 0));     // ana yelken / flok / balon basılı mı (0..1)
   // tekneye göre değişenler: boy ölçeği (direk ve bumba kalınlığı için), yelken bezi, borda ve karina boyası
-  uni('uBoatK', 1); uni('uSailCol', new THREE.Vector3(0.86, 0.85, 0.80)); uni('uHullCol', new THREE.Vector3(0.88, 0.88, 0.85)); uni('uFoulCol', new THREE.Vector3(0.30, 0.055, 0.05));
+  uni('uBoatK', 1); uni('uSailCol', new THREE.Vector3(0.86, 0.85, 0.80)); uni('uBalCol', new THREE.Vector3(0.8, 0.4, 0.2)); uni('uHullCol', new THREE.Vector3(0.88, 0.88, 0.85)); uni('uFoulCol', new THREE.Vector3(0.30, 0.055, 0.05));
 }
 export const RT_UNIS = ['uTri', 'uBoatInv', 'uBoatMat', 'uBoatSphere', 'uMastA', 'uMastB', 'uBoomA', 'uBoomB', 'uHullC', 'uHullR',
-  'uKeelC', 'uKeelR', 'uObjSph', 'uObjCol', 'uLhA', 'uLhB', 'uRTOn', 'uSailTrans', 'uFrame', 'uSoft', 'uSailUp', 'uHf0', 'uHf1', 'uHf2', 'uHf3', 'uBoatK', 'uSailCol', 'uHullCol', 'uFoulCol'];
+  'uKeelC', 'uKeelR', 'uObjSph', 'uObjCol', 'uLhA', 'uLhB', 'uRTOn', 'uSailTrans', 'uFrame', 'uSoft', 'uSailUp', 'uHf0', 'uHf1', 'uHf2', 'uHf3', 'uBoatK', 'uSailCol', 'uBalCol', 'uHullCol', 'uFoulCol'];
 
 export const RT_GLSL = HULL_GLSL + /* glsl */`
-uniform vec3 uTri[12];
+uniform vec3 uTri[18];
 uniform mat4 uBoatInv, uBoatMat;
 uniform vec4 uBoatSphere;
 uniform vec3 uMastA, uMastB, uBoomA, uBoomB, uHullC, uHullR, uKeelC, uKeelR;
 uniform vec4 uObjSph[6]; uniform vec3 uObjCol[6];
 uniform vec4 uLhA, uLhB;
 uniform float uRTOn, uSailTrans, uFrame, uSoft, uBoatK;
-uniform vec3 uSailCol, uHullCol, uFoulCol;
-uniform vec2 uSailUp;
+uniform vec3 uSailCol, uBalCol, uHullCol, uFoulCol;
+uniform vec3 uSailUp;
 
 float rtNoise(vec2 p) { return fract(52.9829189 * fract(dot(p, vec2(0.06711056, 0.00583715)))); }
 
@@ -100,14 +100,14 @@ vec3 rtJitterDir(vec3 L, vec2 px) {
   vec3 t1 = normalize(cross(L, vec3(0.0, 1.0, 0.12))), t2 = cross(L, t1);
   return normalize(L + (t1 * cos(a) + t2 * sin(a)) * rr);
 }
-// mask bitleri: 1 ana yelken, 2 flok, 4 direk + bumba, 8 gövde
+// mask bitleri: 1 ana yelken, 2 flok ve balon, 4 direk + bumba, 8 gövde
 float rtShadow(vec3 p, vec3 L, vec2 px, int mask) {
   if (uRTOn < 0.5 || !rtNearBoat(p, L, 0.0)) return 1.0;
   vec3 Ld = rtJitterDir(L, px);
   float vis = 1.0, e;
-  for (int i = 0; i < 4; i++) {
+  for (int i = 0; i < 6; i++) {
     if (i < 2 && ((mask & 1) == 0 || uSailUp.x < 0.5)) continue;
-    if (i >= 2 && ((mask & 2) == 0 || uSailUp.y < 0.5)) continue;
+    if (i >= 2 && ((mask & 2) == 0 || (i < 4 ? uSailUp.y : uSailUp.z) < 0.5)) continue;
     float t = rayTri(p, Ld, uTri[3 * i], uTri[3 * i + 1], uTri[3 * i + 2], e);
     if (t > 0.0) vis = min(vis, mix(1.0, uSailTrans, smoothstep(0.0, 0.015, e)));
   }
@@ -121,20 +121,21 @@ float rtShadow(vec3 p, vec3 L, vec2 px, int mask) {
   }
   return vis;
 }
-vec3 rtShadeSail(vec3 n, vec3 rd, vec3 keyDir, vec3 keyCol, vec3 amb) {
+vec3 rtShadeBez(vec3 bez, vec3 n, vec3 rd, vec3 keyDir, vec3 keyCol, vec3 amb) {
   if (dot(n, rd) > 0.0) n = -n;
   float ndl = dot(n, keyDir);
   // dolaylı ışık: düşey yüzey ufuk parlaklığını ve denizden/güverteden seken ışığı da alır (doğrudan görünümle aynı düzey)
-  return uSailCol * (keyCol * (max(ndl, 0.0) * 0.30 + max(-ndl, 0.0) * 0.11 + 0.05) + amb * 1.5);
+  return bez * (keyCol * (max(ndl, 0.0) * 0.30 + max(-ndl, 0.0) * 0.11 + 0.05) + amb * 1.5);
 }
+vec3 rtShadeSail(vec3 n, vec3 rd, vec3 keyDir, vec3 keyCol, vec3 amb) { return rtShadeBez(uSailCol, n, rd, keyDir, keyCol, amb); }
 // yansıyan ışın: rgb = örtme oranıyla çarpılmış ışıma, a = örtme oranı. rg: yansıtan yüzeyin pürüzü (0 ayna)
 vec4 rtTrace(vec3 p, vec3 R, vec3 keyDir, vec3 keyCol, vec3 amb, float rg) {
   if (uRTOn < 0.5) return vec4(0.0);
   float tBest = 1e9, al = 0.0; vec3 col = vec3(0.0);
   if (rtNearBoat(p, R, 0.0)) {
-    for (int q = 0; q < 2; q++) {
-      if ((q == 0 ? uSailUp.x : uSailUp.y) < 0.5) continue; float cv = 0.0, t; vec3 sh = vec3(0.0);
-      for (int k = 0; k < 2; k++) { int i = q * 2 + k; vec3 a = uTri[3 * i], b = uTri[3 * i + 1], c = uTri[3 * i + 2]; float w = coneTri(p, R, a, b, c, rg, t); if (w > 0.001) { sh += rtShadeSail(normalize(cross(b - a, c - a)), R, keyDir, keyCol, amb) * w; cv += w; } }
+    for (int q = 0; q < 3; q++) {
+      if ((q == 0 ? uSailUp.x : q == 1 ? uSailUp.y : uSailUp.z) < 0.5) continue; float cv = 0.0, t; vec3 sh = vec3(0.0);
+      for (int k = 0; k < 2; k++) { int i = q * 2 + k; vec3 a = uTri[3 * i], b = uTri[3 * i + 1], c = uTri[3 * i + 2]; float w = coneTri(p, R, a, b, c, rg, t); if (w > 0.001) { sh += rtShadeBez(q < 2 ? uSailCol : uBalCol, normalize(cross(b - a, c - a)), R, keyDir, keyCol, amb) * w; cv += w; } }
       if (cv > 0.001) { sh /= cv; cv = min(cv, 1.0); col = col * (1.0 - cv) + sh * cv; al = cv + al * (1.0 - cv); }
     }
     float mr = 0.075 * uBoatK, mg = mr + rg * length(0.5 * (uMastA + uMastB) - p) * 0.5, tm = rayCapsule(p, R, uMastA, uMastB, mg);

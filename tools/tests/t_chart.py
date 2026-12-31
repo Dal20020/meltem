@@ -36,7 +36,7 @@ with sync_playwright() as p:
     check('harita kapandı, hedef satırı göründü', pg.evaluate("document.getElementById('chart').hidden && document.getElementById('navline').textContent.indexOf('Hydra') === 0"), pg.evaluate("document.getElementById('navline').textContent"))
     pg.screenshot(path='/home/claude/sailtest/ch_hud2.png', timeout=300000)
     # kayan merkez: güneye doğru uzun seyir (rota tutucu ile); mutlak konum sıçramamalı
-    r = pg.evaluate("""() => { const G = __sim, s = G.s, D = Math.PI / 180; s.autoMain = s.autoJib = s.autoTune = true;
+    r = pg.evaluate("""() => { const G = __sim, s = G.s, D = Math.PI / 180; s.autoMain = s.autoJib = s.autoTune = true; s.autoDumen = false; G.pilot = null;      // dümeni sınama tutuyor
       const a0 = G.abs(), o0 = [G.org.x, G.org.z]; let jumps = 0, maxStep = 0, rebases = 0, prev = G.abs(), po = G.org.x + ',' + G.org.z, maxLocal = 0;
       for (let i = 0; i < 12000; i++) { const e = Math.atan2(Math.sin(200 * D - s.psi), Math.cos(200 * D - s.psi)); G.setRudder(Math.max(-1, Math.min(1, 3.5 * (Math.max(-0.4, Math.min(0.4, 1.3 * e)) - s.om)))); G.ff(1 / 30);
         const a = G.abs(), st = Math.hypot(a[0] - prev[0], a[1] - prev[1]); maxStep = Math.max(maxStep, st); if (st > 0.6) jumps++; prev = a; maxLocal = Math.max(maxLocal, Math.abs(s.x), Math.abs(s.z)); const o = G.org.x + ',' + G.org.z; if (o !== po) { rebases++; po = o; } }

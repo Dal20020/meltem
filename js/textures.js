@@ -599,6 +599,47 @@ export function makeSailTex(kind, back = false, des = null) {
   return { map, normal };
 }
 
+// Balon bezi: ince naylon, tepeden ve iki alt köşeden açılan dilimler (üç radyal kesim), ortada enine panolar. Her teknenin rengi ve deseni ayrıdır.
+// Doku: x etek boyunca (0: ilk köşe, 1: öbür köşe), y tepeden eteğe. o: { etek, orsa, renk: [a, b, c], desen }
+export function makeBalonTex(o) {
+  const W = 512, H = 1024, c = canvas(W, H), g = c.getContext('2d'), hc = canvas(W, H), hg = hc.getContext('2d'), [A, B, C] = o.renk, rng = mulberry32(91), px = W / o.etek, py = H / (o.orsa * 1.1);      // px, py: metre başına piksel (şekiller yelkende bozulmasın)
+  hg.fillStyle = '#808080'; hg.fillRect(0, 0, W, H); const y1 = 0.36, y2 = 0.64, DN = o.desen, GN = 10;
+  const pol = (renk, p) => { g.fillStyle = renk; g.beginPath(); p.forEach(([x, y], i) => (i ? g.lineTo(x * W, y * H) : g.moveTo(x * W, y * H))); g.closePath(); g.fill(); };
+  const tepe = (k) => ({ radyal: k % 2 ? B : A, dilim: k % 2 ? B : A, serit: k % 2 ? B : A, capraz: A, dalga: k % 3 === 1 ? C : A, simsek: A, yildiz: A, kusak: A, gunes: k % 2 ? C : A, ok: k % 2 ? A : A }[DN]);
+  const orta = (j) => ({ radyal: B, dilim: null, serit: j % 2 ? B : C, capraz: B, dalga: B, simsek: A, yildiz: A, kusak: B, gunes: C, ok: A }[DN]);
+  const kose = (k, sag) => ({ radyal: k % 2 ? B : C, dilim: null, serit: k % 2 ? C : B, capraz: sag ? A : C, dalga: k % 2 ? A : B, simsek: C, yildiz: k % 2 ? B : C, kusak: C, gunes: k % 2 ? A : B, ok: B }[DN]);
+  for (let k = 0; k < GN; k++) pol(tepe(k), [[k / GN, 0], [(k + 1) / GN + 0.002, 0], [(k + 1) / GN + 0.002, y1 + 0.002], [k / GN, y1 + 0.002]]);
+  for (let j = 0; j < 4; j++) { const r = orta(j); if (r) pol(r, [[0, lerpS(y1, y2, j / 4)], [1, lerpS(y1, y2, j / 4)], [1, lerpS(y1, y2, (j + 1) / 4) + 0.002], [0, lerpS(y1, y2, (j + 1) / 4) + 0.002]]); }
+  const F = [[0, y2], [0.13, y2], [0.26, y2], [0.39, y2], [0.5, y2], [0.5, 0.76], [0.5, 0.88], [0.5, 1]];
+  for (let k = 0; k < F.length - 1; k++) for (const sag of [false, true]) { const r = kose(k, sag), M = (p) => (sag ? [1 - p[0], p[1]] : p); if (r) pol(r, [M([0, 1]), M(F[k]), M(F[k + 1])]); }
+  if (DN === 'dilim') for (let k = 0; k < GN; k++) pol(k % 2 ? B : A, [[k / GN, 0], [(k + 1) / GN + 0.002, 0], [(k + 1) / GN + 0.002, 1], [k / GN, 1]]);
+  // --- desen: büyük, uzaktan okunan biçimler (metre ölçüsünde çizilir) ---
+  const ciz = (x, y, f) => { g.save(); g.translate(x * W, y * H); g.scale(px, py); f(g); g.restore(); }, R = o.etek;
+  if (DN === 'dilim') ciz(0.5, 0.52, (q) => { q.fillStyle = B; q.beginPath(); q.arc(0, 0, R * 0.17, 0, 7); q.fill(); q.fillStyle = C; q.beginPath(); for (let i = 0; i < 16; i++) { const a = i / 16 * 6.2832 - 1.5708, r = R * (i % 2 ? 0.065 : 0.15); q.lineTo(Math.cos(a) * r, Math.sin(a) * r); } q.fill(); });
+  if (DN === 'yildiz') ciz(0.5, 0.50, (q) => { q.fillStyle = B; q.beginPath(); for (let i = 0; i < 10; i++) { const a = i / 10 * 6.2832 - 1.5708, r = R * (i % 2 ? 0.115 : 0.29); q.lineTo(Math.cos(a) * r, Math.sin(a) * r); } q.fill(); });
+  if (DN === 'gunes') ciz(0.5, 0.60, (q) => { q.fillStyle = A; for (let i = 0; i < 18; i++) { const a = i / 18 * 6.2832, d = 0.075; q.beginPath(); q.moveTo(Math.cos(a - d) * R * 0.25, Math.sin(a - d) * R * 0.25); q.lineTo(Math.cos(a) * R * 0.40, Math.sin(a) * R * 0.40); q.lineTo(Math.cos(a + d) * R * 0.25, Math.sin(a + d) * R * 0.25); q.fill(); } q.beginPath(); q.arc(0, 0, R * 0.22, 0, 7); q.fill(); });
+  if (DN === 'capraz') { pol(A, [[0, 0.62], [1, 0.30], [1, 0.62], [0, 0.94]]); pol(C, [[0, 0.70], [1, 0.38], [1, 0.45], [0, 0.77]]); }
+  if (DN === 'simsek') { pol(B, [[0.62, 0], [0.86, 0], [0.55, 0.36], [0.80, 0.36], [0.22, 1], [0.42, 0.52], [0.16, 0.52]]); pol(C, [[0.89, 0], [0.93, 0], [0.63, 0.345], [0.59, 0.345]]); }
+  if (DN === 'ok') { for (let k = 0; k < 3; k++) { const y = 0.30 + k * 0.17, d = 0.085; pol(k === 1 ? C : B, [[0, y], [0.5, y + 0.20], [1, y], [1, y + d], [0.5, y + 0.20 + d], [0, y + d]]); } }
+  if (DN === 'kusak') { for (const [y, h2, r] of [[0.355, 0.012, '#c9a24a'], [0.632, 0.012, '#c9a24a']]) { g.fillStyle = r; g.fillRect(0, y * H, W, h2 * H); } ciz(0.5, 0.50, (q) => { for (const [n, r0, r1, kay, renk] of [[4, 0.045, 0.125, 0.7854, C], [4, 0.045, 0.19, 0, A]]) { q.fillStyle = renk; q.beginPath(); for (let i = 0; i < n * 2; i++) { const a = i / (n * 2) * 6.2832 - 1.5708 + kay, r = R * (i % 2 ? r0 : r1); q.lineTo(Math.cos(a) * r, Math.sin(a) * r); } q.fill(); } q.strokeStyle = '#c9a24a'; q.lineWidth = R * 0.008; q.beginPath(); q.arc(0, 0, R * 0.145, 0, 7); q.stroke(); }); }      // pusula gülü
+  if (DN === 'dalga') { for (let k = 0; k < 3; k++) { g.fillStyle = [C, A, '#2f6f9c'][k]; g.beginPath(); g.moveTo(0, H); for (let x = 0; x <= W; x += 8) g.lineTo(x, H * (0.60 + k * 0.115) + Math.sin(x / W * 6.2832 * 1.5 + k * 1.9) * H * 0.028); g.lineTo(W, H); g.fill(); } }
+  if (DN === 'radyal') ciz(0.5, 0.50, (q) => { q.strokeStyle = A; q.lineWidth = R * 0.030; q.lineCap = 'round'; for (let k = 0; k < 2; k++) { q.beginPath(); q.moveTo(-R * 0.20, R * (0.03 + k * 0.085)); q.quadraticCurveTo(-R * 0.06, R * (-0.11 + k * 0.085), R * 0.05, R * (-0.01 + k * 0.085)); q.quadraticCurveTo(R * 0.12, R * (0.05 + k * 0.085), R * 0.21, R * (-0.02 + k * 0.085)); q.stroke(); } });
+  // --- dikişler: üst üste binen iki kat naylon ışığı daha az geçirir (koyu ince bant) ---
+  const dik = (p, q, w = 3) => { g.strokeStyle = 'rgba(20,20,24,0.20)'; g.lineWidth = w; g.beginPath(); g.moveTo(p[0] * W, p[1] * H); g.lineTo(q[0] * W, q[1] * H); g.stroke(); g.strokeStyle = 'rgba(255,255,255,0.16)'; g.lineWidth = 1; g.beginPath(); g.moveTo(p[0] * W + 1.6, p[1] * H + 1.6); g.lineTo(q[0] * W + 1.6, q[1] * H + 1.6); g.stroke(); hg.strokeStyle = '#9c9c9c'; hg.lineWidth = w + 1; hg.beginPath(); hg.moveTo(p[0] * W, p[1] * H); hg.lineTo(q[0] * W, q[1] * H); hg.stroke(); };
+  for (let k = 1; k < GN; k++) dik([k / GN, 0], [k / GN, y1]); for (let j = 0; j <= 4; j++) dik([0, lerpS(y1, y2, j / 4)], [1, lerpS(y1, y2, j / 4)]); for (const f of F.slice(1)) { dik([0, 1], f); dik([1, 1], [1 - f[0], f[1]]); } dik([0.5, y2], [0.5, 1]);
+  // köşe takviyeleri ve yaka bantları
+  g.fillStyle = 'rgba(20,20,24,0.16)'; for (let k = 0; k < 4; k++) { const r = 1 - k * 0.22; for (const [x, y, sx, sy] of [[0, H, 1, -1], [W, H, -1, -1]]) { g.beginPath(); g.moveTo(x, y); g.lineTo(x + sx * 78 * r, y); g.lineTo(x + sx * 52 * r, y + sy * 62 * r); g.lineTo(x, y + sy * 96 * r); g.fill(); } g.fillRect(0, 0, W, 46 * r); }
+  g.strokeStyle = 'rgba(16,16,20,0.42)'; g.lineWidth = 7; g.strokeRect(0, 0, W, H); hg.strokeStyle = '#a8a8a8'; hg.lineWidth = 7; hg.strokeRect(0, 0, W, H);
+  // --- buruşukluk: torbada katlanan ince naylonun kırıkları ve köşelerden yayılan yük çizgileri ---
+  for (let i = 0; i < 2600; i++) { const x = rng() * W, y = rng() * H, a = rng() * 6.283, l = 5 + rng() * 26; hg.strokeStyle = `rgba(${rng() < 0.5 ? '176,176,176' : '84,84,84'},0.20)`; hg.lineWidth = 1 + rng() * 2; hg.beginPath(); hg.moveTo(x, y); hg.lineTo(x + Math.cos(a) * l, y + Math.sin(a) * l * 1.3); hg.stroke(); }
+  for (let i = 0; i < 90; i++) { const s = i % 3, x = s === 0 ? 0 : s === 1 ? W : W / 2 + (rng() - 0.5) * W * 0.6, y = s === 2 ? 0 : H, a = s === 0 ? -rng() * 1.5 : s === 1 ? Math.PI + rng() * 1.5 : 1.57 + (rng() - 0.5) * 0.7, l = 90 + rng() * 330; hg.strokeStyle = `rgba(${rng() < 0.5 ? '180,180,180' : '80,80,80'},0.24)`; hg.lineWidth = 2.5; hg.beginPath(); hg.moveTo(x, y); hg.lineTo(x + Math.cos(a) * l, y + Math.sin(a) * l); hg.stroke(); }
+  for (let i = 0; i < 5000; i++) { g.fillStyle = `rgba(${rng() < 0.5 ? '255,255,255' : '0,0,0'},0.028)`; g.fillRect(rng() * W, rng() * H, 1 + rng() * 7, 1); }
+  const map = colorTex(c); map.flipY = true; const normal = heightToNormal(canvasHeight(hc), W, H, 1.5, false); normal.flipY = true;
+  // ortalama renk (yansımada ve güverteye seken ışıkta kullanılır)
+  const k = canvas(8, 8), q = k.getContext('2d'); q.drawImage(c, 0, 0, 8, 8); const d = q.getImageData(0, 0, 8, 8).data, ort = [0, 0, 0]; for (let i = 0; i < 64; i++) for (let j = 0; j < 3; j++) ort[j] += Math.pow(d[i * 4 + j] / 255, 2.2) / 64;
+  return { map, normal, ort };
+}
+
 // Halat: çift örgü kılıf. fleck verilirse renkli izleyici iplikler eklenir.
 // güneş paneli: lacivert-siyah gözeler, ince gümüş hatlar, yatay toplayıcı çubuklar
 export function makeSolarTex() {

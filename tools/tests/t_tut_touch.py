@@ -39,7 +39,7 @@ with sync_playwright() as p:
     ok('bilgi kartında halat oynamaz', abs(v1-v0)<1e-6, f'{v0:.2f}->{v1:.2f}')
     pg.click('#l-next'); run(4)
     s1=st(); ok('2. adım: ekranı sürükle', s1['st']==1 and not s1['next'] and s1['show'], s1['do'])
-    ok('sürükleme işareti görünüyor', ev("getComputedStyle(document.getElementById('swipe')).display")=='block')
+    ok('sürükleme işareti görünüyor', ev("getComputedStyle(document.getElementById('swipe')).display") in ('block', 'flex'))
     # tuvali sürükle
     pg.mouse.move(195, 420); pg.mouse.down()
     for i in range(1,12): pg.mouse.move(195+i*16, 420); run(1)
@@ -50,9 +50,9 @@ with sync_playwright() as p:
     cls=ev("document.querySelector('.rope[data-line=mainP]').className"); ok('ana ıskota şeridi vurgulu, yukarı oklu, hedef çizgili', 'hl' in cls and 'up' in cls and 'goal' in cls, cls)
     ok('iki ana ıskota birlikte vurgulu', 'hl' in ev("document.querySelector('.rope[data-line=mainS]').className"))
     ok('ekranda dört ana halat', ev("[...document.querySelectorAll('#strips .rope')].filter((e) => e.offsetParent).map((e) => e.dataset.line).join()")=='mainP,mainS,jibP,jibS')
-    ok('öbür şerit soluk', float(ev("getComputedStyle(document.querySelector('.rope[data-line=jibP]')).opacity"))<0.5)
+    ok('öbür şerit soluk', float(ev("getComputedStyle(document.querySelector('#strips .rope[data-line=jibP]')).opacity"))<0.5)
     # kilitli şerit: flok
-    j0=ev("__sim.s.L.jibP"); drag('.rope[data-line=jibP]', 60); j1=ev("__sim.s.L.jibP"); ok('kilitli halat (flok) çekilemez', abs(j1-j0)<1e-6)
+    j0=ev("__sim.s.L.jibP"); drag('#strips .rope[data-line=jibP]', 60); j1=ev("__sim.s.L.jibP"); ok('kilitli halat (flok) çekilemez', abs(j1-j0)<1e-6)
     run(6); ok('kilitli halata dokununca uyarı', 'Şimdi sıra' in ev("document.getElementById('toast').textContent"), ev("document.getElementById('toast').textContent"))
     # dümen kilitli
     drag('#tiller', 0, dx=80); ok('dümen kilitli', abs(ev("__sim.s.rudderCmd"))<1e-6)
@@ -89,7 +89,7 @@ with sync_playwright() as p:
     ok('1. ders tamam işaretli, 2. ders şimdiki', ev("document.querySelectorAll('#d-list .ders')[0].classList.contains('done') && document.querySelectorAll('#d-list .ders')[1].classList.contains('cur')"))
     ev("document.querySelectorAll('#d-list .ders')[5].click()"); run(8)
     s10=st(); ok('listeden 6. derse geçildi (Ana ıskota), tekne seyirde', s10['ch']==5 and s10['st']==0 and not ev("__sim.s.moored") and ev("__sim.s.sog")>2, s10['do'])
-    ok('dümen mürettebatta yazısı', ev("getComputedStyle(document.getElementById('t-crew')).display")=='block')
+    ok('dümen mürettebatta yazısı', ev("getComputedStyle(document.getElementById('t-crew')).display") in ('block', 'flex'))
     twa0=ev("__sim.s.twa"); ev("__sim.ff(8)"); ok('dümenci rotayı tutuyor', abs(abs(ev("__sim.s.twa"))*57.3-90)<8, ev("__sim.s.twa")*57.3)
     # Eğitimi kapat
     pg.click('#l-menu'); run(3); pg.click('#l-skip'); run(8)

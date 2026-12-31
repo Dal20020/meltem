@@ -3,6 +3,7 @@
 import { THREE, U, lerp, clamp, smoothstep, placeBetween } from './lib.js';
 import { RIG, deckY } from './boatmodel.js';
 import { sOfZ, sheerY, halfBeam, zOfS } from './hull.js';
+import { createBalon } from './balonciz.js';
 import { REEF_MARK, sheetToBoomDeg, BOAT, B0, DEG } from './physics.js';
 
 const sub = (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
@@ -164,6 +165,7 @@ export function createRig(model, scene) {
     reef1: new Rope(root, M.rope.reef1, 0.004, 4), reef2: new Rope(root, M.rope.reef2, 0.004, 4),
     cunn: new Rope(root, M.rope.vang, 0.004, 2), out: new Rope(root, M.rope.plain, 0.004, 2),
     back: [new Rope(root, M.rope.back, 0.005, 2), new Rope(root, M.rope.back, 0.005, 2)],
+    balP: new Rope(root, M.rope.balP, 0.006, 24), balS: new Rope(root, M.rope.balS, 0.006, 24), balH: new Rope(root, M.rope.halyard, 0.005, 2), tackR: new Rope(root, M.rope.back, 0.005, 3),
     furl: new Rope(root, M.rope.furl, 0.004, 12), trav: new Rope(root, M.rope.trav, 0.004, 4),
     moor: new Rope(scene, M.rope.plain, 0.009, 12),
   };
@@ -224,9 +226,10 @@ export function createRig(model, scene) {
   const boomPt = (dist, dy, o) => { const h = Math.cos(st.lift) * dist; o[0] = RIG.goose[0] + Math.sin(st.boom) * h; o[1] = RIG.goose[1] + dy + Math.sin(st.lift) * dist; o[2] = RIG.goose[2] + Math.cos(st.boom) * h; return o; };
   const deckFloor = (x, z) => deckY(clamp(sOfZ(z), 0.01, 0.98), x) + 0.012;
   let mooringWorld = null;
+  const balon = createBalon(model, root, R, P);
 
   const rig = {
-    st, boom, main, jib, P, ropes: R,
+    st, boom, main, jib, P, ropes: R, balon,
     setMooring(v) { mooringWorld = v; },
     update(s, dt, t, wx) {
       const Ln = s.L;
@@ -254,7 +257,7 @@ export function createRig(model, scene) {
       const tri = U.uTri.value, put = (i, a) => tri[i].set(a[0], a[1], a[2]).applyMatrix4(wx);
       put(0, mLoc[0]); put(1, mLoc[1]); put(2, mLoc[2]); put(3, mLoc[0]); put(4, mLoc[3]); put(5, mLoc[2]);
       put(6, jLoc[0]); put(7, jLoc[1]); put(8, jLoc[2]); put(9, jLoc[0]); put(10, jLoc[3]); put(11, jLoc[2]);
-      U.uSailUp.value.set(Ln.halyard > 0.12 ? 1 : 0, st.out > 0.12 ? 1 : 0);
+      U.uSailUp.value.x = Ln.halyard > 0.12 ? 1 : 0; U.uSailUp.value.y = st.out > 0.12 ? 1 : 0; balon.update(s, dt, t, put);
       U.uMastA.value.set(...RIG.mastFoot).applyMatrix4(wx); U.uMastB.value.set(...RIG.mastTop).applyMatrix4(wx);
       boomPt(0, 0, tmp); U.uBoomA.value.set(tmp[0], tmp[1], tmp[2]).applyMatrix4(wx);
       boomPt(RIG.boomLen, 0, tmp); U.uBoomB.value.set(tmp[0], tmp[1], tmp[2]).applyMatrix4(wx);
@@ -297,8 +300,8 @@ export function createRig(model, scene) {
         r.commit(n);
       }
       // gönder: direkteki halkadan ıskota yakasına; üst baskı yukarıdan, alt baskı başüstünden tutar
-      const gv = !!s.gonder && jibUp; gonder.visible = gUc.visible = R.gUst.mesh.visible = R.gAlt.mesh.visible = gv;
-      if (gv) { const a = [0, RIG.mastFoot[1] + 1.30 / ky, RIG.mastFoot[2] - 0.10], e = clew, m = L('gonder'); placeBetween(gonder, ...a, ...e, 0.026); placeBetween(gUc, lerp(a[0], e[0], 0.955), lerp(a[1], e[1], 0.955), lerp(a[2], e[2], 0.955), ...e, 0.034); m[0] = (a[0] + e[0]) / 2; m[1] = (a[1] + e[1]) / 2; m[2] = (a[2] + e[2]) / 2;
+      const bg = balon.gonder(s), gv = !!bg || (!!s.gonder && jibUp); gonder.visible = gUc.visible = R.gUst.mesh.visible = R.gAlt.mesh.visible = gv;
+      if (gv) { const a = bg ? bg[0] : [0, RIG.mastFoot[1] + 1.30 / ky, RIG.mastFoot[2] - 0.10], e = bg ? bg[1] : clew, m = L('gonder'); placeBetween(gonder, ...a, ...e, 0.026); placeBetween(gUc, lerp(a[0], e[0], 0.955), lerp(a[1], e[1], 0.955), lerp(a[2], e[2], 0.955), ...e, 0.034); m[0] = (a[0] + e[0]) / 2; m[1] = (a[1] + e[1]) / 2; m[2] = (a[2] + e[2]) / 2;
         const u = RIG.mp(0.52), o = [lerp(a[0], e[0], 0.9), lerp(a[1], e[1], 0.9) + 0.02, lerp(a[2], e[2], 0.9)]; R.gUst.set(0, u[0], u[1], u[2] - 0.08); R.gUst.setP(1, o); R.gUst.commit(2); const z = zOfS(0.80); R.gAlt.set(0, 0, deckFloor(0, z) + 0.02, z); R.gAlt.setP(1, o); R.gAlt.commit(2); }
       // mandar: direk tepesi makarası -> mandar yakası
       const head = mainUp ? mainPoint(0.02, 1, st, L('head')) : cp(L('head'), [RIG.mainTack[0], RIG.mainTack[1] + 0.25, RIG.mainTack[2] + 0.06]);
@@ -378,7 +381,7 @@ export function createRig(model, scene) {
       for (const wh of model.wheels) wh.rotation.z = -s.rudder * 2.4;          // simit: bir yandan öbür yana bir buçuk tur
     },
     // tekne değişirken: sahneye doğrudan eklenenleri ve bu armaya özgü malzemeyi bırak (gerisi tekne kökünün altında)
-    dispose() { scene.remove(R.moor.mesh); R.moor.geo.dispose(); ttMat.dispose(); },
+    dispose() { scene.remove(R.moor.mesh); R.moor.geo.dispose(); ttMat.dispose(); balon.dispose(); },
     // eğitim: adı verilen halatları parlat ve kalınlaştır (uzaktan seçilsin); null ile eski hâline döner
     highlight(keys, rad = 0.017) {
       const sig = keys ? keys.join() + '|' + rad.toFixed(3) : '';
@@ -397,7 +400,7 @@ export function createRig(model, scene) {
       return out.set(a[0], a[1], a[2]).applyMatrix4(root.matrixWorld);
     },
   };
-  const HL = { mainSheet: [...R.anaP, R.anaKP, ...R.anaS, R.anaKS], mainP: [...R.anaP, R.anaKP], mainS: [...R.anaS, R.anaKS], preventer: [R.prev], vang: R.vang, jibP: [R.jibP], jibS: [R.jibS], halyard: [R.halUp, R.halDeck], reef1: [R.reef1], reef2: [R.reef2],
+  const HL = { mainSheet: [...R.anaP, R.anaKP, ...R.anaS, R.anaKS], mainP: [...R.anaP, R.anaKP], mainS: [...R.anaS, R.anaKS], preventer: [R.prev], balMandar: [R.balH], balP: [R.balP], balS: [R.balS], gonUst: [R.gUst], gonAlt: [R.gAlt], tack: [R.tackR], vang: R.vang, jibP: [R.jibP], jibS: [R.jibS], halyard: [R.halUp, R.halDeck], reef1: [R.reef1], reef2: [R.reef2],
     cunningham: [R.cunn], outhaul: [R.out], backstay: R.back, furl: [R.furl], traveler: [R.trav], moor: [R.moor] };
   let hlSig = '';
   const STATIC = {

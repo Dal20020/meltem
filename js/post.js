@@ -131,8 +131,8 @@ void main() {
       vec3 oc = uBoatSphere.xyz - uKeyDir * 30.0 - uCamPos; float tca = dot(oc, rd);
       if (dot(oc, oc) - tca * tca < 48.0 * 48.0) {
         float lost = 0.0;
-        for (int i = 0; i < 4; i++) {
-          if ((i < 2 && uSailUp.x < 0.5) || (i >= 2 && uSailUp.y < 0.5)) continue;
+        for (int i = 0; i < 6; i++) {
+          if ((i < 2 ? uSailUp.x : i < 4 ? uSailUp.y : uSailUp.z) < 0.5) continue;
           vec2 sp = shadowSpan(uCamPos, rd, uTri[3 * i], uTri[3 * i + 1], uTri[3 * i + 2], uKeyDir, tV);
           if (sp.y > sp.x) { float tm = 0.5 * (sp.x + sp.y); lost += fogBank(uCamPos + rd * tm) * (sp.y - sp.x) * exp(-uFog.z * covAvg * tm * 0.5); }
         }
