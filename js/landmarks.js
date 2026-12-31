@@ -89,6 +89,7 @@ export function createLandmarks(geo, scene) {
     if (M.ayakta > 0.85) box(M.x, top, M.z, M.L * 0.66, M.H * 0.85, M.W * 0.5, yaw, mar, 3);             // iç yapı (sella) duvarları
   };
   for (const M of geo.marks) {
+    if (M.tur === 'saat kulesi' || M.tur === 'çan kulesi' || M.tur === 'değirmen') continue;      // bunlar artık kasaba planındadır (js/anit.js)
     const g = ground(M.x, M.z);
     if (M.tur === 'tapınak') temple(M);
     else if (M.tur === 'sütun') { box(M.x, g - 0.8, M.z, 6, 1.6, 5, 0.3, [0.5, 0.47, 0.4], 3); cyl(M.x, g + 0.8, M.z, 1.3, M.H, COL.mermer, 4); }

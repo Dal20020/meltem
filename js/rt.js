@@ -56,6 +56,14 @@ float rayTri(vec3 ro, vec3 rd, vec3 a, vec3 b, vec3 c, out float e) {
   e = min(v, 1.0 - u - v);
   return t > 1e-3 ? t : -1.0;
 }
+// Pürüzlü yansıma: piksel altında kalan çırpıntı yansıyan ışını bir koni kadar dağıtır. Koninin üçgeni ne kadar örttüğü, isabet noktasının
+// kenarlara uzaklığından bulunur; rastgele ışın yoktur, sudaki yelken yansıması karıncalanmaz. rg: eğim dağılımının genişliği.
+float coneTri(vec3 ro, vec3 rd, vec3 a, vec3 b, vec3 c, float rg, out float t) {
+  vec3 e1 = b - a, e2 = c - a, N = cross(e1, e2); float A2 = max(dot(N, N), 1e-6), dn = dot(N, rd); t = -1.0; if (abs(dn) < 1e-6) return 0.0;
+  t = dot(N, a - ro) / dn; if (t < 1e-3) return 0.0;
+  vec3 q = ro + rd * t - a; float A = sqrt(A2), wc = dot(cross(e1, q), N) / A2, wb = dot(cross(q, e2), N) / A2;
+  float d = min(min(wc * A / length(e1), wb * A / length(e2)), (1.0 - wb - wc) * A / length(e2 - e1)), k = 0.012 + rg * t * 1.5, ri = A / (length(e1) + length(e2) + length(e2 - e1)); return smoothstep(-k, k, d) * min(1.0, 2.0 * ri / k);      // koni üçgenden büyükse örtme payı küçülür (ışık çoğalmaz)
+}
 float rayCapsule(vec3 ro, vec3 rd, vec3 pa, vec3 pb, float r) {
   vec3 ba = pb - pa, oa = ro - pa;
   float baba = dot(ba, ba), bard = dot(ba, rd), baoa = dot(ba, oa), rdoa = dot(rd, oa), oaoa = dot(oa, oa);
@@ -119,26 +127,24 @@ vec3 rtShadeSail(vec3 n, vec3 rd, vec3 keyDir, vec3 keyCol, vec3 amb) {
   // dolaylı ışık: düşey yüzey ufuk parlaklığını ve denizden/güverteden seken ışığı da alır (doğrudan görünümle aynı düzey)
   return uSailCol * (keyCol * (max(ndl, 0.0) * 0.30 + max(-ndl, 0.0) * 0.11 + 0.05) + amb * 1.5);
 }
-// en yakın kesişim: rgb = ışıma, a = isabet
-vec4 rtTrace(vec3 p, vec3 R, vec3 keyDir, vec3 keyCol, vec3 amb) {
+// yansıyan ışın: rgb = örtme oranıyla çarpılmış ışıma, a = örtme oranı. rg: yansıtan yüzeyin pürüzü (0 ayna)
+vec4 rtTrace(vec3 p, vec3 R, vec3 keyDir, vec3 keyCol, vec3 amb, float rg) {
   if (uRTOn < 0.5) return vec4(0.0);
-  float tBest = 1e9; vec3 col = vec3(0.0); float e;
+  float tBest = 1e9, al = 0.0; vec3 col = vec3(0.0);
   if (rtNearBoat(p, R, 0.0)) {
-    for (int i = 0; i < 4; i++) {
-      if (i < 2 && uSailUp.x < 0.5) continue;
-      if (i >= 2 && uSailUp.y < 0.5) continue;
-      vec3 a = uTri[3 * i], b = uTri[3 * i + 1], c = uTri[3 * i + 2];
-      float t = rayTri(p, R, a, b, c, e);
-      if (t > 0.0 && t < tBest) { tBest = t; col = rtShadeSail(normalize(cross(b - a, c - a)), R, keyDir, keyCol, amb); }
+    for (int q = 0; q < 2; q++) {
+      if ((q == 0 ? uSailUp.x : uSailUp.y) < 0.5) continue; float cv = 0.0, t; vec3 sh = vec3(0.0);
+      for (int k = 0; k < 2; k++) { int i = q * 2 + k; vec3 a = uTri[3 * i], b = uTri[3 * i + 1], c = uTri[3 * i + 2]; float w = coneTri(p, R, a, b, c, rg, t); if (w > 0.001) { sh += rtShadeSail(normalize(cross(b - a, c - a)), R, keyDir, keyCol, amb) * w; cv += w; } }
+      if (cv > 0.001) { sh /= cv; cv = min(cv, 1.0); col = col * (1.0 - cv) + sh * cv; al = cv + al * (1.0 - cv); }
     }
-    float tm = rayCapsule(p, R, uMastA, uMastB, 0.075 * uBoatK);
-    if (tm > 0.0 && tm < tBest) { tBest = tm; col = vec3(0.60, 0.62, 0.66) * (keyCol * 0.14 + amb * 1.4); }
+    float mr = 0.075 * uBoatK, mg = mr + rg * length(0.5 * (uMastA + uMastB) - p) * 0.5, tm = rayCapsule(p, R, uMastA, uMastB, mg);
+    if (tm > 0.0) { float w = min(1.0, 1.4 * mr / mg); col = col * (1.0 - w) + vec3(0.60, 0.62, 0.66) * (keyCol * 0.14 + amb * 1.4) * w; al = w + al * (1.0 - w); }
     vec3 n; vec3 lo = (uBoatInv * vec4(p, 1.0)).xyz, ld = mat3(uBoatInv) * R;
     float th = rayEllipsoid(lo, ld, uHullC, uHullR, n);
     if (th > 0.0 && th < tBest) {
       tBest = th; vec3 hp = lo + ld * th; vec3 nw = normalize(n * mat3(uBoatInv));         // tekne eksenlere göre farklı ölçeklenmiş olabilir: normal ters devrikle döner
       vec3 alb = hp.y > 0.16 ? uHullCol : vec3(0.05, 0.09, 0.17);                         // borda boyası, altında su hattı şeridi
-      col = alb * (keyCol * (max(dot(nw, keyDir), 0.0) * 0.30 + 0.05) + amb * 1.5);
+      col = alb * (keyCol * (max(dot(nw, keyDir), 0.0) * 0.30 + 0.05) + amb * 1.5); al = 1.0;
     }
   }
   for (int i = 0; i < 6; i++) {
@@ -147,12 +153,12 @@ vec4 rtTrace(vec3 p, vec3 R, vec3 keyDir, vec3 keyCol, vec3 amb) {
     vec3 o = p - s.xyz; float b = dot(o, R), c = dot(o, o) - s.w * s.w, h = b * b - c;
     if (h > 0.0) {
       float t = -b - sqrt(h);
-      if (t > 0.0 && t < tBest) { tBest = t; vec3 n = normalize(o + R * t); col = uObjCol[i] * (keyCol * max(dot(n, keyDir), 0.0) * 0.30 + amb); }
+      if (t > 0.0 && t < tBest) { tBest = t; vec3 n = normalize(o + R * t); col = uObjCol[i] * (keyCol * max(dot(n, keyDir), 0.0) * 0.30 + amb); al = 1.0; }
     }
   }
   float tl = rayCapsule(p, R, uLhA.xyz, uLhB.xyz, uLhA.w);
-  if (tl > 0.0 && tl < tBest) { tBest = tl; col = vec3(0.78, 0.62, 0.58) * (keyCol * 0.14 + amb); }
-  return tBest < 1e8 ? vec4(col, 1.0) : vec4(0.0);
+  if (tl > 0.0 && tl < tBest) { tBest = tl; col = vec3(0.78, 0.62, 0.58) * (keyCol * 0.14 + amb); al = 1.0; }
+  return vec4(col, al);
 }
 // kırılan ışın: su altındaki karina, salma ve bulb. rgb = renk, a = görünürlük
 vec4 rtUnder(vec3 p, vec3 T, vec3 keyCol, vec3 amb) {

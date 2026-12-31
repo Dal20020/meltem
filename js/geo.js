@@ -231,6 +231,16 @@ export function createGeo() {
       }
     });
   }
+  // liman çevresinde kıyı rıhtımdır: yamaç dik olsa da su kenarı düzlenmiş, taş duvarla çevrilmiştir. [yarıçap m] ya da [x, z, yarıçap] listesi;
+  // yalnız yarıçap verilirse liman, kasaba merkezine en yakın kıyıdır. Sonuç yerleşimin kendisine yazılır: liman (nokta), rihtim (daireler)
+  const RIHTIM = { Hydra: [[-3010, 33345, 390]], Kamini: 90, Poros: [[-4080, 16800, 640]], Egina: [[-6290, -10590, 640]], Spetses: [[-30266, 42640, 470], [-29640, 43250, 330]], Perdika: 210, Souvala: 230, 'Agia Marina': 190, Methana: 380, Galatas: 420, Ermioni: 420, 'Skala (Angistri)': 230, 'Megalochori (Angistri)': 160, Salamina: 560, Selinia: 380, Korfos: 260, 'Palaia Epidavros': 300, 'Porto Heli': 460, Lavrio: 620 }, rih = new Uint8Array(NN);
+  for (const t of GEO.yerlesimler) {
+    let L = RIHTIM[t.ad], n = Math.ceil(t.r * 1.2 / cell); const ci = Math.floor((t.x - x0) / cell), cj = Math.floor((t.z - z0) / cell); let bd = 1e9, p = null;
+    for (let j = Math.max(1, cj - n); j <= Math.min(N - 2, cj + n); j++) for (let i = Math.max(1, ci - n); i <= Math.min(N - 2, ci + n); i++) { const k = j * N + i, d = Math.hypot(i - ci, j - cj); if (sd[k] <= 0 && sd[k] > -62 && urbF[k] > 0.05 && d < bd) { bd = d; p = [x0 + (i + 0.5) * cell, z0 + (j + 0.5) * cell]; } }
+    t.liman = Array.isArray(L) ? [L[0][0], L[0][1]] : p; t.rihtim = Array.isArray(L) ? L : L && p ? [[p[0], p[1], L]] : [];
+    if (t.bicem === 'kent' && /Pire|Perama|Faliro|Alimos/.test(t.ad)) { const m = Math.ceil(t.r * 1.15 / cell); for (let j = Math.max(1, cj - m); j <= Math.min(N - 2, cj + m); j++) for (let i = Math.max(1, ci - m); i <= Math.min(N - 2, ci + m); i++) { const k = j * N + i; if (Math.abs(sd[k]) < 80 && (sd[k] > 0 || urbF[k] > 0.05) && Math.hypot(i - ci, j - cj) < m) rih[k] = 2; } }
+    for (const [cx, cz, R] of t.rihtim) { const ai = Math.floor((cx - x0) / cell), aj = Math.floor((cz - z0) / cell), m = Math.ceil(R / cell) + 1; for (let j = aj - m; j <= aj + m; j++) for (let i = ai - m; i <= ai + m; i++) { if (i < 1 || j < 1 || i >= N - 1 || j >= N - 1) continue; const k = j * N + i; if (Math.abs(sd[k]) < 80 && (sd[k] > 0 || urbF[k] > 0.05) && Math.hypot(x0 + (i + 0.5) * cell - cx, z0 + (j + 0.5) * cell - cz) < R) rih[k] = 1; } }
+  }
   const bil = (arr, n, u, v) => { const fx = clamp(u * n - 0.5, 0, n - 1.001), fy = clamp(v * n - 0.5, 0, n - 1.001), xi = fx | 0, yi = fy | 0, tx = fx - xi, ty = fy - yi, o = yi * n + xi; return (arr[o] * (1 - tx) + arr[o + 1] * tx) * (1 - ty) + (arr[o + n] * (1 - tx) + arr[o + n + 1] * tx) * ty; };
 
   // ---- dokular: (yükseklik, kıyı uzaklığı) yarım kayan nokta + (normal, bitki, yerleşim) 8 bit ----
@@ -246,7 +256,8 @@ export function createGeo() {
     // bitki: bölgesel yoğunluk × dağılım gürültüsü; dere boyları ve kuzeye bakan yamaçlar daha yeşil, sarp ve yüksek yerler çıplak
     const north = clamp(gz * 2.2, -0.45, 0.6);
     const vg = land ? clamp((bil(veg, C, (i + 0.5) / N, (j + 0.5) / N) * (0.5 + 1.1 * clamp(half(nB, i, j) * 0.5 + 0.5, 0, 1)) * (1 + north) + 0.5 * dere[k]) * (1 - smoothstep(0.30, 0.58, slope)) * (1 - 0.6 * smoothstep(500, 1000, h[k])), 0, 1) : 0;
-    const ub = land ? (urbF[k] <= 0.05 ? urbF[k] : clamp(urbF[k] * (1 - smoothstep(0.13, 0.36, slope)) * (1 - smoothstep(170, 430, h[k])), 0, 1)) : 0;
+    let ub = land ? (urbF[k] <= 0.05 ? urbF[k] : clamp(urbF[k] * (1 - smoothstep(0.13, 0.36, slope)) * (1 - smoothstep(170, 430, h[k])), 0, 1)) : 0;
+    if (rih[k]) ub = rih[k] === 2 ? 0.95 : 0.60;      // rıhtım; büyük kentte (0,95) düzlük daha geniştir (js/relief.js)
     nrm[k * 4 + 2] = Math.round(vg * 255); nrm[k * 4 + 3] = Math.round(ub * 255);
     l0[k * 2] = toH(h[k]); l0[k * 2 + 1] = toH(clamp(sd[k], -30000, 30000));
   }

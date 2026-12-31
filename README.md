@@ -14,8 +14,9 @@ Sitenin adresini Safari'de aç → Paylaş → Ana Ekrana Ekle → Ekle. Simgede
 - `js/ocean.js`, `js/oceanworker.js`, `js/waves.js`, `js/water.js`: deniz; ayrıntı aşağıda
 - `js/geodem.js`, `js/geodata.js`, `js/geo.js`, `js/terrain.js`, `js/chart.js`: Saronik haritası (ölçülmüş yükseklik, kıyı, arazi, harita ekranı); ayrıntı aşağıda
 - `js/relief.js`, `js/jeo.js`, `js/flora.js`, `js/kiyi.js`, `js/assets.js`: adaların kabartısı, kaya türü ve bitki örtüsü, ağaçlar, kıyı kayaları, doku yükleme; ayrıntı aşağıda
-- `js/prims.js`, `js/town.js`, `js/landmarks.js`: evler, gölge haritası, fenerler ve tapınaklar
-- `assets/`: basılmış bitki, zemin ve kaya dokuları (`tools/assets/` üretir; kaynaklar ve lisanslar `assets/NOTICE.txt`)
+- `js/kasaba.js`, `js/town.js`, `js/prims.js`, `js/anit.js`, `js/sokak.js`: kasaba planı, evler ve yüzleri, anıt yapılar, sokak eşyası ve bağlı tekneler; ayrıntı aşağıda
+- `js/landmarks.js`: fenerler, tapınaklar
+- `assets/`: basılmış bitki, zemin, kaya ve duvar dokuları (`tools/assets/` üretir; kaynaklar ve lisanslar `assets/NOTICE.txt`), kasaba planı `kasaba.json` (`tools/geo/kasaba.py` üretir)
 - `tools/geo/`: harita verisini üreten betikler; `vendor/srtm/NOTICE.txt`: veri kaynakları ve yapılan değişiklikler
 - `vendor/three.module.min.js`: three.js r170 (MIT lisansı: `vendor/THREE-LICENSE.txt`)
 - `sw.js`, `manifest.webmanifest`, `icons/`, `splash/`: ana ekran uygulaması, çevrimdışı önbellek ve güncelleme
@@ -57,6 +58,18 @@ Sitenin adresini Safari'de aç → Paylaş → Ana Ekrana Ekle → Ekle. Simgede
 - Sınırlar yazılı tariflerden çizilmiştir; ölçülmüş bir jeoloji ya da bitki haritası değildir. Kaynaklar: Angiolini ve ark. 1992 ve Stow 1975 (Hydra), volcanodiscovery.com ve topoguide.gr (Methana), users.isc.tuc.gr Savva sayfası (Egina), Lykoudi 2014 (Spetses), Browicz 2001 (Hydra'nın odunsu bitkileri), visitgreece.gr.
 - Ağaçlar ve çalılar Blender'da kurulup altı yönden aydınlatılmış olarak basılır (`tools/assets/trees.py`); oyunda güneşin o anki yönüne göre bu basımlar karıştırılır.
 
+## Kasabalar: sokak, ev, rıhtım
+
+- Plan önceden üretilir (`tools/geo/kasaba.js`, `python3 tools/geo/kasaba.py` ile çalışır, sonuç `assets/kasaba.json`). Her noktada bir ana doğrultu bulunur: kıyıda kıyı boyunca, yamaçta eş yükselti boyunca, düzlükte kasabanın ızgarası. Bu alan boyunca ve ona dik akış çizgileri çekilir: rıhtım yolu, ardında çarşı sokağı, yamacı kuşaklayan sokaklar, onları bağlayan dik ve merdivenli geçitler. Kasabalar arası yollar eğimi ve denizi pahalı sayan en kısa yoldur.
+- Yapılar sokak boyunca iki yana dizilir ve sokağa bakar; eski kasabada bitişik, dışarıda bahçeli ve duvarlıdır. Hiçbiri sokağa, denize ya da başka yapıya binmez. Sokaklar gerçek sokak haritası değildir, dokuyu izleyen kurallarla üretilmiştir; evler tek tek gerçek evler değildir.
+- Her yerin yapı tarzı ayrıdır (`js/town.js`, `STYLES`): Hydra gri taş kaptan konakları ve beyaz evler, araba yok; Poros tepeyi saran beyaz ve boyalı evler; Egina aşı boyası, krem, gül kurusu neoklasik cepheler; Spetses yüksek bahçe duvarlı kaptan evleri; Angistri beyaz beton pansiyonlar; Methana kaplıca kasabası, yer yer kara lav taşı; Salamina ve Galatas apartmanlı kasabalar; Pire'de semt semt dönen ızgarada balkonlu apartman adaları (`js/kasaba.js`).
+- Anıt yapılar (`js/anit.js`): Hydra'nın rıhtımdaki manastırı ve mermer çan kulesi, toplu tabyaları, konakları; Poros saat kulesi; Egina'nın çift kuleli kilisesi; Spetses'in büyük oteli; Angistri'nin mavi kubbeli kilisesi; Methana kaplıcası; kasaba kiliseleri ve şapeller. Genel biçim ve yer gerçeğe göredir, ölçüler yaklaşıktır.
+- Yüzler (`js/prims.js`): pencere, kapı, dükkân ve balkonlar duvarın içine doğru gerçek derinliktedir; bakış ve güneş ışını açıklığın içinde izlenir. Sokak yüzeyi araziye üstten çizilmiş bir sokak haritasından boyanır (`js/terrain.js`): asfalt, düzensiz taş döşeme, badanalı derz, basamak, iri taş rıhtım, avlu, bahçe.
+- Rıhtımda bağlı yelkenliler ve kayıklar, kahve masaları, lambalar, arabalar, insanlar (`js/sokak.js`). Bağlı tekneye değince tekne geri itilir.
+- Denizden görünmeyen yere hiçbir şey kurulmaz: her nokta için deniz üstündeki göze görüş çizgisi hesaplanır (109 m'lik ızgara); tepenin ardında kalan ev, yol ve ağaç yoktur.
+- Suda yansıma (`js/water.js`): yansıyan ışın arazi, yapı ve tekne yükseklik haritalarında yürütülür; çarptığı noktanın rengi bir önceki kareden okunur.
+- Mimari için kaynaklar: visitgreece.gr, greeka.com, poros.gr, aeginagreece.com, greeknewsagenda.gr, protothema.gr (Hydra konakları), ermioni.info ve athensattica.com (Methana), destinationpiraeus.com ve TU Delft (Pire planı).
+
 ## Harita (Saronik Körfezi)
 
 - Koordinat: x doğu, z güney, metre; başlangıç 37,65°K 23,50°D (enine Merkator, WGS84). Oyun alanı 112 × 112 km.
@@ -87,6 +100,7 @@ On tekne `js/boats.js` içinde tanımlıdır: 5,5 m sportif günlük tekne, 6,5 
 - Yatma: doğrultma momenti = deplasman × GZ(φ). GM gövdenin kendi hidrostatiğinden çıkar (su hattı ataleti / deplasman hacmi + hacim merkezi − ağırlık merkezi; ağırlık merkezi safra oranı, salma tipi, borda ve direk yüksekliği, mürettebattan). Geniş modern gövde biçim dengesiyle az yatar; dar klasik gövde çabuk yatar, safrasıyla durur. Küpeşte suya girince biçim dengesi artmayı keser. Tek ayar katsayısı taban teknenin dengesine oturtulmuştur.
 - Dalga: aynı deniz küçük tekne için model ölçüsünde daha büyüktür (Hs / K): küçük tekne daha çok baş kıç vurur, daha sık dalar, dalgada daha çok yol kaybeder; büyük tekne yarıp geçer.
 - Varsayımlar: ağırlık merkezi ve safra dağılımı tahmindir; planya (kayma) modellenmez; çift dümen ve çift salmanın etkisi katsayılarla verilir.
+- Dalgadaki hareket (`js/physics.js`): gövde boyunca on iki kesit; her kesitte suya batan gerçek alan, dalganın basıncı ve suyun hızı ayrı hesaplanır. Dalıp çıkma, baş kıç vurma, savrulma, pruva çarpması ve güverteye su alma buradan doğar; serpinti (`js/particles.js`) pruvanın suya giriş hızından gelir.
 
 ## Eğitim
 

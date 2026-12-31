@@ -14,6 +14,7 @@ import { createTerrain } from './terrain.js';
 import { createRelief, initReliefUniforms, makeRelief } from './relief.js';
 import { loadPixels, loadJSON, arrayTexture, atlasTextures } from './assets.js';
 import { createTowns } from './town.js';
+import { createStreet } from './sokak.js';
 import { createFlora, initFloraUniforms } from './flora.js';
 import { createShore } from './kiyi.js';
 import { createLandmarks } from './landmarks.js';
@@ -66,6 +67,8 @@ async function boot(saved) {
 
   if (!renderer.capabilities.isWebGL2 || !(renderer.extensions.has('EXT_color_buffer_half_float') || renderer.extensions.has('EXT_color_buffer_float'))) throw new Error('Bu cihaz gereken grafik özelliklerini (WebGL2, HDR çizim hedefi) desteklemiyor.');
   renderer.autoClear = false;
+  // Üçgen boyunca sabit değerler (flat) her köşede aynıdır; ilk köşe kuralı Metal'de (iPhone) dizin dizilerinin yeniden yazılmasını önler
+  try { const pv = renderer.getContext().getExtension('WEBGL_provoking_vertex'); if (pv) pv.provokingVertexWEBGL(pv.FIRST_VERTEX_CONVENTION_WEBGL); } catch (e) { /* yoksa da çalışır */ }
   G.shaderErrors = [];
   renderer.debug.onShaderError = (gl, prog, vs, fs) => { G.shaderErrors.push((gl.getProgramInfoLog(prog) || '') + ' | VS ' + (gl.getShaderInfoLog(vs) || '').slice(0, 600) + ' | FS ' + (gl.getShaderInfoLog(fs) || '').slice(0, 900)); };
   initSkyUniforms(); initRTUniforms(); initWaterUniforms(); initPostUniforms();
@@ -79,9 +82,9 @@ async function boot(saved) {
   U.uFoamTex.value = TX.makeFoamTex();
 
   await step('Doğa dokuları yükleniyor…');
-  initReliefUniforms(); initFloraUniforms(); uni('uZemA', null); uni('uZemN', null);
-  const files = await Promise.all([loadPixels('zemin_a.webp'), loadPixels('zemin_h.webp'), loadPixels('zemin_n.webp'), loadPixels('bitki_a.webp'), loadPixels('bitki_b.webp'), loadPixels('bitki_c.webp'), loadJSON('bitki.json'), loadJSON('kaya.json')]);
-  U.uZemA.value = arrayTexture(files[0], 7, { srgb: true, alpha: files[1] }); U.uZemN.value = arrayTexture(files[2], 7, { aniso: 4 });
+  initReliefUniforms(); initFloraUniforms(); uni('uZemA', null); uni('uZemN', null); uni('uYapA', null); uni('uYapN', null); uni('uYolTex', null);
+  const files = await Promise.all([loadPixels('zemin_a.webp'), loadPixels('zemin_h.webp'), loadPixels('zemin_n.webp'), loadPixels('bitki_a.webp'), loadPixels('bitki_b.webp'), loadPixels('bitki_c.webp'), loadJSON('bitki.json'), loadJSON('kaya.json'), loadPixels('yapi_a.webp'), loadPixels('yapi_n.webp'), loadJSON('kasaba.json')]);
+  U.uZemA.value = arrayTexture(files[0], 7, { srgb: true, alpha: files[1] }); U.uZemN.value = arrayTexture(files[2], 7, { aniso: 4 }); U.uYapA.value = arrayTexture(files[8], 4, { srgb: true }); U.uYapN.value = arrayTexture(files[9], 4, { aniso: 4 });
   await step('Harita kuruluyor…');
   const geo = createGeo(); G.geo = geo;
   { const rel = makeRelief(geo); geo.height = (x, z) => rel(x, z)[0]; geo.shore = (x, z) => rel(x, z)[1]; geo.depth = (x, z) => Math.max(0, -rel(x, z)[0]); geo.relief = rel; }
@@ -93,7 +96,7 @@ async function boot(saved) {
   const sky = createSky(renderer); scene.add(sky.mesh); U.uEnvTex.value = sky.envRT.texture;
   const water = createWater(renderer); scene.add(water.mesh);
   const terrain = createTerrain(geo); scene.add(terrain.mesh);
-  const towns = createTowns(geo, scene, renderer), flora = createFlora(geo, scene, files[6], atlasTextures(files[3], files[4], files[5]), towns.hasHouse), shore = createShore(geo, scene, files[7]); towns.flora = flora; files.length = 0;
+  const towns = createTowns(geo, scene, renderer, files[10]), flora = createFlora(geo, scene, files[6], atlasTextures(files[3], files[4], files[5]), towns), shore = createShore(geo, scene, files[7]); towns.flora = flora; towns.sokak = createStreet(geo, scene, towns.plan); files.length = 0;
   const landmarks = createLandmarks(geo, scene);
   const post = createPost(renderer);
   const sun = new THREE.DirectionalLight(0xffffff, 1); scene.add(sun, sun.target);
@@ -201,7 +204,7 @@ async function boot(saved) {
     outPR = Math.min(window.devicePixelRatio || 1, q.pr); maxScale = q.scale; topScale = q.top; dynScale = Math.min(dynScale, maxScale) || maxScale; if (!G.started) dynScale = maxScale;
     if (probing) { outPR = 1; dynScale = 0.5; }
     // çizim yükünün ayrıntı düğmeleri: düzey düştükçe arazi üçgeni, bitki menzili, bulut adımı azalır; ortam kapanması en alt düzeyde kapanır
-    const qn = Math.max(0, Object.keys(QUALITY).indexOf(G.set.quality)); terrain.K = [7.4, 6.6, 5.2][qn]; flora.setRange([1, 0.86, 0.66][qn]); post.ao = qn < 2; U.uKalite.value = qn;
+    const qn = Math.max(0, Object.keys(QUALITY).indexOf(G.set.quality)); terrain.K = [7.4, 6.6, 5.2][qn]; flora.setRange([1, 0.86, 0.66][qn]); towns.setRange([1, 0.86, 0.7][qn]); post.ao = qn < 2; U.uKalite.value = qn;
     U.uVolSteps.value = q.steps; resize();
   }
   function resize() {
@@ -422,6 +425,14 @@ async function boot(saved) {
     // karaya oturma: salma dibe değince tekne durur. Derinlik ölçüm değil: kıyıya uzaklıktan ve kıyının dikliğinden türetilir.
     {
       const ax = s.x + org.x, az = s.z + org.z, fxh = Math.sin(s.psi) * K, fzh = -Math.cos(s.psi) * K, draft = BD.spec.sc - 0.1;
+      // bağlı teknelere değme: iki gövde kapsül gibi ele alınır (uzun eksen doğrusu + yarı en); iç içe girerse geri itilir, yolu kesilir
+      if (towns.sokak && G.t - (G.tkT || -9) > 0.05) {
+        G.tkT = G.t; const La = BD.spec.boy * 0.5, Wa = BD.spec.en * 0.44; for (const t of towns.sokak.yakinTekne(ax, az, La + 38)) {
+          const ux = Math.sin(t[4]), uz = Math.cos(t[4]), Lb = Math.max(0.1, t[3] * 0.5 - t[2] * 0.4), Wb = t[2] * 0.42, La2 = Math.max(0.1, La - Wa); let en = 1e9, px = 0, pz = 0;
+          for (let k = -4; k <= 4; k++) { const qx = ax + fxh * La2 * k / 4, qz = az + fzh * La2 * k / 4, d = clamp((qx - t[0]) * ux + (qz - t[1]) * uz, -Lb, Lb), dx = qx - t[0] - ux * d, dz = qz - t[1] - uz * d, r = Math.hypot(dx, dz); if (r < en) { en = r; px = dx; pz = dz; } }
+          const giris = Wa + Wb - en; if (giris > 0) { const l = Math.max(en, 1e-3), hiz = s.sog; s.x += px / l * Math.min(giris, 1.2); s.z += pz / l * Math.min(giris, 1.2); s.u *= 0.35; s.v *= 0.35; s.om *= 0.5; if (G.t - (G.tkS || -9) > 4 && hiz > 0.25) { G.tkS = G.t; say(hiz > 1.2 ? 'Bağlı tekneye çarptın! Yelkeni boşla, yavaşla.' : 'Bağlı tekneye değdin. Yavaş yanaş.', 'warn', 4); audio.event('thud'); } }
+        }
+      }
       const sdc = geo.shore(ax, az);
       if (sdc < 1.5) {           // karada (kayıttan dönüş, harita değişikliği): en yakın suya çık
         const gx = geo.shore(ax + 8, az) - geo.shore(ax - 8, az), gz = geo.shore(ax, az + 8) - geo.shore(ax, az - 8), gl = Math.hypot(gx, gz) || 1, push = Math.min(60, 4 - sdc);
@@ -640,7 +651,8 @@ async function boot(saved) {
       boostWatch--;
       if (fps < refresh * 0.955) { boostCeil = dynScale; boostCeilT = 240; dynScale = Math.max(maxScale, dynScale - 0.06); resize(); boostWatch = 0; boostT = 0; slowT = fastT = 0; lockT = 2; return; }
     }
-    if (slowT >= 2 && !floor) { ceilS = dynScale; ceilT = 60; dynScale = Math.max(0.42, dynScale - 0.08); resize(); slowT = 0; lockT = 2; }
+    if (slowT >= 2 && !floor) { ceilS = dynScale; ceilT = 60; dynScale = Math.max(0.42, Math.min(dynScale - 0.08, dynScale * Math.sqrt(clamp(fps / (refresh * 0.93), 0.4, 1))));      // hız ne kadar düşükse o kadar büyük adım: birkaç saniyede yerine oturur
+      resize(); slowT = 0; lockT = 2; }
     else if (slowT >= 4 && floor && !G.qualityLock && qi < 2) {
       const pr0 = outPR; G.set.quality = QORDER[qi + 1]; applyQuality(false);
       dynScale = clamp(0.42 * pr0 / outPR, 0.42, maxScale); ceilS = 9; resize(); slowT = 0; lockT = 3;
@@ -672,7 +684,7 @@ async function boot(saved) {
     relief.update(camera.position.x + org.x, camera.position.z + org.z, org, G.manualLoop || !G.ready || relief.cold(camera.position.x + org.x, camera.position.z + org.z));
     flora.update(camera, org, !G.started || G.manualLoop || flora.cold(camera, org));
     shore.update(camera, org, !G.started || G.manualLoop || shore.cold(camera, org));
-    towns.update(G.freeCam ? camera.position.x + org.x : s.x + org.x, G.freeCam ? camera.position.z + org.z : s.z + org.z, org, !G.started || G.manualLoop);
+    towns.update(G.freeCam ? camera.position.x + org.x : s.x + org.x, G.freeCam ? camera.position.z + org.z : s.z + org.z, org, G.manualLoop ? 2 : G.started ? 0 : 1, camera);
     post.begin(camera);
     terrain.update(camera, org);
     water.updateGrid(camera);

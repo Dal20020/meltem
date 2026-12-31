@@ -98,15 +98,16 @@ function hash2(ix, iz, k) { let h = Math.imul(ix, 374761393) + Math.imul(iz, 668
 
 export function initFloraUniforms() { uni('uBitA', null); uni('uBitB', null); }
 
-// lot(x, z): orada ev var mı (js/town.js)
-export function createFlora(geo, scene, atlas, tex, lot) {
+// kent: js/town.js (zemin(x, z): 0 bahçe, 1 yapı, 2 yol, 3 yol kenarı; plan.gorunur(x, z): denizden görünür mü)
+export function createFlora(geo, scene, atlas, tex, kent) {
+  const lot = kent ? kent.hasHouse : null, zemin = kent ? kent.zemin : () => 0, gorunur = kent ? kent.plan.gorunur : () => true;
   U.uBitA.value = tex[0]; U.uBitB.value = tex[1];
   const tur = Array.from({ length: NT }, () => new THREE.Vector4()), kare = Array.from({ length: NK }, () => new THREE.Vector4()), tint = Array.from({ length: NT }, () => new THREE.Vector3(0.1, 0.1, 0.05)); let kn = 0;
   ORDER.forEach((ad, i) => { const t = atlas.tur.find((q) => q.ad === ad); if (t.k0 === undefined) { t.k0 = kn; for (const [x, y] of t.xy) kare[kn++].set(x / atlas.N, y / atlas.M, t.pw / atlas.N, t.ph / atlas.M); } tur[i].set(t.w, t.h, t.k0, t.xy.length); tint[i].set(...TINT[ad.replace(/\d/, '')]); });
   const uM = { value: new THREE.Vector2(R_TREE, R_BUSH) }, uOccC = { value: new THREE.Vector4() }, uTur = { value: tur };
   const mat = new THREE.ShaderMaterial({ uniforms: Object.assign({ uTur, uKare: { value: kare }, uTint: { value: tint }, uMenzil: uM, uOlcek: { value: atlas.olcek }, uAtlas: { value: new THREE.Vector2(atlas.N, atlas.M) } },
     pick('uBitA', 'uBitB', 'uGeoTex', 'uGeoNrm', 'uGeoUV', 'uRelTex', 'uRelO', 'uKeyDir', 'uKeyColor', 'uSkyAmb', 'uTime', 'uWindVec', 'uWindKn', 'uNoiseTex', 'uCloudWind', 'uCloud', 'uCloudK', 'uNight', 'uFrame', 'uTexOn', 'uOccTex', 'uOccUV')), vertexShader: VERT, fragmentShader: FRAG, side: THREE.DoubleSide });
-  const occMat = new THREE.ShaderMaterial({ uniforms: Object.assign({ uTur, uOccC }, pick('uGeoTex', 'uGeoNrm', 'uGeoUV', 'uRelTex', 'uRelO')), vertexShader: OCC_VERT, fragmentShader: OCC_FRAG, side: THREE.DoubleSide });
+  const occMat = new THREE.ShaderMaterial({ uniforms: Object.assign({ uTur, uOccC }, pick('uGeoTex', 'uGeoNrm', 'uGeoUV', 'uRelTex', 'uRelO')), vertexShader: OCC_VERT, fragmentShader: OCC_FRAG, side: THREE.DoubleSide, blending: THREE.CustomBlending, blendEquation: THREE.MaxEquation, blendSrc: THREE.OneFactor, blendDst: THREE.OneFactor, blendEquationAlpha: THREE.MaxEquation, blendSrcAlpha: THREE.OneFactor, blendDstAlpha: THREE.OneFactor, depthTest: false, depthWrite: false });
   const quad = new THREE.BufferAttribute(new Float32Array([-0.5, 0, 0, 0.5, 0, 0, 0.5, 1, 0, -0.5, 1, 0]), 3), qi = new THREE.BufferAttribute(new Uint16Array([0, 1, 2, 0, 2, 3]), 1);
   const group = new THREE.Group(); scene.add(group);
   const S = geo.cell * CELLS, NC = Math.ceil(geo.size / S), chunks = new Map(), box = new THREE.Sphere(), frus = new THREE.Frustum(), pm = new THREE.Matrix4();
@@ -122,13 +123,15 @@ export function createFlora(geo, scene, atlas, tex, lot) {
     const iX = Math.round(x0 / T), iZ = Math.round(z0 / T);
     for (let j = 0; j < nx; j++) for (let i = 0; i < nx; i++) {
       const gx = iX + i, gz = iZ + j; let x = gx * T, z = gz * T; const sd = geo.sd(x, z); if (sd > -7) continue;
-      const veg = geo.veg(x, z), urb = geo.urban(x, z), h = geo.base(x, z); if (h > hmax) hmax = h; geo.ortu(x, z, oa, ob);
+      if (!gorunur(x, z)) continue; const veg = geo.veg(x, z), urb = geo.urban(x, z), h = geo.base(x, z); if (h > hmax) hmax = h; geo.ortu(x, z, oa, ob);
       const e = 14, sl = Math.hypot(geo.base(x + e, z) - geo.base(x - e, z), geo.base(x, z + e) - geo.base(x, z - e)) / (2 * e);
       const c1 = hash2(Math.floor(x / 47), Math.floor(z / 47), 71), c2 = hash2(Math.floor(x / 19 + 0.5), Math.floor(z / 19), 72), clump = 0.50 + 0.65 * c1 + 0.35 * c2;       // öbekleşme: açıklıklar ve koruluklar
       const near = clamp((-sd - 7) / 22, 0.15, 1), u = hash2(gx, gz, 33), town = urb > 0.10, a = hash2(gx, gz, 41), a2 = hash2(gx, gz, 42), rot = hash2(gx, gz, 43) * 6.2832; let tp, sc, p, jit = 0.95;
       const tar = sl < 0.42 ? oa[3] : oa[3] * clamp(1.6 - sl * 2, 0, 1), field = tar > 0.12 && hash2(Math.floor(x / 105 + 0.3), Math.floor(z / 88), 73) < tar * 1.25;
       if (town) {
-        p = 0.10 + 0.20 * (1 - urb) + 0.24 * veg; tp = a < 0.26 ? 5 : a < 0.46 ? (a2 < 0.5 ? 0 : 1) : a < 0.68 ? (a2 < 0.5 ? 3 : 4) : a < 0.82 ? 9 : a < 0.93 ? 6 : 7; if (tp === 6 && h > 60) tp = 3;
+        // kasabada: bahçede limon, zeytin, selvi, tek tük çam; rıhtım ve cadde boyunda palmiye ile küçük ağaçlar; yapıya ve yola dikilmez
+        const zk = zemin(x + (hash2(gx, gz, 31) - 0.5) * jit * T, z + (hash2(gx, gz, 32) - 0.5) * jit * T); if (zk === 1 || zk === 2) continue;
+        if (zk === 3) { p = 0.44; tp = a < 0.36 ? 7 : a < 0.50 ? 6 : a < 0.80 ? 9 : a2 < 0.5 ? 3 : 4; } else { p = 0.62 + 0.30 * veg; tp = a < 0.30 ? 9 : a < 0.54 ? (a2 < 0.5 ? 3 : 4) : a < 0.72 ? 5 : a < 0.84 ? (a2 < 0.5 ? 0 : 1) : a < 0.92 ? 7 : 6; } if (tp === 6 && h > 60) tp = 3;
       } else if (field) {
         // tarla: tür tarla karmasından; ağaçlar ızgarada düzgün sıralı, araları açık
         const q = hash2(Math.floor(x / 105 + 0.3), Math.floor(z / 88), 74) * (ob[0] + ob[1] + ob[2] + 1e-4); tp = q < ob[0] ? (a2 < 0.5 ? 3 : 4) : q < ob[0] + ob[1] ? 8 : 9; p = tp === 9 ? 0.96 : 0.84; jit = tp <= 4 ? 0.32 : 0.12; if (tp !== 9 && ((gx + gz) & 1) && tp <= 4) p *= 0.35;
@@ -137,7 +140,7 @@ export function createFlora(geo, scene, atlas, tex, lot) {
         if ((q -= wc) < 0) tp = a2 < 0.36 ? 0 : a2 < 0.68 ? 1 : 2; else if ((q -= wm) < 0) tp = 11; else if ((q -= wa) < 0) tp = 10; else if ((q -= wz) < 0) tp = a2 < 0.5 ? 3 : 4; else tp = 5;
       }
       p *= near * (sl > 0.75 ? clamp(1.9 - sl * 1.2, 0, 1) : 1); if (u > p) continue;
-      x += (hash2(gx, gz, 31) - 0.5) * jit * T; z += (hash2(gx, gz, 32) - 0.5) * jit * T; if (x < x0 || z < z0 || x >= x0 + S || z >= z0 + S || geo.sd(x, z) > -7) continue; if (urb > 0.05 && lot && lot(x, z)) continue;
+      x += (hash2(gx, gz, 31) - 0.5) * jit * T; z += (hash2(gx, gz, 32) - 0.5) * jit * T; if (x < x0 || z < z0 || x >= x0 + S || z >= z0 + S || geo.sd(x, z) > -7) continue; if (!town && lot && lot(x, z)) continue;
       const g = hash2(gx, gz, 44); sc = tp <= 2 ? 0.60 + 0.54 * g : tp <= 4 ? 0.72 + 0.45 * g : tp === 5 ? 0.62 + 0.62 * g : tp === 8 ? 0.80 + 0.30 * g : tp === 9 ? 0.78 + 0.30 * g : tp === 10 ? 0.65 + 0.60 * g : tp === 11 ? 1.5 + 1.1 * g : 0.75 + 0.40 * g; if (!town && !field && oa[0] < 0.4 && tp <= 2) sc *= 0.84; if (near < 1) sc *= 0.72 + 0.28 * near;
       put(x, z, tp, sc, hash2(gx, gz, 45), town ? 0.25 : clamp((p - 0.25) * 1.3, 0, 1), hash2(gx, gz, 46), rot);
     }
@@ -146,8 +149,8 @@ export function createFlora(geo, scene, atlas, tex, lot) {
       const B = 2.7, nb = Math.ceil(S / B), bX = Math.round(x0 / B), bZ = Math.round(z0 / B);
       for (let j = 0; j < nb; j++) for (let i = 0; i < nb; i++) {
         const gx = bX + i, gz = bZ + j, u = hash2(gx, gz, 133); if (u > 0.86) continue; const x = (gx + hash2(gx, gz, 131) - 0.5) * B, z = (gz + hash2(gx, gz, 132) - 0.5) * B; if (x < x0 || z < z0 || x >= x0 + S || z >= z0 + S) continue;
-        const sd = geo.sd(x, z); if (sd > -5) continue; const urb = geo.urban(x, z); if (urb > 0.30) continue; const veg = geo.veg(x, z); geo.ortu(x, z, oa, ob); const c1 = hash2(Math.floor(x / 31), Math.floor(z / 31), 171), c2 = hash2(Math.floor(x / 11), Math.floor(z / 11), 172);
-        const wm = oa[1] + 0.30 * oa[0], wg = oa[2] * 1.5 + 0.10, wa = ob[3] * 0.5, wt = wm + wg + wa, p = clamp((0.16 + veg * 0.80) * clamp(wt * 1.35, 0.15, 1.3) * (0.35 + 0.75 * c1 + 0.55 * c2) * clamp((-sd - 4) / 12, 0.12, 1) * (1 - urb * 3) * (1 - 0.75 * oa[3]), 0, 0.86); if (u > p) continue; if (urb > 0.05 && lot && lot(x, z)) continue;
+        const sd = geo.sd(x, z); if (sd > -5 || !gorunur(x, z)) continue; const urb = geo.urban(x, z), bahce = urb > 0.10; if (bahce && (u > 0.34 || zemin(x, z) !== 0)) continue; const veg = geo.veg(x, z); geo.ortu(x, z, oa, ob); const c1 = hash2(Math.floor(x / 31), Math.floor(z / 31), 171), c2 = hash2(Math.floor(x / 11), Math.floor(z / 11), 172);
+        const wm = oa[1] + 0.30 * oa[0], wg = oa[2] * 1.5 + 0.10, wa = ob[3] * 0.5, wt = wm + wg + wa, p = clamp((0.16 + veg * 0.80) * clamp(wt * 1.35, 0.15, 1.3) * (0.35 + 0.75 * c1 + 0.55 * c2) * clamp((-sd - 4) / 12, 0.12, 1) * (1 - 0.75 * oa[3]), 0, 0.86); if (!bahce && (u > p || (lot && lot(x, z)))) continue;
         let q = hash2(gx, gz, 141) * wt; const r2 = hash2(gx, gz, 142), g = hash2(gx, gz, 144); let tp, sc;
         if ((q -= wm) < 0) { tp = 12 + Math.floor(r2 * 2.999); sc = 0.42 + 0.76 * Math.pow(g, 1.5); } else if ((q -= wg) < 0) { tp = r2 < 0.22 ? 15 : r2 < 0.40 ? 16 : r2 < 0.70 ? 17 : 18; sc = tp <= 16 ? 0.55 + 0.6 * g : 0.75 + 1.05 * g; } else { tp = 19; sc = 0.22 + 0.36 * g; }
         put(x, z, tp, sc, hash2(gx, gz, 145), clamp((p - 0.3) * 0.9, 0, 0.7), hash2(gx, gz, 146), hash2(gx, gz, 143) * 6.2832);

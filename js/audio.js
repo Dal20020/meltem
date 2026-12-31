@@ -1,7 +1,7 @@
 // Ses: hepsi sentezlenir (dosya yok). Rüzgâr, arma ıslığı, gövdeden akan su, yapraklayan yelken,
 // bumba vuruşu, vinç tıkırtısı, şamandıra çanı, martı. İlk dokunuşta başlar.
 export function createAudio() {
-  let ctx = null, master = null, N = null, muted = false, lastClick = 0, gullT = 6, slapT = 2;
+  let ctx = null, master = null, N = null, muted = false, lastClick = 0, gullT = 6, slapT = 2, vurT = 0;
   const tgt = (p, v, tc = 0.25) => { try { p.setTargetAtTime(v, ctx.currentTime, tc); } catch (e) { /* ses yok */ } };
   function noiseBuf(sec, pink) {
     const n = Math.floor(ctx.sampleRate * sec), b = ctx.createBuffer(1, n, ctx.sampleRate), d = b.getChannelData(0);
@@ -62,6 +62,8 @@ export function createAudio() {
       tgt(N.luff.g.gain, luff * 0.09, 0.1); tgt(N.lfoGain.gain, luff * 0.12, 0.1); tgt(N.lfo.frequency, 6 + aws * 0.5);
       // gövdeye vuran dalga
       slapT -= dt; if (slapT <= 0) { slapT = 0.8 + Math.random() * 2.2; burst(0.25, 0.04 + Math.min(0.12, s.slam * 0.1), 260 + Math.random() * 200, 0.6); }
+      // baş dalgaya vurunca: tok bir gümbürtü, ardından suyun fışırtısı
+      if (s.slam > 0.30 && vurT <= 0) { const g = Math.min(1, s.slam); vurT = 0.9; blip(95 - 25 * g, 34, 0.35, 0.22 + 0.4 * g); burst(0.55, 0.10 + 0.22 * g, 620, 0.4); } vurT -= dt;
       gullT -= dt; if (gullT <= 0 && G.L.night < 0.3) { gullT = 9 + Math.random() * 22; const f = 1400 + Math.random() * 500; blip(f, f * 0.62, 0.32, 0.035, 'triangle'); setTimeout(() => blip(f * 0.95, f * 0.6, 0.28, 0.03, 'triangle'), 380); }
     },
     event(type, power = 1) {

@@ -581,11 +581,17 @@ export function makeFlagTex() {
 }
 
 // Parçacık lekesi: yumuşak daire
+// Serpinti atlası (2×2): 0 tek damla, 1 damla öbeği, 2 uzayan su parmakları, 3 ince pus. Gerçek serpintide tek tek yuvarlak top görünmez:
+// binlerce ince damla, aralarında kopan su ipleri ve arkada kalan pus vardır.
 export function makeSpriteTex() {
-  const S = 64, c = canvas(S, S), g = c.getContext('2d'), gr = g.createRadialGradient(S / 2, S / 2, 0, S / 2, S / 2, S / 2);
-  gr.addColorStop(0, 'rgba(255,255,255,1)'); gr.addColorStop(0.35, 'rgba(255,255,255,0.65)'); gr.addColorStop(1, 'rgba(255,255,255,0)');
-  g.fillStyle = gr; g.fillRect(0, 0, S, S);
-  const t = new THREE.CanvasTexture(c); return t;
+  const S = 128, c = canvas(S * 2, S * 2), g = c.getContext('2d'), rng = mulberry32(4242), gs = () => { let a = 0; for (let i = 0; i < 4; i++) a += rng(); return (a - 2) / 1.15; };
+  const nok = (x, y, r, a) => { const q = g.createRadialGradient(x, y, 0, x, y, r); q.addColorStop(0, `rgba(255,255,255,${a})`); q.addColorStop(0.45, `rgba(255,255,255,${a * 0.6})`); q.addColorStop(1, 'rgba(255,255,255,0)'); g.fillStyle = q; g.beginPath(); g.arc(x, y, r, 0, 7); g.fill(); };
+  const kir = (kx, ky, f) => { g.save(); g.beginPath(); g.rect(kx * S + 1, ky * S + 1, S - 2, S - 2); g.clip(); g.translate(kx * S + S / 2, ky * S + S / 2); f(); g.restore(); };
+  kir(0, 0, () => nok(0, 0, S * 0.46, 1));
+  kir(1, 0, () => { for (let i = 0; i < 260; i++) { const x = gs() * S * 0.36, y = gs() * S * 0.36, d = Math.hypot(x, y) / (S * 0.5); if (d > 0.96) continue; nok(x, y, 0.8 + rng() * rng() * 4.2, (0.35 + 0.65 * rng()) * (1 - d * 0.7)); } nok(0, 0, S * 0.34, 0.16); });
+  kir(0, 1, () => { g.lineCap = 'round'; for (let i = 0; i < 26; i++) { const x = gs() * S * 0.24, y0 = -S * 0.40 + rng() * S * 0.25, y1 = y0 + S * (0.18 + 0.42 * rng()), w = 0.7 + rng() * 2.0; g.strokeStyle = `rgba(255,255,255,${0.20 + 0.5 * rng()})`; g.lineWidth = w; g.beginPath(); g.moveTo(x, y0); g.quadraticCurveTo(x + gs() * 7, (y0 + y1) / 2, x + gs() * 9, y1); g.stroke(); nok(x + gs() * 7, y1 + 3, 1.2 + rng() * 2.6, 0.9); } for (let i = 0; i < 90; i++) nok(gs() * S * 0.34, gs() * S * 0.40, 0.7 + rng() * 2.2, 0.4 + 0.5 * rng()); });
+  kir(1, 1, () => { for (let i = 0; i < 34; i++) nok(gs() * S * 0.24, gs() * S * 0.24, S * (0.08 + 0.14 * rng()), 0.10); for (let i = 0; i < 120; i++) nok(gs() * S * 0.34, gs() * S * 0.34, 0.6 + rng() * 1.2, 0.22 * rng()); });
+  const t = new THREE.CanvasTexture(c); t.generateMipmaps = true; t.minFilter = THREE.LinearMipmapLinearFilter; return t;
 }
 
 // Gösterge ekranı (direk üstü): hız / rüzgâr; her karede değil, değer değişince yeniden çizilir

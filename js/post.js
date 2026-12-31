@@ -213,12 +213,12 @@ void main() {
     float df = abs(cur.x - hc.x) / max(max(cur.x, hc.x), 0.06), tr = 1.0 - clamp(df, 0.0, 1.0); blend *= mix(1.35, 0.75, tr * tr); if (k > 1.0) blend = min(blend * 1.25 + 0.01, 0.4);
     o = mix(hc, cur, blend);
   }
-  gl_FragColor = vec4(itm(clamp(toR(o), 0.0, 0.9995)), 1.0);
+  gl_FragColor = vec4(itm(clamp(toR(o), 0.0, 0.9995)), cl);      // alfa: yüzey sınıfı (sudaki yansıma tekneyi ayırır)
 }`;
 
 const COPY_FRAG = /* glsl */`
 uniform sampler2D uLit; varying vec2 vUv;
-void main() { gl_FragColor = vec4(texture(uLit, vUv).rgb, 1.0); }`;
+void main() { gl_FragColor = texture(uLit, vUv); }`;
 
 const BLOOM_PRE = /* glsl */`
 uniform sampler2D uSrc; uniform vec2 uTexel; uniform float uExposure;
@@ -294,6 +294,7 @@ export function createPost(renderer) {
 
   const litMat = mk(LIT_FRAG, { uScene: { value: null }, uDepth: { value: null }, uVP: { value: new THREE.Vector4() }, uKeyV: { value: new THREE.Vector3() }, uInTexel: { value: new THREE.Vector2() }, uAOOn: { value: 1 },
     ...pick('uEnvTex', 'uNoise3D', 'uInvViewProjJ', 'uCamPos', 'uKeyDir', 'uKeyColor', 'uSkyAmb', 'uFogWind', 'uFogOrg', 'uBeamDir', 'uBeamCol', 'uFog', 'uFog2', 'uBeam', 'uTime', 'uVolSteps', 'uNight', 'uPLPos', 'uPLCol', ...RT_UNIS) });
+  uni('uEkran', null); uni('uEkranVP', new THREE.Matrix4()); uni('uEkranOn', 0);
   const taaMat = mk(TAA_FRAG, { uLit: { value: null }, uDepth: { value: null }, uHist: { value: null }, uJitter: { value: new THREE.Vector2() }, uLitTexel: { value: new THREE.Vector2() }, uOutTexel: { value: new THREE.Vector2() },
     uInvViewProjJ: U.uInvViewProjJ, uPrevViewProj: { value: prevVP }, uBoatReproj: { value: boatReproj }, uBlend: { value: 0.1 }, uReset: { value: 1 }, uPhoto: { value: 0 } });
   const copyMat = mk(COPY_FRAG, { uLit: { value: null } });
@@ -352,6 +353,7 @@ export function createPost(renderer) {
       return sceneRT;
     },
     render(scene, camera, boatMatrix) {
+      U.uEkran.value = histA.texture; U.uEkranVP.value.copy(prevVP); U.uEkranOn.value = reset || P.photo ? 0 : 1;      // sudaki yansıma bir önceki kareden okunur
       renderer.setRenderTarget(sceneRT);
       renderer.setClearColor(0x000000, 0);
       renderer.clear(true, true, false);

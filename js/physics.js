@@ -11,6 +11,7 @@
 // Başka boylar (5,5 / 10,4 / 13,7 m) aynı tasarımın büyütülmüş ya da küçültülmüş hâlidir ve Froude benzerliğiyle çözülür:
 // bu dosyadaki model hep 7,6 m'lik tekneyi hesaplar; stepBoat çevreyi ve durumu ölçekleyip geri çevirir (aşağıda).
 
+import { HULL, setHullForm, keelY, sheerY, halfBeam, hullHalfWidth, zOfS } from './hull.js';
 export const KN = 0.514444;
 export const DEG = Math.PI / 180;
 
@@ -62,6 +63,44 @@ let K = 1, RK = 1;
 export function setBoat(d) {
   K = d && d.K > 0 ? d.K : 1; RK = Math.sqrt(K);
   Object.assign(BOAT, BOAT0, d ? d.phys : null);
+  dilimKur(d);
+}
+
+// ---- Dalgadaki hareket: dilim yöntemi ----
+// Gövde boyuna DN dilime bölünür. Her dilimde, iskele ve sancakta ayrı ayrı, o andaki su yüksekliğine kadar batan kesit alanı bulunur;
+// kaldırma kuvveti batan hacimden çıkar (yay sabiti değil, gövdenin gerçek biçimi). Dilimlerin toplamı dalıp çıkmayı, momentleri
+// baş-kıç vurmayı, su yüzünün boyuna eğimi dalganın itip çekmesini, enine eğimi yalpayı ve savrulmayı verir. Kısa dalgalar tekne boyunca
+// kendiliğinden birbirini götürür: büyük tekne çırpıntıda kıpırdamaz, küçük tekne her dalgayla oynar. Baş suya hızla inerse vurma kuvveti
+// (sürat karesiyle) başı fırlatır; küpeşte suya girerse su güverteye çıkar.
+const DN = 12, DM = 18, RHOG = 1025 * 9.81;
+const DL = { f: new Float64Array(DN), b: new Float64Array(DN), b3: new Float64Array(DN), yk: new Float64Array(DN), ys: new Float64Array(DN), c: new Float64Array(DN), A: new Float64Array(DN * (DM + 1)), dz: 1, kal: 1, M0: 0, kTheta: 1, B3: 1 };
+function kesit(i, h) {      // dilimin bir yanında, h su yüksekliğine (kesit ekseninde) kadar batan alan
+  const u = (h - DL.yk[i]) / (DL.ys[i] - DL.yk[i]) * DM; if (u <= 0) return 0; if (u >= DM) return DL.A[i * (DM + 1) + DM]; const j = u | 0, o = i * (DM + 1) + j; return DL.A[o] + (DL.A[o + 1] - DL.A[o]) * (u - j);
+}
+function dilimKur(d) {
+  const eski = { ...HULL }; setHullForm(d ? d.form : null); const rX = d ? d.k[0] / d.K : 1, rY = d ? d.k[1] / d.K : 1, m = BOAT.mass + BOAT.crewMass; DL.dz = HULL.len / DN; let F0 = 0, M0 = 0, Aw = 0, Iw = 0, B3 = 0, Mx = 0;
+  for (let i = 0; i < DN; i++) {
+    const q = (i + 0.5) / DN, yk = keelY(q), ys = sheerY(q); DL.f[i] = -zOfS(q); DL.b[i] = halfBeam(q) * rX; DL.b3[i] = Math.pow(DL.b[i], 3); DL.yk[i] = yk * rY; DL.ys[i] = ys * rY; let a = 0; DL.A[i * (DM + 1)] = 0;
+    for (let j = 0; j < DM; j++) { const y = yk + (ys - yk) * (j + 0.5) / DM; a += Math.max(0, hullHalfWidth(q, y)) * rX * (ys - yk) / DM * rY; DL.A[i * (DM + 1) + j + 1] = a; }
+    const A0 = 2 * kesit(i, 0), w0 = 2 * Math.max(0, hullHalfWidth(q, 0.02)) * rX; F0 += A0 * DL.dz; M0 += A0 * DL.dz * DL.f[i]; Aw += w0 * DL.dz; Mx += w0 * DL.dz * DL.f[i]; Iw += w0 * DL.dz * DL.f[i] * DL.f[i]; B3 += DL.b3[i]; DL.c[i] = w0;
+  }
+  DL.kal = m * 9.81 / (RHOG * F0); DL.M0 = DL.kal * RHOG * M0; DL.kTheta = DL.kal * RHOG * Iw; DL.B3 = B3;
+  const w = Math.sqrt(DL.kal * RHOG * Aw / (m * 1.9)), c = 2 * 0.36 * w * m * 1.9 / (Aw / DL.dz); for (let i = 0; i < DN; i++) DL.c[i] *= c;      // sönüm: dalga yayımı, kritik sönümün üçte biri
+  setHullForm(eski);
+}
+const _D = { Fz: 0, My: 0, X: 0, Y: 0, N: 0, egim: 0, vur: 0, bas: 0, basHiz: 0, guverte: 0, H: new Float64Array(DN), a: new Float64Array(DN), e: new Float64Array(DN) };
+function dilimler(s, env, fx, fz, rx, rz, dt, t) {
+  const o = _D, sp = Math.sin(s.pitch), yeni = !s.dal || s.dal.length !== DN * 2; if (yeni) s.dal = new Float64Array(DN * 2); const im = s.dal, kr = DL.kal * RHOG * DL.dz; o.Fz = o.My = o.X = o.Y = o.N = o.egim = o.vur = o.basHiz = o.guverte = 0; const lp = Math.min(1, dt * 28);
+  for (let i = 0; i < DN; i++) {
+    const f = DL.f[i], bo = DL.b[i] * 0.55, px = s.x + fx * f, pz = s.z + fz * f, hp = env.waveHeight(px - rx * bo, pz - rz * bo, t), hs = env.waveHeight(px + rx * bo, pz + rz * bo, t), yc = s.y + sp * f, ap = kesit(i, hp - yc), as = kesit(i, hs - yc), h = 0.5 * (hp + hs), d = h - yc;
+    if (yeni) im[i] = d; const hiz = Math.max(-4, Math.min(4, (d - im[i]) / dt)); im[i] = d; im[DN + i] += (hiz - im[DN + i]) * lp; const r = im[DN + i], isl = Math.max(0, Math.min(1, (d - DL.yk[i]) / 0.10));
+    let F = kr * (ap + as) + DL.c[i] * r * isl;
+    if (r > 0.7 && d > DL.yk[i] && d < DL.yk[i] + 0.42 && i > DN * 0.55) { const q = 0.5 * 1025 * 2.6 * 2 * DL.b[i] * DL.dz * (r - 0.7) * (r - 0.7); F += q; o.vur += q; }      // baş suya vuruyor
+    o.H[i] = h; o.a[i] = ap + as; o.e[i] = (hs - hp) / (2 * bo); o.Fz += F; o.My += F * f; o.egim -= DL.b3[i] * o.e[i];
+    if (i >= DN - 3) { o.basHiz = Math.max(o.basHiz, r * isl); o.guverte = Math.max(o.guverte, d - DL.ys[i]); }
+  }
+  for (let i = 0; i < DN; i++) { const a = Math.max(0, i - 1), b = Math.min(DN - 1, i + 1), e = (o.H[b] - o.H[a]) / ((b - a) * DL.dz), y = -kr * o.a[i] * o.e[i]; o.X -= kr * o.a[i] * e; o.Y += y; o.N += y * DL.f[i]; }
+  o.egim /= DL.B3; return o;
 }
 export function boatScale() { return K; }
 export const REEF_MARK = [1.0, 0.85, 0.70];   // mandar işaretleri: tam, 1. camadan, 2. camadan
@@ -394,14 +433,8 @@ function stepModel(s, env, dt, t) {
   const Yr = qr * CLr;
   const Xr = -qr * (0.012 + CLr * CLr / 8.5 + 0.9 * Math.pow(Math.sin(aR), 2)) * uSign;
   // dalga
-  const hb = env.waveHeight(s.x + fx * 3.0, s.z + fz * 3.0, t);
-  const hs = env.waveHeight(s.x - fx * 3.0, s.z - fz * 3.0, t);
-  const hbm = B.halfBeam;
-  const hp = env.waveHeight(s.x - rx * hbm, s.z - rz * hbm, t);
-  const hsb = env.waveHeight(s.x + rx * hbm, s.z + rz * hbm, t);
-  const hc = env.waveHeight(s.x, s.z, t);
-  const mTot = B.mass + B.crewMass;
-  const Xw = -mTot * 9.81 * ((hb - hs) / 6.0) * 0.55;
+  const mTot = B.mass + B.crewMass, dl = dilimler(s, env, fx, fz, rx, rz, dt, t);
+  const Xw = dl.X * 0.85 - dl.vur * 0.22, Yw = dl.Y * 0.35, Nw = dl.N * 0.30;      // dalganın itişi, savurması; baş vurunca tekne yavaşlar
 
   // şamandıra halatı: baş mapasından şamandıraya yay + sönüm
   let Xm = 0, Ym = 0, Nm = 0;
@@ -423,13 +456,13 @@ function stepModel(s, env, dt, t) {
 
   // --- hareket denklemleri ---
   const X = Fsf + Xh + Xi + Xr + Xw + Xm;
-  const Y = FsrSail * cosPhi + Ywd + Yk + Ycf + Yr + Ym;
+  const Y = FsrSail * cosPhi + Ywd + Yk + Ycf + Yr + Ym + Yw;
   s.u += (X / (mTot * 1.08) + s.v * s.om) * dt;
   s.v += (Y / (mTot * 1.6) - s.u * s.om) * dt;
   const ceAvg = (_m.mag * ceM + _j.mag * ceJ) / Math.max(1, _m.mag + _j.mag);
   // torba geriye kaydıkça ana yelkenin kuvveti de kıça kayar: tekne orsaya kaçar
   let N = _m.r * cosPhi * (B.xMain - 1.2 * dOff) + _j.r * cosPhi * B.xJib + Ywd * 0.55
-        + (Yk + Ycf * 0.3) * B.xKeel + Yr * B.xRudder + Nm
+        + (Yk + Ycf * 0.3) * B.xKeel + Yr * B.xRudder + Nm + Nw
         - (_m.f + _j.f) * ceAvg * Math.sin(s.phi)
         - 70 * Math.sin(s.phi) * u * ua;
   N += (-(2600 * ua + 900) * s.om - 9000 * s.om * Math.abs(s.om)) * B.dampY;
@@ -450,24 +483,22 @@ function stepModel(s, env, dt, t) {
   const crewT = Math.max(-1, Math.min(1, -s.phi / (12 * DEG)));
   s.crew += Math.max(-dt * 0.7, Math.min(dt * 0.7, crewT - s.crew));
   const Mcrew = s.crew * B.crewMomentMax * Math.cos(s.phi);
-  const waveRoll = Math.atan2(hp - hsb, 2 * hbm);
+  const waveRoll = Math.atan(dl.egim), dWave = Math.max(-1.2, Math.min(1.2, (waveRoll - (s.egim === undefined ? waveRoll : s.egim)) / dt)); s.egim = waveRoll; s.degim = (s.degim || 0) + (dWave - (s.degim || 0)) * Math.min(1, dt * 20);
   // doğrultma momenti: deplasman x GZ(φ). GZ = GM sinφ (1 + gzA sin²φ); küpeşte suya girince (phiDeck) biçim dengesi artmayı keser.
-  const Mright = -B.rightingK * Math.sin(s.phi - waveRoll * 0.85) * (1 + B.gzA * Math.pow(Math.sin(Math.min(Math.abs(s.phi), B.phiDeck)), 2));
+  const Mright = -B.rightingK * Math.sin(s.phi - waveRoll * 0.92) * (1 + B.gzA * Math.pow(Math.sin(Math.min(Math.abs(s.phi), B.phiDeck)), 2));
   const sailDamp = 260 * aws * (s.areaMain + s.areaJib) / 31;
-  const Mdamp = -(4300 * B.dampR + sailDamp) * s.dphi;
+  const Mdamp = -4300 * B.dampR * (s.dphi - 0.6 * s.degim) - sailDamp * s.dphi;      // su dönerken gövdeyi de sürükler; yelken havaya göre sönümler
   s.dphi += ((Mheel + Mcrew + Mright + Mdamp) / B.Ixx) * dt;
   s.phi += s.dphi * dt;
   if (s.phi > 1.25) { s.phi = 1.25; s.dphi = Math.min(0, s.dphi); }
   if (s.phi < -1.25) { s.phi = -1.25; s.dphi = Math.max(0, s.dphi); }
 
   // --- baş-kıç vurma, dalma ---
-  const pitchT = Math.atan2(hb - hs, 6.0) * 0.9 - 0.004 * Math.max(0, s.driveN) / 300 + 0.006 * Math.min(fr * fr, 1.6);
-  s.dpitch += (26 * (pitchT - s.pitch) - 5.2 * s.dpitch) * dt;
-  s.pitch += s.dpitch * dt;
-  const yT = hc * 0.4 + (hb + hs + hp + hsb) * 0.15;
-  s.dy += (34 * (yT - s.y) - 7.5 * s.dy) * dt;
-  s.y += s.dy * dt;
-  s.slam = Math.max(0, hb - (s.y + Math.sin(s.pitch) * 3.4)) * (0.4 + ua * 0.35);
+  // kaldırma momenti + yelkenin öne yatıran momenti (kuvvet yukarıda, direnç aşağıda) + hızla kıçın oturması
+  const Mp = dl.My - DL.M0 - Math.max(-400, s.driveN || 0) * (ceAvg + B.clrDepth) * 0.9 + DL.kTheta * 0.007 * Math.min(fr * fr, 1.6);
+  s.dpitch += Mp / (mTot * 6.8) * dt; s.dpitch = Math.max(-2, Math.min(2, s.dpitch)); s.pitch += s.dpitch * dt; if (Math.abs(s.pitch) > 0.6) { s.pitch = Math.sign(s.pitch) * 0.6; s.dpitch = 0; }
+  s.dy += (dl.Fz - mTot * 9.81) / (mTot * 1.9) * dt; s.y += s.dy * dt;
+  s.slam = Math.max(s.slam * Math.exp(-7 * dt), Math.min(1.5, dl.vur / (mTot * 9.81) * 1.6)); s.basHiz = dl.basHiz; s.guverte = Math.max(0, dl.guverte);
 
   // --- göstergeler ---
   s.sog = Math.hypot(vx, vz);
@@ -500,3 +531,5 @@ export function presetMoored(s) {
   s.moored = true; s.u = s.v = s.om = 0; s.boom = 0; s.jib = 0;
   s.moorLen = BOAT.mooringLine * K;
 }
+
+dilimKur(null);

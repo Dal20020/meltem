@@ -90,6 +90,7 @@ vec2 relief(vec2 P, float T) {
     if (T < 5.0) hb += rGrad(P / 9.3, 30u) * 2.1 * ro; if (T < 2.5) hb += rGrad(P / 4.1, 31u) * 0.95 * ro;
     // kıyı kesiti: su kenarında basamak, dar kaya sahanlığı, ardında yar; rıhtımda duvar
     float quay = smoothstep(0.22, 0.45, urb), n1 = rGrad(P / 31.0, 40u), n2 = rGrad(P / 9.7, 41u);
+    float gn = smoothstep(0.66, 0.86, urb); hb = mix(hb, min(hb, mix(1.22, hb, smoothstep(14.5 + 14.0 * gn, 52.0 + 16.0 * gn, din))), quay);                                   // rıhtım düzlüğü: yamaç ardında başlar
     float e0 = mix(0.55 + 0.35 * n1, 1.15, quay), w = max(1.3 * T, 0.9), cliff = mix(mix(0.9, 7.5, steep) * clamp(0.75 + 1.3 * n1, 0.2, 1.7), 1.15, quay);
     float wl = mix(1.5 + 5.0 * clamp(0.5 + n2, 0.0, 1.0) * (1.0 - 0.5 * steep), 0.0, quay), rise = 1.0 + cliff * 0.42;
     float land = e0 + 0.35 * n2 * (1.0 - quay) + (max(max(hb, cliff), e0) - e0) * smoothstep(w + wl, w + wl + rise, din);
@@ -213,8 +214,9 @@ export function makeRelief(geo) {
       }
       const ro = wild * (0.25 + 0.75 * ss(0.12, 0.6, sl) + 1.6 * kt[3]) * ss(2, 14, din) * (1 + 1.1 * kt[0] - 0.55 * kt[1]);
       if (ro > 0) { if (T < 5) hb += gradN(x / 9.3, z / 9.3, 30) * 2.1 * ro; if (T < 2.5) hb += gradN(x / 4.1, z / 4.1, 31) * 0.95 * ro; }
-      if (din < 40) {
+      if (din < 69) {
         const quay = ss(0.22, 0.45, urb), n1 = gradN(x / 31, z / 31, 40), n2 = gradN(x / 9.7, z / 9.7, 41), mx = (a, b, t) => a + (b - a) * t;
+        const gn = ss(0.66, 0.86, urb); hb = mx(hb, Math.min(hb, mx(1.22, hb, ss(14.5 + 14 * gn, 52 + 16 * gn, din))), quay);
         const e0 = mx(0.55 + 0.35 * n1, 1.15, quay), w = Math.max(1.3 * T, 0.9), cliff = mx(mx(0.9, 7.5, steep) * clamp(0.75 + 1.3 * n1, 0.2, 1.7), 1.15, quay), wl = mx(1.5 + 5 * clamp(0.5 + n2, 0, 1) * (1 - 0.5 * steep), 0, quay), rise = 1 + cliff * 0.42;
         let land = e0 + 0.35 * n2 * (1 - quay) + (Math.max(hb, cliff, e0) - e0) * ss(w + wl, w + wl + rise, din); land = mx(land, Math.max(hb, 0.35), ss(14, 40, din));
         h = din < 0 ? e0 * din / w : din < w ? e0 * din / w : land;

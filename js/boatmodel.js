@@ -28,6 +28,24 @@ function longKeelGeo(dM) {
 }
 
 export const RIG = {};
+// Durağan parçaları malzemesine göre tek ağda toplar: yüzden fazla küçük parça yerine malzeme başına bir çizim (telefonda işlemci yükü azalır)
+function birlestir(root, haric) {
+  const kume = new Map(), v = new THREE.Vector3(), nm = new THREE.Matrix3();
+  for (const m of root.children) { if (!m.isMesh || m.isInstancedMesh || haric.includes(m.material) || !m.geometry.attributes.normal) continue; m.updateMatrix(); if (!kume.has(m.material)) kume.set(m.material, []); kume.get(m.material).push(m); }
+  for (const [mat, L] of kume) {
+    if (L.length < 2) continue; let nv = 0, ni = 0; for (const m of L) { const g = m.geometry; nv += g.attributes.position.count; ni += g.index ? g.index.count : g.attributes.position.count; }
+    const P = new Float32Array(nv * 3), N = new Float32Array(nv * 3), T = new Float32Array(nv * 2), I = nv > 65535 ? new Uint32Array(ni) : new Uint16Array(ni); let o = 0, q = 0;
+    for (const m of L) {
+      const g = m.geometry, p = g.attributes.position, n = g.attributes.normal, t = g.attributes.uv, x = g.index; nm.getNormalMatrix(m.matrix); const ters = m.matrix.determinant() < 0;
+      for (let i = 0; i < p.count; i++) { v.fromBufferAttribute(p, i).applyMatrix4(m.matrix); P[(o + i) * 3] = v.x; P[(o + i) * 3 + 1] = v.y; P[(o + i) * 3 + 2] = v.z; v.fromBufferAttribute(n, i).applyMatrix3(nm).normalize(); N[(o + i) * 3] = v.x; N[(o + i) * 3 + 1] = v.y; N[(o + i) * 3 + 2] = v.z; if (t) { T[(o + i) * 2] = t.getX(i); T[(o + i) * 2 + 1] = t.getY(i); } }
+      const c = x ? x.count : p.count; for (let i = 0; i < c; i += 3) { const a = x ? x.getX(i) : i, b = x ? x.getX(i + 1) : i + 1, d = x ? x.getX(i + 2) : i + 2; I[q++] = o + a; I[q++] = o + (ters ? d : b); I[q++] = o + (ters ? b : d); } o += p.count;
+    }
+    for (const m of L) root.remove(m);
+    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(P, 3)); g.setAttribute('normal', new THREE.BufferAttribute(N, 3)); g.setAttribute('uv', new THREE.BufferAttribute(T, 2)); g.setIndex(new THREE.BufferAttribute(I, 1));
+    const m = new THREE.Mesh(g, mat); m.name = 'birlesik'; root.add(m);
+  }
+}
+
 export function setRig(r) {
   r = { mast: 10.6, cabinH: 0.36, frac: 0.86, boom: 3.30, jibFoot: 3.05, roach: 0.50, head: 0.16, ...(r || {}) };
   // yükseklikler küpeşte hattına göredir: küpeşte hattı değişen teknede (klasik, modern) donanım güverteyle birlikte yer değiştirir
@@ -342,8 +360,9 @@ export function createBoatModel(renderer, d, prev) {
       keel: patchMaterial(std({ color: 0x6d1c1c, roughness: 0.85 }), { rt: true, shadowMask: 0 }),
       alu: patchMaterial(std({ color: 0xb9bdc4, roughness: 0.36, metalness: 1 }), { rt: true, shadowMask: 3 }),
       steel: patchMaterial(std({ color: 0xd8dade, roughness: 0.16, metalness: 1 }), { rt: true, shadowMask: 7 }),
-      wire: patchMaterial(std({ color: 0x9aa0a8, roughness: 0.3, metalness: 1 }), { thin: 0.004, thinScaled: true }),
+      wire: patchMaterial(std({ color: 0x9aa0a8, roughness: 0.3, metalness: 1 }), { thin: 0.004 }),
       black: patchMaterial(std({ color: 0x15171a, roughness: 0.55 }), { rt: true, shadowMask: 7 }),
+      demir: patchMaterial(std({ color: 0x8b8f93, roughness: 0.52, metalness: 0.75 }), { rt: true, shadowMask: 7 }),      // galvanizli demir
       wood: patchMaterial(phys({ map: T.wood.map, normalMap: T.wood.normal, roughness: 0.42, clearcoat: 0.9, clearcoatRoughness: 0.12, normalScale: new THREE.Vector2(0.4, 0.4) }), { rt: true, shadowMask: 7 }),
       glass: patchMaterial(phys({ color: 0x16222e, roughness: 0.05, metalness: 0.35, clearcoat: 1, emissive: 0xffb45e, emissiveIntensity: 0 }), { rt: true, shadowMask: 7 }),
       rubber: patchMaterial(std({ color: 0x1b1d20, roughness: 0.8 }), {}),
@@ -501,6 +520,9 @@ export function createBoatModel(renderer, d, prev) {
     const idx = []; for (let i = 0; i < n; i++) { const a = i * 2; if (sg > 0) idx.push(a, a + 2, a + 1, a + 1, a + 2, a + 3); else idx.push(a, a + 1, a + 2, a + 1, a + 3, a + 2); }
     const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setIndex(idx); g.computeVertexNormals();
     addTo(root, g, M.glass);
+    // pencere çerçevesi: camın çevresinde ince siyah lastik ve eloksallı kasa
+    const cev = []; for (let i = 0; i <= n; i++) cev.push(new THREE.Vector3(pos[i * 6] + sg * 0.004, pos[i * 6 + 1], pos[i * 6 + 2])); for (let i = n; i >= 0; i--) cev.push(new THREE.Vector3(pos[i * 6 + 3] + sg * 0.004, pos[i * 6 + 4], pos[i * 6 + 5]));
+    addTo(root, new THREE.TubeGeometry(new THREE.CatmullRomCurve3(cev, true), 72, 0.0085, 5, true), look.mast === 'boyali' ? M.wood : M.black);
   }
   // kaportalar: baş kaporta, sürgülü kamara kapağı, kapı tahtaları
   const yTop = (s, x = 0) => deckY(s, x);
@@ -530,6 +552,25 @@ export function createBoatModel(renderer, d, prev) {
   const cleats = new THREE.InstancedMesh(cleatGeo, M.steel, cleatPos.length); const dm = new THREE.Object3D();
   cleatPos.forEach((c, i) => { const s = c[1], x = c[0] >= 0 ? Math.min(c[0], 9) : c[0]; const xx = Math.sign(x) * (halfBeam(s) - 0.13); dm.position.set(c[0] === 0 ? 0 : xx, deckY(s, xx) + 0.035, zOfS(s)); dm.rotation.set(0, 0, 0); dm.updateMatrix(); cleats.setMatrixAt(i, dm.matrix); });
   root.add(cleats);
+  // kamara üstü tutamaklar: tik çıta, ayaklar üzerinde
+  if (spec.boy > 6) for (const sg of [1, -1]) {
+    const pts = [], sa = 0.435, sb = 0.60, nA = 5; for (let i = 0; i <= 16; i++) { const q = lerp(sa, sb, i / 16), x = sg * (featureAt(q).hw - 0.105); pts.push([x, deckY(q, x) + ry(0.055), zOfS(q)]); }
+    tube(root, pts, 0.0125, M.wood, 32); for (let i = 0; i < nA; i++) { const q = lerp(sa, sb, (i + 0.08) / (nA - 0.84)), x = sg * (featureAt(q).hw - 0.105), y = deckY(q, x); bx(root, [x, y + ry(0.026), zOfS(q)], [rx(0.022), ry(0.056), rz(0.05)], M.wood); }
+  }
+  // baş makarası ve demir (çapa): üstünde bağlı durur, zinciri ırgata gider
+  if (spec.boy > 6) {
+    const s0 = 0.985, y0 = sheerY(s0) + 0.05, z0 = zOfS(s0), c0 = [0, y0, z0]; for (const sg of [1, -1]) bx(root, [sg * rx(0.035), y0 + ry(0.02), z0 - rz(0.06)], [rx(0.008), ry(0.075), rz(0.42)], M.steel); rod(root, [-rx(0.035), y0, z0 - rz(0.22)], [rx(0.035), y0, z0 - rz(0.22)], rx(0.028), M.black);
+    const g = new THREE.BufferGeometry(), a = [0, -0.17, -0.40], b = [-0.17, 0.02, -0.10], c = [0.17, 0.02, -0.10], d = [0, -0.045, -0.06], e = [0, -0.12, -0.12], q = []; for (const t of [[a, b, d], [a, d, c], [a, e, b], [a, c, e], [b, e, d], [d, e, c]]) for (const v of t) q.push(rx(v[0]), y0 + ry(v[1]), z0 - rz(0.10) + rz(v[2])); g.setAttribute('position', new THREE.Float32BufferAttribute(q, 3)); g.computeVertexNormals(); addTo(root, g, M.demir);
+    rod(root, [0, y0 - ry(0.02), z0 - rz(0.20)], [0, y0 + ry(0.055), z0 + rz(0.42)], rx(0.016), M.demir); const zi = []; for (let i = 0; i <= 14; i++) zi.push([Math.sin(i * 1.7) * rx(0.006), lerp(y0 + ry(0.055), deckY(0.925, 0) + 0.02, Math.min(1, i / 4)), lerp(z0 + rz(0.42), zOfS(0.925), i / 14)]); tube(root, zi, rx(0.011), M.demir, 40);
+    rod(root, [0, deckY(0.922, 0), zOfS(0.922)], [0, deckY(0.922, 0) + ry(0.16), zOfS(0.922)], rx(0.055), M.steel); rod(root, [0, deckY(0.922, 0) + ry(0.16), zOfS(0.922)], [0, deckY(0.922, 0) + ry(0.19), zOfS(0.922)], rx(0.075), M.black);      // ırgat
+  }
+  // kıç merdiveni: katlanmış, paslanmaz
+  if (look.rails && halfBeam(0.002) > 0.5) {
+    const x = rx(0.62) * (halfBeam(0.002) > rx(0.9) ? 1 : 0.55), z = zOfS(0) + 0.035, yb = 0.22, yt = sheerY(0) + 0.05; for (const sg of [-1, 1]) rod(root, [x + sg * rx(0.14), yb, z], [x + sg * rx(0.14), yt, z], rx(0.0125), M.steel, cyl6);
+    for (let i = 0; i < 3; i++) { const y = lerp(yb + 0.03, yt - 0.10, i / 2); bx(root, [x, y, z + 0.004], [rx(0.28), ry(0.018), rz(0.045)], M.wood); }
+  }
+  // direk: arkasındaki yelken kanalı, dipteki körük ve ışık; sancaktaki mandar çıkışları
+  { const a = RIG.mp(0.03, [0, 0, 0.066]), b = RIG.mp(0.985, [0, 0, 0.042]); rod(root, a, b, 0.009, M.black, box); rod(root, RIG.mastFoot, RIG.mp(0.012), 0.082, M.black); }
   // Puntel boyu gerçekte hep aynıdır (0,62 m): model ölçüsünde tekne büyüdükçe kısalır, sayısı artar. Spor teknede korkuluk yoktur.
   const RH = ry(0.62), nSt = Math.max(4, Math.round(5 * Math.pow(kz, 0.9))), stS = [], stPts = { 1: [], '-1': [] };
   for (let i = 0; i < nSt; i++) stS.push(0.10 + 0.68 * i / (nSt - 1));
@@ -542,6 +583,7 @@ export function createBoatModel(renderer, d, prev) {
       stPts[sg].push([x, y0 + RH, zOfS(s)]);
     }
     root.add(stan);
+    { const tb = new THREE.InstancedMesh(cyl, M.steel, stS.length * 2); let k = 0; for (const sg of [1, -1]) for (const q of stS) { const x = sg * (halfBeam(q) - 0.055); dm.position.set(x, sheerY(q) + 0.03, zOfS(q)); dm.scale.set(rx(0.036), 0.016, rz(0.036)); dm.updateMatrix(); tb.setMatrixAt(k++, dm.matrix); } root.add(tb); }      // puntel tabanları
     // baş ve kıç korkuluk, vardavelalar
     const tr = 0.0125 / Math.sqrt(kz);
     for (const sg of [1, -1]) {
@@ -570,6 +612,7 @@ export function createBoatModel(renderer, d, prev) {
   // sarma tamburu, baş mapası
   const drum = addTo(root, cyl, M.black); drum.position.set(RIG.jibTack[0], RIG.jibTack[1] - 0.1, RIG.jibTack[2] - 0.03); drum.scale.set(0.055, 0.07, 0.055);
   rod(root, [0, sheerY(0.955) + 0.02, zOfS(0.955)], [0, sheerY(0.955) + 0.07, zOfS(0.955)], 0.02, M.steel);
+  birlestir(root, [M.hull, M.deck]);
 
   return { root, M, T, rudder, rudders, wheels, geo: { cyl, cyl6, box, sph }, rod, bx, tube, navLights: [M.navR, M.navG, M.navW, M.navA], sternLight: [0, sternY, zOfS(0) + 0.02], flagTop, featureAt, d, k: d.k };
 }

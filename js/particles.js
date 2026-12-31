@@ -3,13 +3,14 @@
 import { THREE, U, pick, mulberry32 } from './lib.js';
 import { TON_GLSL } from './post.js';
 
-const MAX = 2000;
+const MAX = 3400;
 // Parçacıklar zamansal biriktirmeden SONRA, tam çıkış çözünürlüğünde doğrudan ekrana çizilir: hızlı ve ince oldukları için
 // (yağmur çizgisi, serpinti damlası) biriktirme onları silerdi. Derinlik sınaması sahnenin derinlik dokusuyla elle yapılır,
 // pozlama ve film eğrisi son geçiştekiyle aynıdır.
 const VERT = /* glsl */`
 attribute vec3 aPos; attribute vec3 aVel; attribute vec4 aData; attribute vec3 aCol;
-varying vec2 vUv; varying vec4 vCol; varying float vKind; varying vec2 vFog;
+uniform vec3 uKeyDir;
+varying vec2 vUv; varying vec4 vCol; varying float vKind, vArka; varying vec2 vFog;
 void main() {
   vec4 mv = viewMatrix * vec4(aPos, 1.0);
   vec3 vv = (viewMatrix * vec4(aVel, 0.0)).xyz;
@@ -20,18 +21,23 @@ void main() {
   gl_Position = projectionMatrix * mv;
   float vd = length(mv.xyz);
   // merceğe çok yakın damla/pus ekranı kaplamasın: yaklaştıkça söner
-  vUv = position.xy * 0.5 + 0.5; vCol = vec4(aCol, aData.z * smoothstep(0.35, aData.w > 1.5 ? 1.2 : 3.0, vd)); vKind = aData.w; vFog = vec2(vd, aPos.y);
+  vUv = position.xy * 0.5 + 0.5;
+  // atlas gözü: türün ondalığı (0 damla, 1 öbek, 2 su parmağı, 3 pus). Öbek ve pus rastgele döndürülür.
+  float goz = floor(fract(aData.w) * 10.0 + 0.5); if (goz > 0.5) { if (goz < 1.5 || goz > 2.5) { float a = fract(aPos.x * 0.0 + float(gl_InstanceID) * 0.618034) * 6.2832, c = cos(a), s = sin(a); vec2 q = vUv - 0.5; vUv = clamp(vec2(q.x * c - q.y * s, q.x * s + q.y * c) + 0.5, 0.0, 1.0); } }
+  vUv = (clamp(vUv, 0.01, 0.99) + vec2(mod(goz, 2.0), 1.0 - floor(goz / 2.0))) * 0.5;
+  vArka = pow(max(dot(normalize(aPos - cameraPosition), uKeyDir), 0.0), 5.0);      // güneşe karşı serpinti ışır
+  vCol = vec4(aCol, aData.z * smoothstep(0.35, aData.w > 1.5 ? 1.2 : 3.0, vd)); vKind = aData.w; vFog = vec2(vd, aPos.y);
 }`;
 const FRAG = /* glsl */`
 uniform sampler2D uSprite, uDepth; uniform vec3 uKeyColor, uSkyAmb; uniform vec2 uOutSize; uniform float uExposure; uniform vec4 uFog;
-varying vec2 vUv; varying vec4 vCol; varying float vKind; varying vec2 vFog;
+varying vec2 vUv; varying vec4 vCol; varying float vKind, vArka; varying vec2 vFog;
 ${TON_GLSL}
 void main() {
   float a = texture(uSprite, vUv).a * vCol.a;
   if (a < 0.004) discard;
   if (gl_FragCoord.z > texture(uDepth, gl_FragCoord.xy / uOutSize).r + 2e-6) discard;      // sahnenin arkasında kalan damla
   // yağmur damlası ışığı öne doğru saçar: arka plandan biraz daha parlak, ince bir çizgi
-  vec3 light = vKind > 0.5 && vKind < 1.5 ? vec3(1.0) : (uKeyColor * 0.20 + uSkyAmb * 0.95) * (vKind > 1.5 ? 1.9 : 1.0);
+  vec3 light = vKind > 0.5 && vKind < 1.5 ? vec3(1.0) : (uKeyColor * (0.17 + 0.95 * vArka) + uSkyAmb * 0.85) * (vKind > 1.5 ? 1.9 : 1.0);
   vec3 c = vCol.rgb * light;
   float tr = exp(-(uFog.x + uFog.z * exp(-max(vFog.y, 0.0) / max(uFog.w, 0.5))) * vFog.x);
   c = mix(uSkyAmb * 1.05 + uKeyColor * 0.03, c, tr);
@@ -49,13 +55,13 @@ export function createParticles(sprite) {
   const aPos = A(pos, 3), aVel = A(vel, 3), aDat = A(dat, 4), aCol = A(col, 3);
   g.setAttribute('aPos', aPos); g.setAttribute('aVel', aVel); g.setAttribute('aData', aDat); g.setAttribute('aCol', aCol);
   const mat = new THREE.ShaderMaterial({
-    uniforms: { uSprite: { value: sprite }, uDepth: { value: null }, uOutSize: { value: new THREE.Vector2(1, 1) }, ...pick('uKeyColor', 'uSkyAmb', 'uExposure', 'uFog') },
+    uniforms: { uSprite: { value: sprite }, uDepth: { value: null }, uOutSize: { value: new THREE.Vector2(1, 1) }, ...pick('uKeyColor', 'uKeyDir', 'uSkyAmb', 'uExposure', 'uFog') },
     vertexShader: VERT, fragmentShader: FRAG, transparent: true, depthWrite: false, depthTest: false, side: THREE.DoubleSide,      // dörtgenler hız yönüne göre çevrildiği için iki yüz de çizilir
   });
   const mesh = new THREE.Mesh(g, mat); mesh.frustumCulled = false;
   const scene = new THREE.Scene(); scene.add(mesh);
   const rng = mulberry32(31337);
-  let n = 0, sprayAcc = 0, bioAcc = 0, mistAcc = 0;
+  let n = 0, sprayAcc = 0, bioAcc = 0, mistAcc = 0, gemAcc = 0;
   const rainN = 1000, RB = 8; let rainOn = 0;          // yağmur: kameranın çevresindeki 16 m'lik kutuda çizgiler
 
   // kind: 0 aydınlatılan damla, 1 kendinden ışıyan
@@ -81,25 +87,33 @@ export function createParticles(sprite) {
     // s: tekne durumu, wv: rüzgâr hız vektörü (m/s), waves: yükseklik için
     update(dt, t, s, wv, waves, cam, night, rain) {
       const fx = Math.sin(s.psi), fz = -Math.cos(s.psi), rx = Math.cos(s.psi), rz = Math.sin(s.psi);
-      // pruva serpintisi: hızla ve pruvanın suya vuruşuyla artar
-      const K = s.K || 1, sp = Math.abs(s.u) / Math.sqrt(K), slam = Math.min(1.5, s.slam);      // sp: 7,6 m'lik tekneye indirgenmiş hız
-      sprayAcc += dt * (Math.max(0, sp - 1.6) * 26 + slam * slam * 420) * K;
-      const bx = s.x + fx * 3.25 * K, bz = s.z + fz * 3.25 * K;
-      while (sprayAcc > 1 && n < MAX - 200) {
-        sprayAcc -= 1;
-        const sd = rng() < 0.5 ? 1 : -1, k = rng();
-        const out = (0.8 + rng() * 1.8) * (0.5 + 0.3 * sp) * sd * Math.sqrt(K), upv = (0.8 + rng() * (1.4 + 2.2 * slam) + sp * 0.25) * Math.sqrt(K);
-        emit(bx + (rx * sd * 0.25 - fx * k * 1.2) * K, s.y + 0.05 + rng() * 0.15, bz + (rz * sd * 0.25 - fz * k * 1.2) * K,
-          rx * out + fx * sp * 0.55, upv, rz * out + fz * sp * 0.55, 0.035 + rng() * 0.09, 0.55 + rng() * 0.8, 1, 1, 1, 0.5 + rng() * 0.4, 0.06, 0, 9.8, 0.9);
+      // Pruva serpintisi: baş suya gömülürken iki yana ince bir su perdesi fırlar. Miktarı ve hızı, fizikteki dilim hesabından gelen
+      // batma hızıyla (s.basHiz) artar; düz suda yalnız hızla ince bir serpinti kalkar. Perde parmaklara, damlalara ve pusa ayrılır.
+      const K = s.K || 1, rK = Math.sqrt(K), sp = Math.abs(s.u) / rK, bat = Math.max(0, (s.basHiz || 0) - 0.35), vur = Math.min(1.5, s.slam);      // 7,6 m'lik tekneye indirgenmiş hızlar
+      const guc = Math.min(3, bat * (0.55 + 0.28 * sp) + vur * 0.8); sprayAcc += dt * (Math.max(0, sp - 1.9) * 16 + guc * guc * 210) * Math.min(2, rK);
+      while (sprayAcc > 1 && n < MAX - 260) {
+        sprayAcc -= 1; const sd = rng() < 0.5 ? 1 : -1, k = rng() * rng(), a = 2.9 - k * 2.6, w = 0.10 + 0.55 * k, px = s.x + (fx * a + rx * sd * w) * K, pz = s.z + (fz * a + rz * sd * w) * K, y = waves.height(px, pz, t) + 0.03;
+        const g = 0.35 + guc * (0.55 + 0.45 * rng()), out = (0.45 + 0.75 * rng()) * (0.9 + 1.25 * g) * sd * rK, up = (0.5 + rng() * 1.7 * g + 0.10 * sp) * rK, ile = sp * (0.35 + 0.30 * rng()) * rK, q = rng();
+        const vx = rx * out + fx * ile, vz = rz * out + fz * ile;
+        if (q < 0.55) emit(px, y, pz, vx, up, vz, (0.07 + 0.13 * rng()) * (0.7 + 0.45 * g), 0.5 + 0.7 * rng(), 1, 1, 1, 0.50 + 0.35 * rng(), 0.05, 0.1, 9.8, 1.1);           // damla öbeği
+        else if (q < 0.63) emit(px, y, pz, vx * 0.9, up * 1.05, vz * 0.9, (0.08 + 0.12 * rng()) * (0.7 + 0.45 * g), 0.30 + 0.4 * rng(), 1, 1, 1, 0.30 + 0.25 * rng(), 0.035, 0.2, 9.8, 0.7);      // su parmağı
+        else if (q < 0.88) emit(px, y, pz, vx * 1.15, up * 1.2, vz * 1.15, 0.012 + 0.026 * rng(), 0.6 + 0.9 * rng(), 1, 1, 1, 0.8, 0.05, 0, 9.8, 0.5);      // tek damla
+        else emit(px, y + 0.1, pz, vx * 0.6, up * 0.7, vz * 0.6, 0.20 + 0.40 * rng(), 0.8 + 1.1 * rng(), 1, 1, 1, 0.05 + 0.10 * Math.min(1, guc), 0.02, 0.3, 2.4, 2.6);      // pus: rüzgâr alıp götürür
       }
-      sprayAcc = Math.min(sprayAcc, 40);
+      sprayAcc = Math.min(sprayAcc, 60);
+      // küpeşteyi aşan su: baş güverteye yıkılır, rüzgârla ve hızla kıça savrulur
+      gemAcc += dt * Math.min(1, (s.guverte || 0) * 5) * 420; while (gemAcc > 1 && n < MAX - 200) {
+        gemAcc -= 1; const a = 2.2 + 1.2 * rng(), w = (rng() - 0.5) * 1.1, px = s.x + (fx * a + rx * w) * K, pz = s.z + (fz * a + rz * w) * K, v = 0.6 + rng() * 1.6;
+        emit(px, s.y + (0.95 + 0.25 * rng()) * K, pz, -fx * v + rx * w * 2 + wv.x * 0.15, 0.8 + 1.8 * rng(), -fz * v + rz * w * 2 + wv.z * 0.15, 0.10 + 0.22 * rng(), 0.5 + 0.8 * rng(), 1, 1, 1, 0.55, 0.05, rng() < 0.6 ? 0.1 : 0.2, 9.8, 1.2);
+      }
+      gemAcc = Math.min(gemAcc, 60);
       // dalga tepesi püskürtüsü (sert rüzgârda)
       const windKn = Math.hypot(wv.x, wv.z) / 0.5144;
       mistAcc += dt * Math.max(0, windKn - 17) * 5;
       while (mistAcc > 1 && n < MAX - 100) {
         mistAcc -= 1;
         const a = rng() * 6.283, r = 6 + rng() * 60, x = cam.position.x + Math.cos(a) * r, z = cam.position.z + Math.sin(a) * r, y = waves.height(x, z, t);
-        if (y > waves.hs * 0.22) for (let k = 0; k < 5; k++) emit(x + rng() * 1.5, y + 0.05, z + rng() * 1.5, wv.x * 0.6 + rng() - 0.5, 0.5 + rng() * 1.5, wv.z * 0.6 + rng() - 0.5, 0.07 + rng() * 0.16, 0.7 + rng() * 0.9, 1, 1, 1, 0.16 + rng() * 0.16, 0.05, 0, 5, 1.6);
+        if (y > waves.hs * 0.22) for (let k = 0; k < 5; k++) emit(x + rng() * 1.5, y + 0.05, z + rng() * 1.5, wv.x * 0.6 + rng() - 0.5, 0.5 + rng() * 1.5, wv.z * 0.6 + rng() - 0.5, 0.14 + rng() * 0.34, 0.7 + rng() * 0.9, 1, 1, 1, 0.10 + rng() * 0.12, 0.05, rng() < 0.6 ? 0.3 : 0.1, 4, 1.8);
       }
       // yakamoz: gece pruva dalgası ve dümen suyunda kıvılcımlar
       bioAcc += dt * night * Math.max(0, sp - 0.6) * 22;
@@ -147,6 +161,6 @@ export function createParticles(sprite) {
       aPos.needsUpdate = aVel.needsUpdate = aDat.needsUpdate = aCol.needsUpdate = true;
     },
     // dışarıdan patlama (ör. kavança, dalga çarpması)
-    burst(x, y, z, count, power) { for (let k = 0; k < count; k++) emit(x, y, z, (rng() - 0.5) * power, rng() * power, (rng() - 0.5) * power, 0.05 + rng() * 0.1, 0.5 + rng() * 0.6, 1, 1, 1, 0.6, 0.05, 0, 9.8, 0.8); },
+    burst(x, y, z, count, power) { for (let k = 0; k < count; k++) emit(x, y, z, (rng() - 0.5) * power, rng() * power, (rng() - 0.5) * power, 0.06 + rng() * 0.16, 0.5 + rng() * 0.6, 1, 1, 1, 0.55, 0.05, rng() < 0.6 ? 0.1 : 0.2, 9.8, 0.8); },
   };
 }

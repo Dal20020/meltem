@@ -54,4 +54,14 @@ def zemin(d, n=1024):
     alb, ao, nx, ny, z, _ = exr(d, 'cakil', n); L.append((alb * (0.40 + 0.60 * ao)[..., None], norm01(z), nx, -ny, 0.4 + 0.6 * ao))
     L.append(bitkiust(d, 'maki_ust', (0.115, 0.145, 0.060), 40)); L.append(bitkiust(d, 'cam_ust' if os.path.exists(os.path.join(d, 'cam_ust_sira.exr')) else 'maki_ust', (0.105, 0.150, 0.055), 72)); 
     f = FOTO + '/rock_05_2k_jpg/rock_05_'; alb = lin(img(f + 'diff_2k.jpg', n)[..., :3]); nn = img(glob.glob(f + 'nor*')[0], n); ao = img(glob.glob(f + '[aA][oO]*')[0], n)[..., 0]; dh = glob.glob(f + 'disp*'); L.append((tone(alb, (0.40, 0.375, 0.33), 0.35), norm01(img(dh[0], n)[..., 0]) if dh else ao, nn[..., 0] * 2 - 1, -(nn[..., 1] * 2 - 1), ao)); stack(L, 'zemin', 84, 80, n, 512)
+DUV = os.environ.get('DUVAR', '/home/claude/assets/work')
+def yapi(d, n=512):
+    """ev dokuları: 0 kiremit çatı, 1 moloz taş duvar, 2 sıva, 3 kesme taş. Renkler ortalamaya bölünmüştür (ortalama 0,36 / 0,36 / 0,6 / 0,5): oyunda her evin kendi rengiyle çarpılır."""
+    L = []; one = np.ones((n, n), np.float32)
+    for ad, m in (('kiremit', 0.36), ('tasduvar', 0.36)): alb, ao, nx, ny, z, _ = exr(d, ad, 1024); L.append((tone(rs(alb * (0.45 + 0.55 * ao)[..., None], n), (m, m, m)), one, *[rs(q[..., None], n)[..., 0] for q in (nx, -ny, 0.3 + 0.7 * ao)]))
+    g = lambda ad, k: img(os.path.join(DUV, '%s_%d.png' % (ad, k)), n)[..., :3]
+    alb = lin(g('wall.plaster-white', 0)); k = g('wall.plaster-clay', 1); L.append((tone(alb, (0.6, 0.6, 0.6), 0.8), one, (k[..., 0] * 2 - 1) * 1.4, (k[..., 1] * 2 - 1) * 1.4, one))
+    alb = lin(g('wall.stone', 0)); k = g('wall.stone', 1); L.append((tone(alb, (0.5, 0.5, 0.5), 0.9), one, k[..., 0] * 2 - 1, k[..., 1] * 2 - 1, one))
+    A = np.concatenate([ES.srgb(q[0]) for q in L]) * 255; N = np.concatenate([np.stack([q[2] * .5 + .5, q[3] * .5 + .5, q[4]], -1) for q in L]) * 255
+    save(A, 'yapi_a.webp', 84); save(N, 'yapi_n.webp', 84)
 if __name__ == '__main__': globals()[sys.argv[1]](*sys.argv[2:])
