@@ -30,6 +30,7 @@ import { createAudio } from './audio.js';
 import { createCatisma, yolHakki, kacis } from './catisma.js';
 import { createGorev, BASLA } from './gorev.js';
 import { createGemiler, initGemiUniforms } from './gemiler.js';
+import { createCanli } from './canli.js';
 import { iste, emirVer, emirAdim, elHizi, KILIT } from './halat.js';
 
 const WEATHER = {
@@ -134,7 +135,7 @@ async function boot(saved) {
     seaHs: 0.5, seaDir: 0,
     windAt(x, z) {
       const g = gust.sample((x - gOff.x) / 900, (z - gOff.z) / 900);
-      windOut.speed = wind.speed * (0.80 + 0.42 * smoothstep(0.2, 0.85, g));
+      const sk = G.sagK || 1; windOut.speed = wind.speed * (1 - 0.20 * sk + 0.42 * sk * smoothstep(0.2, 0.85, g));      // sagK: sağanağın gücü (canlı kipte ölçülen esintiden)
       windOut.dir = wind.dir + wind.shift + (g - 0.5) * 0.14;
       return windOut;
     },
@@ -179,7 +180,7 @@ async function boot(saved) {
     const calm = 1 - 0.85 * smoothstep(0.5, 0.82, geo.enclosure(ax, az));
     const f = geo.fetch(ax, az, wind.dir) * calm * calm, open = Math.max(geo.fetch(ax, az, 120 * DEG), geo.fetch(ax, az, 165 * DEG), geo.fetch(ax, az, 205 * DEG)) * calm * calm;
     G.sea.fetch = f; G.sea.open = open;
-    waves.setWind(G.set.windKn, instant, f, clamp(open / 60000, 0.1, 1));
+    const c = G.canli && G.canli.aktif ? G.canli.deniz(open, calm) : null; waves.setSwell(c); waves.setWind(G.set.windKn, instant, f, c ? c.olu : clamp(open / 60000, 0.1, 1));
   }
 
   function applyWeather(instant) {
@@ -331,11 +332,16 @@ async function boot(saved) {
     let ekipDumen = false; G.pilot = null; s.motor.on = false; s.motor.gaz = s.motor.n = 0; G.carpSay = { vurma: 0, oturma: 0 };
     applyBoat(mode === 'egitim' ? 'b76' : resume ? resume.boat || 'b76' : G.set.boat);
     jumpTo(HOME[0], HOME[1]); G.track.length = 0; G.dest = null; trackT = 0; saveT = 20;
-    if (resume) { restoreVoyage(resume); }
-    else if (mode === 'seyir') {
-      placeSailing(); s.autoJib = s.autoTune = s.autoMain = true;
-      s.psi = wrapPi(wind.dir - 95 * DEG); G.pilot = { twa: 95, side: 1 }; G.settle(1700); G.pilot = null;      // tekne yolunda, yelkenler o rotaya göre ayarlı başlasın
-      s.autoMain = false; s.x = WORLD.mooring[0] - 60; s.z = WORLD.mooring[1] + 35; G.cam.heading = s.psi; s.events.length = 0; ekipDumen = true;
+    if (mode !== 'canli') G.canli.kapat(); if (resume) { if (mode === 'canli') G.canli.basla(); restoreVoyage(resume); }
+    else if (mode === 'seyir' || mode === 'canli') {
+      if (mode === 'canli') G.canli.basla(); s.autoJib = s.autoTune = true; ekipDumen = true;
+      if (mode === 'canli' && G.canli.V.bf >= 8) placeMoored();      // fırtınada tekne şamandırada, yelkenler inik başlar
+      else {
+        placeSailing(); if (mode === 'canli') Object.assign(s.L, G.canli.yelken()); s.autoMain = true;      // sert havada ekip yelkeni önceden küçültmüştür
+        s.psi = wrapPi(wind.dir - 95 * DEG); G.pilot = { twa: 95, side: 1 }; G.settle(1700); G.pilot = null;      // tekne yolunda, yelkenler o rotaya göre ayarlı başlasın
+        s.x = WORLD.mooring[0] - 60; s.z = WORLD.mooring[1] + 35; G.cam.heading = s.psi;
+      }
+      s.autoMain = false; s.events.length = 0;
     }
     else if (mode === 'gorev') {      // Zea iç havuzu: yelkenler inik, motor boşta çalışıyor, halatlar alınmış
       presetMoored(s); s.moored = false; jumpTo(BASLA.x, BASLA.z); s.psi = BASLA.psi; s.u = s.v = s.om = s.phi = s.dphi = 0; G.cam.heading = s.psi; s.autoJib = s.autoTune = true; s.autoMain = false; ekipDumen = true; s.motor.on = true; s.motor.gaz = 0;
@@ -350,6 +356,7 @@ async function boot(saved) {
     post.resetHistory();
     if (mode === 'egitim' && G.set.boat !== 'b76') say('Eğitim 7,6 m\'lik teknede yapılır. Seçtiğin tekne seyirde kullanılır.', 'info', 5);
     if (resume) say('Kaldığın yerden devam: ' + whereText(), 'info', 5);
+    else if (mode === 'canli') G.canli.selam();
     else if (mode === 'seyir') { say('Seyir başladı. Ana ıskotalar ve dümen sende; dümeni bırakınca ekip rotayı tutar.', 'info', 5); say('Halat şeridini aşağı çek: kas. Yukarı kaydır: boşla. Adına dokun: ne işe yaradığını oku.', 'info', 4.5); }
     else if (mode === 'gorev') { say('Zea Marina, saat 10.00. Motor çalışıyor, halatlar alındı. Yolun Hydra, 37 mil.', 'info', 6); }
     else if (mode === 'tam') { say('Tekne şamandırada. Yelkenleri bas ve ayrıl.', 'info', 3.5); say('Halat şeridini aşağı çek: al. Yukarı kaydır: boşla. Adına dokun: ne işe yaradığını oku.', 'info', 4.5); }
@@ -381,7 +388,7 @@ async function boot(saved) {
     for (const k of LKEYS) if (isFinite(v.L && v.L[k])) s.L[k] = v.L[k]; if (!isFinite(v.L && v.L.balanc)) s.L.balanc = s.L.halyard > 0.5 ? 0 : 1;
     s.bal = Object.assign(balonState(), v.bal || {}); s.bal.sim = !BD.balon.asim; s.autoBal = v.autoBal !== false;
     s.gonder = v.gonder || 0; s.ayi = !!v.ayi; s.prevYan = v.onYan || 0; s.prevAci = v.onAci || 0;
-    Object.assign(G.set, v.set || {}); applyWeather(true); applyTime(true); applyWind(true);
+    if (!G.canli.aktif) { Object.assign(G.set, v.set || {}); applyWeather(true); applyTime(true); applyWind(true); }
     s.autoJib = !!v.autoJib; s.autoTune = !!v.autoTune; s.autoMain = !!v.autoMain; s.autoDumen = !!v.autoDumen; s.tackSide = v.tack || 1;
     jumpTo(v.x, v.z); s.psi = v.psi || 0; s.u = v.u || 0; s.v = 0; s.om = 0; G.cam.heading = s.psi;
     if (v.moored && Math.hypot(s.x - WORLD.mooring[0], s.z - WORLD.mooring[1]) < 12) { presetMoored(s); for (const k of LKEYS) if (isFinite(v.L && v.L[k])) s.L[k] = v.L[k]; s.moorX = WORLD.mooring[0]; s.moorZ = WORLD.mooring[1]; }
@@ -567,7 +574,7 @@ async function boot(saved) {
   }
 
   // ---------------- oyun mantığı ----------------
-  const tutorial = createTutorial(G); G.tutorial = tutorial; G.gorev = createGorev(G); const gemiler = G.gemiler = createGemiler(G, scene); G.saat = () => (G.gorev.aktif ? G.gorev.V.saat : 10.2 + G.simT / 3600);
+  const tutorial = createTutorial(G); G.tutorial = tutorial; G.gorev = createGorev(G); const gemiler = G.gemiler = createGemiler(G, scene); G.canli = createCanli(G); G.saat = () => (G.gorev.aktif ? G.gorev.V.saat : G.canli.aktif ? G.canli.saat() : 10.2 + G.simT / 3600);
   const v3 = new THREE.Vector3(), v3b = new THREE.Vector3(), boatMat = new THREE.Matrix4(), camTarget = new THREE.Vector3(), camPos = new THREE.Vector3(0, 6, 20);
   const ipucT = { ayi: 0, ana: 0 }; let balonIlk = null;
   let acc = 0, iblTimer = 99, iblKey = '', lastEl = 0, groundT = 0;
@@ -609,7 +616,7 @@ async function boot(saved) {
     acc += dt; let n = 0; s.hazirol = hazirOl(); emirler(dt); rkAdim(dt);
     while (acc >= H && n < 12) { pilotStep(); stepBoat(s, physEnv, H, G.simT); carp.adim(H, world.ai, yuzen); G.simT += H; acc -= H; n++; }
     if (n === 12) acc = 0;
-    world.seyir(dt, { dir: wind.dir + wind.shift, speed: wind.speed }, s); G.gorev.adim(dt); { const A = benA(); gemiler.guncelle(G.saat(), { x: s.x + org.x, z: s.z + org.z, psi: A.psi, v: A.v }, dt); gemiDalgasi(dt); }
+    world.seyir(dt, { dir: wind.dir + wind.shift, speed: wind.speed }, s); G.gorev.adim(dt); G.canli.adim(dt); { const A = benA(); gemiler.guncelle(G.saat(), { x: s.x + org.x, z: s.z + org.z, psi: A.psi, v: A.v }, dt); gemiDalgasi(dt); }
     for (let i = 0; i < tasks.length; i++) if (tasks[i](dt)) { tasks.splice(i, 1); i--; } if (!tasks.length) for (const k in s.tutulan) { s.tutulan = {}; break; }
     // rüzgâr salınımı ve sağanak alanının sürüklenmesi
     wind.shift = (7 * Math.sin(G.simT / 47) + 4 * Math.sin(G.simT / 19 + 1.3)) * DEG;
@@ -667,7 +674,7 @@ async function boot(saved) {
     // rota
     const c = G.course;
     if (tutorial.active) { c.running = false; c.idx = 0; }          // derste şamandıra rotası ve süre tutulmaz
-    else if (!s.moored && !c.running && c.idx === 0 && s.sog > 0.8) { c.running = true; c.t0 = G.simT; }
+    else if (!s.moored && !c.running && c.idx === 0 && s.sog > 0.8 && G.mode !== 'canli') { c.running = true; c.t0 = G.simT; }
     if (c.running) {
       const m = c.idx < WORLD.marks.length ? WORLD.marks[c.idx] : WORLD.mooring, d = Math.hypot(s.x - m[0], s.z - m[1]);
       if (d < (c.idx < WORLD.marks.length ? 26 : 34)) {
@@ -683,7 +690,7 @@ async function boot(saved) {
   function updateEnv(dt) {
     const e = G.env, k = Math.min(1, dt * 0.9);
     for (const key of ['turb', 'cloud', 'dark', 'haze', 'fog', 'fogH', 'patch', 'cov', 'rain']) if (e['_' + key] !== undefined) e[key] += (e['_' + key] - e[key]) * k;
-    if (e._el !== undefined) { e.sunEl += (e._el - e.sunEl) * Math.min(1, dt * 1.2); let d = e._az - e.sunAz; e.sunAz += d * Math.min(1, dt * 1.2); }
+    if (e._el !== undefined) { e.sunEl += (e._el - e.sunEl) * Math.min(1, dt * 1.2); const d = wrapPi((e._az - e.sunAz) * DEG) / DEG; e.sunAz += d * Math.min(1, dt * 1.2); }
     updateLighting(e, G.L);
     { // güverte ıslaklığı: yağmurda bütünü birkaç saniyede ıslanır, sert denizde serpinti başı ıslatır; güneşte yavaş kurur
       const w = U.uWet.value, ry = e.rain, by = clamp((waves.hs - 0.45) / 0.9, 0, 1) * clamp((Math.abs(s.u) - 1.5) / 2.5, 0, 1);

@@ -101,6 +101,8 @@ export function createWaves(opts = {}) {
     W.lamP = ss.lamP; W.hsT = ss.hs;
     if (inst) { instant = true; seq++; }
   };
+  // canlı kip: ölü denizin gittiği yön (radyan), dalga boyu (m), rüzgâr denizinin ölçüme oranı. null: olağan
+  W.setSwell = function (o) { const y = o ? o.yon : undefined, l = o ? o.boy : 0, k = o ? o.oran : 1; if (st.sY !== y || st.sL !== l || st.hsK !== k) { st.sY = y; st.sL = l; st.hsK = k; seq++; } };
   // Tekne izi kaynakları. K: oyuncunun teknesinin ölçeği (alanın boyunu belirler). list: [x, z, baş yönü x, baş yönü z, taşırdığı
   // hacim, boyuna yayılım, enine yayılım, boyuna aralık, kimlik] dizileri (mutlak konum, ilk sıra oyuncu). cx, cz: oyuncunun görüntü
   // eksenindeki konumu (iz yalnız onun çevresinde çizilir).

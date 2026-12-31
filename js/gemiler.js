@@ -4,6 +4,7 @@
 // Biçimler burada tasarlanmıştır; hiçbir şirketin adı, boyası ya da gemisi değildir.
 import { THREE, DEG, U, uni, clamp } from './lib.js';
 import { Bicim, tekneK, feribot, sokakMalzeme } from './sokak.js';
+import { HYDRA } from './tarife.js';
 
 const KN = 0.514444, AK = [0.78, 0.78, 0.76], KOYU = [0.030, 0.034, 0.040], GRI = [0.40, 0.41, 0.42];
 // boy, en, su çekimi (m), hız (knot), iz: köpük izinin gücü, dalga: açtığı dalganın yüksekliği (m)
@@ -56,7 +57,6 @@ function yuk() {
 function fener(b, x, y, z, ys, zs, zp, yp) { b.kutu(x, y, z, 0.5, 0.45, 0.6, [1.0, 0.03, 0.02], 7); b.kutu(-x, y, z, 0.5, 0.45, 0.6, [0.02, 0.85, 0.22], 7); b.kutu(0, ys, zs, 0.5, 0.5, 0.5, [1, 0.95, 0.85], 7); b.kutu(0, yp, zp, 0.5, 0.5, 0.4, [1, 0.95, 0.85], 7); }
 
 // hatlar: noktalar (mutlak m). saatler: gidiş ve dönüş kalkışları
-const HYDRA = [[10560, -31650], [10250, -30200], [8800, -22000], [7700, -12600], [2650, 7900], [3950, 15500], [3560, 21900], [3112, 23684], [2650, 24700], [-2750, 31900], [-2960, 32700]];
 const AEGINA = [[10560, -31650], [9900, -30400], [3000, -21000], [-7700, -13600], [-7750, -11600], [-6900, -10800]];
 const KIKLAD = [[10560, -31650], [10500, -29800], [14500, -22000], [24500, -8000], [44000, 9000]];
 const YUKH = [[7200, 34000], [11800, 9000], [13600, -9000], [9000, -26500]];
@@ -82,20 +82,34 @@ export function createGemiler(G, scene) {
     const ib = new THREE.InstancedInterleavedBuffer(new Float32Array(MAX * 12), 12); ib.setUsage(THREE.DynamicDrawUsage); g.setAttribute('iA', new THREE.InterleavedBufferAttribute(ib, 4, 0)); g.setAttribute('iB', new THREE.InterleavedBufferAttribute(ib, 4, 4)); g.setAttribute('iC', new THREE.InterleavedBufferAttribute(ib, 4, 8)); g.instanceCount = 0;
     const m = new THREE.Mesh(g, mat); m.frustumCulled = false; m.matrixAutoUpdate = m.matrixWorldAutoUpdate = false; m.renderOrder = 411; grup.add(m); S[k] = { g, ib, m, n: 0, ucgen: q.p.length / 9 };
   }
-  for (const h of HAT) { h.y = yolKur(h.yol); h.v = GEMI[h.tip].kn * KN; h.sure = h.y.boy / h.v / 3600; }
   const L = [], ofs = new Map(), ozel = [], a = [0, 0], b = [0, 0]; let saat = 10.2, sal = 0;
   // seferin o saatteki yeri: x, z (mutlak), rota, hız. Kalkışta ve varışta ağır yol
-  function yer(h, d, geri, anahtar) {
-    const T = GEMI[h.tip], D = geri ? h.y.boy - d : d, e = 14 + T.boy * 0.3; h.y.at(D - e, a); h.y.at(D + e, b); let psi = Math.atan2(b[0] - a[0], -(b[1] - a[1])); if (geri) psi += Math.PI; h.y.at(D, a); const o = ofs.get(anahtar); let x = a[0], z = a[1]; if (o) { x += Math.cos(psi) * o.v; z += Math.sin(psi) * o.v; psi += Math.atan2(o.h, h.v); }
-    return { x, z, psi: Math.atan2(Math.sin(psi), Math.cos(psi)), v: h.v, tip: h.tip, T, k: anahtar, L: T.boy, en: T.en };
+  function yer(h, d, geri, anahtar, hiz = h.v) {
+    const T = GEMI[h.tip], D = geri ? h.y.boy - d : d, e = 14 + T.boy * 0.3; h.y.at(D - e, a); h.y.at(D + e, b); let psi = Math.atan2(b[0] - a[0], -(b[1] - a[1])); if (geri) psi += Math.PI; h.y.at(D, a); const o = ofs.get(anahtar); let x = a[0], z = a[1]; if (o) { x += Math.cos(psi) * o.v; z += Math.sin(psi) * o.v; psi += Math.atan2(o.h, Math.max(3, h.v)); }
+    return { x, z, psi: Math.atan2(Math.sin(psi), Math.cos(psi)), v: hiz, tip: h.tip, T, k: anahtar, L: T.boy, en: T.en };
   }
+  // seferler: kalkıştan önce ve varıştan sonra birkaç dakika rıhtımda durur, limanda ağır yolla girer çıkar. Süre verilmişse hız ona göredir
+  const SEF = [], RIHTIM = 280, YAVAS = 700, VY = 4.6;
+  function hatKur(LISTE) {
+    M.HAT = LISTE; SEF.length = 0; ofs.clear(); LISTE.forEach((h, i) => { h.y = h.y || yolKur(h.yol); h.v = GEMI[h.tip].kn * KN; const gecer = h.tip === 'yuk', yv = gecer ? 0 : Math.min(YAVAS, h.y.boy * 0.2);
+      const ek = (K, geri) => (K || []).forEach((q) => { const k0 = Array.isArray(q) ? q[0] : q, sn = Array.isArray(q) && q[2] ? q[2] * 60 : 0, v = sn ? clamp((h.y.boy - 2 * yv) / Math.max(60, sn - 2 * yv / VY), 4, 20) : h.v; SEF.push({ h, k0, geri, v, yv, gecer, gun: Array.isArray(q) ? q[1] : '', sure: (h.y.boy - 2 * yv) / v + 2 * yv / VY, k: i * 1000 + geri * 500 + Math.round(k0 * 20) }); }); ek(h.git, 0); ek(h.don, 1); });
+  }
+  let gun = -1, hizliYok = false, hicYok = false;
   const M = {
-    liste: L, grup, S, HAT,
+    liste: L, grup, S, HAT, SEF,
+    // canlı kip: yayımlanmış tarife ve o günün seferleri; bogaz: fırtınada bağlanan gemiler (hızlılar 7, hepsi 9 boforda)
+    tarife(T, g) { hatKur(T ? T.hat : HAT); gun = T ? g : -1; }, bagla(h, b) { hizliYok = h; hicYok = b; },
+    // sıradaki kalkışlar (n tane): { saat, ad, tip, geri }
+    siradaki(t, n = 5) { const o = []; for (const f of SEF) { if (f.gecer || !f.h.ad || (gun >= 0 && f.gun && !f.gun.includes(String(gun)))) continue; if (f.k0 > t) o.push({ saat: f.k0, ad: f.h.ad, tip: f.h.tip, geri: f.geri, sure: f.sure / 60 }); } return o.sort((p, q) => p.saat - q.saat).slice(0, n); },
     // geçitte karşılaşma: verilen yönde bir hidrofil, sn saniye sonra yol üstünde en yakın noktada olacak biçimde yola çıkar
     cagir(tip, sn, geri) { const h = HAT.find((q) => q.tip === tip); ozel.length = 0; const [px, pz] = G.abs(); let en = 1e18, dE = 0; for (let d = 0; d < h.y.boy; d += 60) { h.y.at(d, a); const q = Math.hypot(a[0] - px, a[1] - pz); if (q < en) { en = q; dE = d; } } const dd = geri ? h.y.boy - dE : dE; ozel.push({ h, geri, t0: saat - (dd - h.v * sn) / h.v / 3600, k: 'ozel' + Math.round(saat * 100) }); },
     // saat: yerel saat (h). ben: oyuncu { x, z, psi, v } mutlak. dt: benzetim adımı (kaçınma için)
     guncelle(t, ben, dt) {
-      saat = t; L.length = 0; for (let i = 0; i < HAT.length; i++) { const h = HAT[i]; for (const [K, geri] of [[h.git, 0], [h.don, 1]]) for (const k0 of K) { const d = (t - k0) * 3600 * h.v; if (d > 0 && d < h.y.boy) L.push(yer(h, d, geri, i * 1000 + geri * 500 + Math.round(k0 * 20))); } }
+      saat = t; L.length = 0; for (const f of SEF) {
+        let dk = (t - f.k0) * 3600, g = gun; if (dk < -43200) { dk += 86400; g = (gun + 6) % 7; } const rih = f.gecer ? 0 : RIHTIM; if (dk < -rih || dk > f.sure + rih || (gun >= 0 && f.gun && !f.gun.includes(String(g)))) continue; if (dk < 60 && (hicYok || (hizliYok && f.h.tip !== 'araba' && f.h.tip !== 'yolcu' && !f.gecer))) continue;
+        const t1 = f.yv / VY; let d, v; if (dk <= 0) { d = 1; v = 0; } else if (dk < t1) { d = VY * dk; v = VY; } else if (dk < f.sure - t1) { d = f.yv + f.v * (dk - t1); v = f.v; } else if (dk < f.sure) { d = f.h.y.boy - VY * (f.sure - dk); v = VY; } else { d = f.h.y.boy - 1; v = 0; }
+        const q = yer(f.h, clamp(d, 1, f.h.y.boy - 1), f.geri, f.k, v); if (!v && L.some((p) => !p.v && Math.hypot(p.x - q.x, p.z - q.z) < 60)) continue; L.push(q);
+      }
       for (const q of ozel) { const d = (t - q.t0) * 3600 * q.h.v; if (d > 0 && d < q.h.y.boy) L.push(yer(q.h, d, q.geri, q.k)); }
       DEMIR.forEach(([x, z, f], i) => { const y = GEMI.yuk; L.push({ x, z, psi: (G.set.windDir + 14 * Math.sin(t * 5 + i * 2)) * DEG, v: 0, tip: 'yuk', T: y, k: 'demir' + i, L: y.boy, en: y.en, demir: 1, ton: f }); });
       // gemi de kaçınır: oyuncuya 90 saniyede çok yakın geçecekse yanından dolanır (açık suda)
@@ -110,7 +124,7 @@ export function createGemiler(G, scene) {
     ciz(org, cam, night, dt) {
       sal += dt; for (const k in S) S[k].n = 0; const kx = cam.position.x + org.x, kz = cam.position.z + org.z; for (const g of L) g.uz = Math.hypot(g.x - kx, g.z - kz); L.sort((p, q) => p.uz - q.uz);
       for (const g of L) {
-        if (g.uz > 16000) continue; const q = S[g.tip]; if (q.n >= MAX) continue; const A = q.ib.array, o = q.n++ * 12, hiz = g.v > 1 ? 1 : 0, y = g.tip === 'hidrofil' ? (hiz ? 0.12 * Math.sin(sal * 1.7) : -1.5) : 0.10 * Math.sin(sal * 0.7 + g.x);
+        if (g.uz > 16000) continue; const q = S[g.tip]; if (q.n >= MAX) continue; const A = q.ib.array, o = q.n++ * 12, hiz = g.v > 9 ? 1 : 0, y = g.tip === 'hidrofil' ? (hiz ? 0.12 * Math.sin(sal * 1.7) : -1.5) : 0.10 * Math.sin(sal * 0.7 + g.x);
         A[o] = g.x - org.x; A[o + 1] = y; A[o + 2] = g.z - org.z; A[o + 3] = Math.PI - g.psi; A[o + 4] = A[o + 5] = A[o + 6] = 0.8; A[o + 7] = OLC[g.tip] || 1; A[o + 8] = A[o + 9] = A[o + 10] = 0.5; A[o + 11] = 1;
       }
       for (const k in S) { const q = S[k]; q.g.instanceCount = q.n; q.m.visible = q.n > 0; q.ib.clearUpdateRanges(); q.ib.addUpdateRange(0, Math.max(1, q.n) * 12); q.ib.needsUpdate = true; } uOff.value.set(0, 0, 0);
@@ -121,7 +135,7 @@ export function createGemiler(G, scene) {
     // çarpışma için: yakındaki gemiler görüntü ekseninde
     yakin(x, z, R) { const o = []; for (const g of L) if (Math.hypot(g.x - x, g.z - z) < R + g.L / 2) o.push(g); return o; },
   };
-  return M;
+  hatKur(HAT); return M;
 }
 export const GEMI_GLSL = /* glsl */`
 uniform vec4 uGmA[4], uGmB[4];

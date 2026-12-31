@@ -202,6 +202,18 @@ Otuz iki kısa ders (`js/tutorial.js`). İlk dördü hiç yelken bilmeyen içind
 - Dersler sırayla yapılırsa tekne bir dersten ötekine yürüyerek geçer: mürettebat rotayı değiştirirken kart bekler. Kıyı yaklaşırsa tekne açık suya alınır; tekne durursa yeniden yol aldırılır.
 - Eğitim hep 7,6 m'lik teknede yapılır.
 
+## Canlı kip (`js/canli.js`, `js/takvim.js`, `js/tarife.js`)
+
+Açılıştaki "Canlı" düğmesi oyunu Saronik Körfezi'nin o anına bağlar: Atina saati, güneşin ve ayın gerçek yeri ve evresi, o anki rüzgâr, sağanak, dalga, ölü deniz, bulut, yağmur, sis, görüş.
+
+- Hava ve deniz: [Open-Meteo](https://open-meteo.com) (anahtarsız, CC BY 4.0). Körfezde altı nokta; on dakikada bir yenilenir, teknenin yerine göre ağırlıklandırılır, saatler arasında yumuşak geçer. Ölçüm ile tahminin farkı iki saatte erir.
+- İnternet yoksa: son indirilen 48 saatlik tahmin sürer; o da yoksa ayın olağan havası kullanılır. İkisi de ekranda yazar.
+- Rüzgâr denizi oyunun kendi dalga hesabından çıkar, yüksekliği ölçülen değere oranlanır; ölü denizin yönü, boyu ve yüksekliği veriden gelir ve kıyının siperinde azalır.
+- Gemiler: Pire–Egina–Poros–Hydra–Spetses hatlarının yayımlanmış tarifesi (gtp.gr, 30-12-2026'da okundu; yaz tarifesi yaklaşıktır). Gemilerin anlık yerini veren parasız ve açık bir kaynak yok; bu yüzden kendi yerleri değil tarifeleri canlıdır. Sefer 7 boforda (hızlı gemiler) ve 9 boforda (hepsi) durur.
+- Denizdeki yelkenlilerin sayısı güne, saate, mevsime ve havaya göredir; kendileri gerçek tekne değildir.
+- Sert havada ekip yelkeni önceden küçültür (sağanak hesaba katılır); 8 boforda tekne şamandırada, yelkenler inik başlar.
+- Sınama: `?simdi=2027-01-03T13:00:00Z` saati kaydırır; `t_canli.py` sahte hava yanıtıyla altı durumu denetler.
+
 ## Geliştirme
 
 1. Dosyaları değiştir.

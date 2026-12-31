@@ -282,7 +282,7 @@ export class OceanCore {
   }
   // st: { kn, fetch, swellK, dir } (dir: dalgaların gittiği yön, pusula radyanı)
   setState(st, instant) {
-    const key = [st.kn.toFixed(2), Math.round(Math.min(st.fetch, 1e9) / 50), st.swellK.toFixed(3), st.dir.toFixed(4)].join('|');
+    const key = [st.kn.toFixed(2), Math.round(Math.min(st.fetch, 1e9) / 50), st.swellK.toFixed(3), st.dir.toFixed(4), (st.sY === undefined ? 'y' : st.sY.toFixed(2)), (st.sL || 0).toFixed(0), (st.hsK || 1).toFixed(2)].join('|');
     if (key !== this.key) { this.key = key; this.st = st; this.targets(); }
     if (instant) this.fresh = true;
   }
@@ -290,7 +290,8 @@ export class OceanCore {
   targets() {
     const st = this.st, ss = seaState(st.kn, st.fetch, st.swellK);
     const kp = TAU / ss.lamP, wx = Math.sin(st.dir), wz = -Math.cos(st.dir), gam = 3.3;
-    const sd = st.dir + SWELL_OFF, ks = TAU / SWELL_LAM, sx = ks * Math.sin(sd), sz = -ks * Math.cos(sd), sg = 1 / (2 * Math.pow(0.10 * ks, 2));
+    // ölü deniz: canlı kipte yönü (sY, gittiği yön), dalga boyu (sL) ve rüzgâr denizinin düzeltmesi (hsK) ölçümden gelir
+    const sd = st.sY !== undefined ? st.sY : st.dir + SWELL_OFF, ks = TAU / (st.sL || SWELL_LAM), sx = ks * Math.sin(sd), sz = -ks * Math.cos(sd), sg = 1 / (2 * Math.pow(0.10 * ks, 2));
     let m0 = 0, mssP = 0, sw = 0, mT = 0;
     const tmp = [];
     for (let c = 0; c < NOC; c++) {
@@ -315,7 +316,7 @@ export class OceanCore {
     }
     // İki bilinmeyen: tepe düzeyi A ve kısa dalga düzeyi bs. Koşullar: rüzgâr denizinin toplam varyansı (Hs/4)² olsun;
     // toplam eğim varyansı Cox-Munk ölçümlerine (0,003 + 0,00512 U10) otursun.
-    const m0T = Math.pow(ss.hs / 4, 2), cm = 0.003 + 0.00512 * ss.u10, lg = Math.max(1.5, Math.log(KCAP / (3 * kp))), BS0 = 0.0008;
+    const m0T = Math.pow(ss.hs * (st.hsK || 1) / 4, 2), cm = 0.003 + 0.00512 * ss.u10, lg = Math.max(1.5, Math.log(KCAP / (3 * kp))), BS0 = 0.0008;
     let A = 0, bs = BS0;
     if (m0 > 0) {
       A = Math.max(0, (m0T - cm * mT / lg) / (m0 - mssP * mT / lg)); bs = (cm - A * mssP) / lg;

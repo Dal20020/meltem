@@ -104,6 +104,7 @@ vec2 arazi(vec2 P, float T) {
     float n3 = rGrad(P / 11.0, 50u), dd = -din, sea = -(0.45 + dd * (0.22 + 0.55 * steep) * (1.0 + 0.8 * n3 * wild));
     h = mix(sea, min(h, v.x), smoothstep(18.0, 60.0, dd));
     float w = max(1.3 * T, 0.9), e0 = 0.45; if (dd < w) h = min(h, -e0 * dd / w);
+    float quay = smoothstep(0.22, 0.45, urb); if (quay > 0.0) h = mix(h, min(h, -(3.1 + 0.9 * rGrad(P / 31.0, 40u) + 0.050 * dd) * smoothstep(0.0, w, dd)), quay);      // rıhtım önü taranmıştır: duvar dibinde 2,6–3,6 m
   }
   return vec2(h, sd);
 }
@@ -229,6 +230,7 @@ export function makeRelief(geo) {
     if (din < 0) {
       const n3 = gradN(x / 11, z / 11, 50), dd = -din, sea = -(0.45 + dd * (0.22 + 0.55 * steep) * (1 + 0.8 * n3 * wild)), k = ss(18, 60, dd), w = Math.max(1.3 * T, 0.9);
       h = sea + (Math.min(h, h0) - sea) * k; if (dd < w) h = Math.min(h, -0.45 * dd / w);
+      const quay = ss(0.22, 0.45, urb); if (quay > 0) h += (Math.min(h, -(3.1 + 0.9 * gradN(x / 31, z / 31, 40) + 0.050 * dd) * ss(0, w, dd)) - h) * quay;
     }
     out[0] = h; out[1] = sd; return out;
   }

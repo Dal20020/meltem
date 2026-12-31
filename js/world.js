@@ -148,7 +148,7 @@ export function createWorld(scene, renderer, landDist, tk) {
       for (let i = 0; i < NAI; i++) {
         const b = ai[i];
         // sert havada denize çıkan azdır: uzaktaki teknelerin çoğu limana döner, hava yumuşayınca yine çıkar
-        { const u = Math.hypot(b.x - cam.position.x, b.z - cam.position.z), sert = wind.speed > 12.5 && i >= 4; if (u > 420 || !b.ilk) b.gizli = sert; if (filo) filo.L[i].g.visible = !b.gizli; if (b.gizli) { dm.scale.setScalar(0); dm.updateMatrix(); markLights.setMatrixAt(NM + 1 + i, dm.matrix); continue; } }
+        { const u = Math.hypot(b.x - cam.position.x, b.z - cam.position.z), sert = (wind.speed > 12.5 && i >= 4) || (Wd.yelkenSay !== undefined && i >= Wd.yelkenSay); if (u > 420 || !b.ilk) b.gizli = sert; if (filo) filo.L[i].g.visible = !b.gizli; if (b.gizli) { dm.scale.setScalar(0); dm.updateMatrix(); markLights.setMatrixAt(NM + 1 + i, dm.matrix); continue; } }
         const turning = b.donuyor, rel = Math.atan2(Math.sin(wdir - b.psi), Math.cos(wdir - b.psi)), side = rel >= 0 ? 1 : -1;
         // baş kıç vurma: pruvadaki ve kıçtaki su yüksekliğinden; tekne boyu kadar süzülür
         { const L = 3.0 * b.k, sx = Math.sin(b.psi) * L, sz = -Math.cos(b.psi) * L, h1 = waves.height(b.x + sx, b.z + sz, t), h2 = waves.height(b.x - sx, b.z - sz, t), e = Math.min(1, dt * 3.2 / Math.sqrt(b.k)); b.y += ((h1 + h2) / 2 - b.y) * (b.ilk ? e : 1); b.bas += (Math.atan2(h1 - h2, 2 * L) - b.bas) * (b.ilk ? e : 1); }

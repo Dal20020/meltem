@@ -228,13 +228,14 @@ export function initUI(G) {
   window.addEventListener('keyup', (e) => { keys[e.key] = false; if (['a', 'd', 'ArrowLeft', 'ArrowRight'].includes(e.key) && G.tillerHeld && !tilActive) { G.tillerHeld = false; G.setRudder(0); } });
 
   // ---- düğmeler ve menüler ----
-  const sheets = { menu: $('menu'), crew: $('crew'), dersler: $('dersler'), halatk: $('halatk') };
+  const sheets = { menu: $('menu'), crew: $('crew'), dersler: $('dersler'), halatk: $('halatk'), canlik: $('canlik') };
   const openSheet = (n) => { for (const k in sheets) sheets[k].classList.toggle('show', k === n); if (n === 'menu') refreshMenu(); if (n === 'crew') refreshCrew(); };
   // halat kartı (şeridin adına dokununca) ve dokunulan kelimenin açıklaması
   const kartYaz = (dl, h) => { dl.innerHTML = ''; for (const [ad, k] of SATIR) { const a = document.createElement('dt'), b = document.createElement('dd'); a.textContent = ad; b.innerHTML = isaretle(h[k]); dl.append(a, b); } };
   let kartAcildi = 0, kartDers = '';
   function halatKarti(key) { const h = HALAT[key]; if (!h) return; kartAcildi++; kartDers = h.ders; $('hk-ad').textContent = h.ad; $('hk-fig').innerHTML = sekil(h.sek); kartYaz($('hk-dl'), h); $('hk-ders').style.display = G.lock ? 'none' : ''; openSheet('halatk'); }
   $('hk-ders').addEventListener('click', () => { const i = G.tutorial.list().findIndex((d) => d.id === kartDers); openSheet(''); if (i >= 0) { body.classList.add('playing'); G.tutorial.open(i); marks.forEach((m) => m()); windUI(); } });
+  $('canli').addEventListener('click', () => { openSheet('canlik'); G.canli.panel(); }); $('cn-yenile').addEventListener('click', () => { const b = $('cn-yenile'); b.textContent = 'Yenileniyor'; G.canli.indir(true).then((t) => { if (G.canli.aktif) { G.canli.uygula(false); G.canli.panel(); } b.textContent = t ? 'Yenilendi' : 'Ulaşılamadı'; setTimeout(() => { b.textContent = 'Yenile'; }, 1800); }); });
   const soz = $('sozcuk'); let sozAcildi = 0;
   document.addEventListener('click', (e) => { const b = e.target.closest && e.target.closest('.tr'); if (b) { const q = SOZLUK[+b.dataset.t]; soz.children[0].textContent = q[0]; soz.children[1].textContent = q[2]; soz.classList.add('show'); sozAcildi++; e.stopPropagation(); e.preventDefault(); } else if (soz.classList.contains('show')) soz.classList.remove('show'); }, true);
   { const dl = $('sz-liste'); [...SOZLUK].sort((a, b) => a[0].localeCompare(b[0], 'tr')).forEach((q) => { const a = document.createElement('dt'), b = document.createElement('dd'); a.textContent = q[0]; b.textContent = q[2]; dl.append(a, b); }); }
@@ -289,7 +290,7 @@ export function initUI(G) {
   window.addEventListener('resize', () => setTimeout(placeDrawerBtn, 60));
   if (document.fonts && document.fonts.ready) document.fonts.ready.then(() => placeDrawerBtn()).catch(() => {});      // yazı tipi geç gelirse ölçüler değişir
   bl.addEventListener('click', () => setDrawer(!drawer.classList.contains('show')));
-  document.querySelectorAll('[data-start]').forEach((b) => b.addEventListener('click', () => { body.classList.add('playing'); openSheet(''); G.start(b.dataset.start); if (b.dataset.start !== 'egitim') setDrawer(!(b.dataset.start === 'seyir' || b.dataset.start === 'devam')); marks.forEach((m) => m()); windUI(); }));
+  document.querySelectorAll('[data-start]').forEach((b) => b.addEventListener('click', () => { body.classList.add('playing'); openSheet(''); G.start(b.dataset.start); if (b.dataset.start !== 'egitim') setDrawer(b.dataset.start === 'tam'); marks.forEach((m) => m()); windUI(); }));
   // seçenek çipleri
   function chips(box, items, get, set) {
     box.innerHTML = '';
@@ -551,7 +552,7 @@ export function initUI(G) {
       if (!locked('mainP')) { if (keys.w) G.haul('mainSheet', dt * 0.5); if (keys.s) G.haul('mainSheet', -dt * 0.5); }
       if (G.set.labels || ptr.on) updateLabels(camera, W, H);
       // sıradaki şamandıra işareti
-      const c = G.course, tgt = G.markAt ? (s.moored ? null : G.markAt) : c.running ? (c.idx < G.WORLD.marks.length ? G.WORLD.marks[c.idx] : G.WORLD.mooring) : (!s.moored && G.mode !== 'egitim' ? G.WORLD.marks[0] : null);
+      const c = G.course, tgt = G.markAt ? (s.moored ? null : G.markAt) : c.running ? (c.idx < G.WORLD.marks.length ? G.WORLD.marks[c.idx] : G.WORLD.mooring) : (!s.moored && G.mode !== 'egitim' && G.mode !== 'canli' ? G.WORLD.marks[0] : null);
       if (tgt && !G.photo) {
         v.set(tgt[0], 3.2, tgt[1]).project(camera);
         let x = v.x, y = v.y; if (v.z > 1) { x = -x; y = -1; }
@@ -594,6 +595,7 @@ export function initUI(G) {
     // kayıtlı seyir varsa (ve tekne bağlama yerinden uzaktaysa) açılışta "devam et" çıkar
     const v = G.savedVoyage && G.savedVoyage(), home = G.WORLD.mooring, far = v && Math.hypot(v.x - (home[0] + G.org.x), v.z - (home[1] + G.org.z)) > 400;
     if (far) { $('st-resume').hidden = false; $('st-resume-txt').textContent = (v.where || 'Kayıtlı konum') + (v.dest ? ' · hedef ' + v.dest : '') + ' · ' + new Date(v.at).toLocaleString('tr-TR', { day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' }); }
+    { const cy = () => { const m = G.canli.ozet(); if (m) $('st-canli-txt').textContent = m; }; cy(); G.canli.indir(false).then(cy); }      // açılışta o anki hava düğmenin altında yazar
     document.querySelectorAll('#start [data-start]').forEach((b) => { b.disabled = false; }); if (/[?&]gorev/.test(location.search)) $('st-gorev').hidden = false;      // görev bitene kadar yalnız ?gorev ile
     const ls = G.tutorial.list(), nDone = ls.filter((d) => d.done).length, nx = ls.findIndex((d) => !d.done); $('st-egitim-txt').textContent = `${ls.length} kısa ders: her halat için ayrı, her adımda tek iş.`;
     if (nDone > 0) $('st-egitim-txt').textContent = nx < 0 ? 'Bütün dersler tamam. Baştan başlar; istediğin derse Dersler düğmesinden geçersin.' : `Kaldığın yerden: ${nx + 1}. ders, ${ls[nx].ad}. ${nDone} / ${ls.length} ders tamam.`;
