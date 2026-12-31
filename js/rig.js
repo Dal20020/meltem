@@ -166,6 +166,7 @@ export function createRig(model, scene) {
     cunn: new Rope(root, M.rope.vang, 0.004, 2), out: new Rope(root, M.rope.plain, 0.004, 2),
     back: [new Rope(root, M.rope.back, 0.005, 2), new Rope(root, M.rope.back, 0.005, 2)],
     balP: new Rope(root, M.rope.balP, 0.006, 24), balS: new Rope(root, M.rope.balS, 0.006, 24), balH: new Rope(root, M.rope.halyard, 0.005, 2), tackR: new Rope(root, M.rope.back, 0.005, 3),
+    dirMandar: new Rope(root, M.rope.halyard, 0.005, 5),      // mandarın direkten çıkıp direk dibine inen dış parçası: ekip burada asılır
     furl: new Rope(root, M.rope.furl, 0.004, 12), trav: new Rope(root, M.rope.trav, 0.004, 4),
     moor: new Rope(scene, M.rope.plain, 0.009, 12),
   };
@@ -188,11 +189,13 @@ export function createRig(model, scene) {
   // sabit halat yolları: mandar (direk dibi -> stoper -> vinç), sarma halatı (iskele güverte boyunca)
   const foot = RIG.mastFoot, yC = (x, z) => deckY(sOfZ(z), x) + 0.012;
   { const p = [[0.05, foot[1] + 0.28, foot[2] + 0.07], [0.09, foot[1] + 0.03, foot[2] + 0.12], [0.27, yC(0.27, -0.4), -0.4], [RIG.clutch[0], yC(RIG.clutch[0], RIG.clutch[2]) + 0.03, RIG.clutch[2]], [RIG.mandar[0] - 0.05, yC(RIG.mandar[0] - 0.05, RIG.mandar[2]) + 0.06, RIG.mandar[2]], ...RIG.mandarSon.map((q) => [q[0], yC(q[0], q[1]) + 0.004, q[1]])];
-    p.forEach((q, i) => R.halDeck.setP(i, q)); R.halDeck.commit(p.length); }
+    p.forEach((q, i) => R.halDeck.setP(i, q)); R.halDeck.commit(p.length); R.halDeck.sabit = p; }
   { const pts = [[RIG.jibTack[0] - 0.04, RIG.jibTack[1] - 0.1, RIG.jibTack[2]]];
     for (const s of [0.9, 0.78, 0.61, 0.44, 0.33]) pts.push([-(halfBeam(s) - 0.085), sheerY(s) + 0.035, zOfS(s)]);
     for (const [x, z, h] of RIG.sarma) pts.push([x, yC(x, z) + h, z]);
-    pts.forEach((q, i) => R.furl.setP(i, q)); R.furl.commit(pts.length); }
+    pts.forEach((q, i) => R.furl.setP(i, q)); R.furl.commit(pts.length); R.furl.sabit = pts; }
+  // sabit halatın kuyruğu: biri çekerken ellerden geçer, bırakınca eski yerine döner
+  const kuyruk = (r, T, kes) => { if (!T && !r.elde) return; const p = r.sabit, a = T ? p.length - kes : p.length; for (let i = 0; i < a; i++) r.setP(i, p[i]); if (T) T.forEach((q, i) => r.setP(a + i, q)); r.commit(T ? a + T.length : a); r.elde = !!T; };
 
   // --- kurdeleler (telltale): flok orsa yakasında üç çift, ana yelken güngörmezinde üç tek ---
   const TT = [];
@@ -229,6 +232,7 @@ export function createRig(model, scene) {
   const balon = createBalon(model, root, R, P);
 
   const rig = {
+    tut: {}, gonYok: true,      // tut: ekibin elinden geçen halat uçları (gemici.js her karede yazar)
     st, boom, main, jib, P, ropes: R, balon,
     setMooring(v) { mooringWorld = v; },
     update(s, dt, t, wx) {
@@ -257,7 +261,7 @@ export function createRig(model, scene) {
       const tri = U.uTri.value, put = (i, a) => tri[i].set(a[0], a[1], a[2]).applyMatrix4(wx);
       put(0, mLoc[0]); put(1, mLoc[1]); put(2, mLoc[2]); put(3, mLoc[0]); put(4, mLoc[3]); put(5, mLoc[2]);
       put(6, jLoc[0]); put(7, jLoc[1]); put(8, jLoc[2]); put(9, jLoc[0]); put(10, jLoc[3]); put(11, jLoc[2]);
-      U.uSailUp.value.x = Ln.halyard > 0.12 ? 1 : 0; U.uSailUp.value.y = st.out > 0.12 ? 1 : 0; balon.update(s, dt, t, put);
+      U.uSailUp.value.x = Ln.halyard > 0.12 ? 1 : 0; U.uSailUp.value.y = st.out > 0.12 ? 1 : 0; balon.update(s, dt, t, put, rig.tut); const tut = rig.tut;
       U.uMastA.value.set(...RIG.mastFoot).applyMatrix4(wx); U.uMastB.value.set(...RIG.mastTop).applyMatrix4(wx);
       boomPt(0, 0, tmp); U.uBoomA.value.set(tmp[0], tmp[1], tmp[2]).applyMatrix4(wx);
       boomPt(RIG.boomLen, 0, tmp); U.uBoomB.value.set(tmp[0], tmp[1], tmp[2]).applyMatrix4(wx);
@@ -273,14 +277,14 @@ export function createRig(model, scene) {
         const T = sg < 0 ? R.anaP : R.anaS, K = sg < 0 ? R.anaKP : R.anaKS, v = sg < 0 ? Ln.mainP : Ln.mainS, c = araba ? [carX + sg * 0.035, RIG.travY + 0.05, RIG.travZ] : [sg * RIG.travHalf, RIG.travY + 0.05, RIG.travZ];
         const bosD = araba ? Math.max(0, sheetToBoomDeg(v) + Ln.traveler * 14 - Math.abs(bd)) : Math.max(0, sheetToBoomDeg(v) + B0 - Math.abs(bd - sg * B0)), sag = mainUp ? Math.min(0.75, bosD * 0.017) : Math.min(0.5, v * 0.5);
         for (let k = 0; k < 2; k++) { const o = (k - 0.5) * 0.03, r = T[k]; r.sag(0, 8, [bs[0] + sg * 0.018, bs[1], bs[2] + o], [c[0], c[1], c[2] + o], sag * (1 + 0.12 * k), deckFloor); r.commit(8); }
-        const kx2 = c[0] * 0.75 + sg * 0.12, kz2 = RIG.travZ + RIG.kuyrukZ; K.sag(0, 8, [c[0], c[1] - 0.02, c[2] + 0.04], [kx2, deckFloor(kx2, kz2) + 0.01, kz2], 0.12, deckFloor); K.commit(8);
+        const kx2 = c[0] * 0.75 + sg * 0.12, kz2 = RIG.travZ + RIG.kuyrukZ, te = tut[sg < 0 ? 'mainP' : 'mainS'] || (sg > 0 && tut.traveler); if (te) { K.sag(0, 3, [c[0], c[1] - 0.02, c[2] + 0.02], te[0], 0.004); K.setP(3, te[1]); K.sag(3, 5, te[1], te[2], 0.10, deckFloor); } else K.sag(0, 8, [c[0], c[1] - 0.02, c[2] + 0.04], [kx2, deckFloor(kx2, kz2) + 0.01, kz2], 0.12, deckFloor); K.commit(8);
         const m = L(sg < 0 ? 'anaP' : 'anaS'); m[0] = (bs[0] + c[0]) / 2; m[1] = (bs[1] + c[1]) / 2 - sag * 0.8; m[2] = (bs[2] + c[2]) / 2; setBlock(sg < 0 ? 1 : 8, c);
       }
       setBlock(0, [bs[0], bs[1] + 0.02, bs[2]]);
       if (araba) { R.trav.set(0, -RIG.travHalf - 0.06, RIG.travY + 0.02, RIG.travZ + 0.03); R.trav.set(1, carX - 0.05, RIG.travY + 0.03, RIG.travZ + 0.03); R.trav.set(2, carX + 0.05, RIG.travY + 0.03, RIG.travZ + 0.03); R.trav.set(3, RIG.travHalf + 0.06, RIG.travY + 0.02, RIG.travZ + 0.03); R.trav.commit(4); }
       // bumba önleyicisi: bumba cundasından başa, oradan küpeşte boyunca havuzluğa
       R.prev.mesh.visible = Ln.preventer > 0.05 && mainUp;
-      if (R.prev.mesh.visible) { const y = Ln.preventer > 0.5 ? s.prevYan : lee, e = boomPt(RIG.boomLen * 0.86, -0.06, tmp), q = (u) => [y * (halfBeam(u) - 0.10), sheerY(u) + 0.05, zOfS(u)], gv = (1 - Ln.preventer) * 0.6; let n = R.prev.sag(0, 7, [e[0], e[1], e[2]], q(0.86), 0.04 + gv, deckFloor); n = R.prev.sag(n - 1, 4, q(0.86), q(0.55), 0.01, deckFloor); n = R.prev.sag(n - 1, 4, q(0.55), q(0.26), 0.01, deckFloor); R.prev.commit(n); }
+      if (R.prev.mesh.visible) { const y = Ln.preventer > 0.5 ? s.prevYan : lee, e = boomPt(RIG.boomLen * 0.86, -0.06, tmp), q = (u) => [y * (halfBeam(u) - 0.10), sheerY(u) + 0.05, zOfS(u)], gv = (1 - Ln.preventer) * 0.6; let n = R.prev.sag(0, 7, [e[0], e[1], e[2]], q(0.86), 0.04 + gv, deckFloor); if (tut.preventer) { const w = [y * (halfBeam(0.66) - 0.10), sheerY(0.66) + 0.05, zOfS(0.66)]; n = R.prev.sag(n - 1, 4, q(0.86), w, 0.01, deckFloor); for (const e of tut.preventer) R.prev.setP(n++, e); } else { n = R.prev.sag(n - 1, 4, q(0.86), q(0.55), 0.01, deckFloor); n = R.prev.sag(n - 1, 4, q(0.55), q(0.26), 0.01, deckFloor); } R.prev.commit(n); }
       // bumba baskısı
       const vb = boomPt(RIG.vangBoom, -0.07, L('vangBoom')), vm = cp(L('vangMast'), [0, RIG.mastFoot[1] + 0.14, RIG.mastFoot[2] + 0.09]);
       for (let k = 0; k < 2; k++) { const o = (k - 0.5) * 0.03; R.vang[k].set(0, vb[0] + o, vb[1], vb[2]); R.vang[k].set(1, vm[0] + o, vm[1], vm[2]); R.vang[k].commit(2); }
@@ -296,16 +300,18 @@ export function createRig(model, scene) {
         if (sameSide || !jibUp) n = r.sag(0, 10, clew, carP, 0.05 + slack * 0.9, deckFloor);
         else { const fwd = [-sg * 0.02, Math.max(clew[1] - 0.15, RIG.mastFoot[1] + 0.25), RIG.mastFoot[2] - 0.32]; n = r.sag(0, 5, clew, fwd, 0.05 + slack * 0.3, deckFloor); n = r.sag(n - 1, 6, fwd, carP, 0.15 + slack * 0.7, deckFloor); }
         n = r.sag(n - 1, 4, carP, win, 0.01, deckFloor);
-        n = r.sag(n - 1, 5, win, [sg * RIG.kuyruk[0], deckFloor(RIG.kuyruk[0], RIG.kuyruk[1]) + 0.01, RIG.kuyruk[1]], 0.1, deckFloor);
+        const te = sg > 0 ? tut.jibS : tut.jibP; if (te) { r.setP(n++, te[0]); r.setP(n, te[1]); n = r.sag(n, 5, te[1], te[2], 0.10, deckFloor); } else n = r.sag(n - 1, 5, win, [sg * RIG.kuyruk[0], deckFloor(RIG.kuyruk[0], RIG.kuyruk[1]) + 0.01, RIG.kuyruk[1]], 0.1, deckFloor);
         r.commit(n);
       }
       // gönder: direkteki halkadan ıskota yakasına; üst baskı yukarıdan, alt baskı başüstünden tutar
-      const bg = balon.gonder(s), gv = !!bg || (!!s.gonder && jibUp); gonder.visible = gUc.visible = R.gUst.mesh.visible = R.gAlt.mesh.visible = gv;
-      if (gv) { const a = bg ? bg[0] : [0, RIG.mastFoot[1] + 1.30 / ky, RIG.mastFoot[2] - 0.10], e = bg ? bg[1] : clew, m = L('gonder'); placeBetween(gonder, ...a, ...e, 0.026); placeBetween(gUc, lerp(a[0], e[0], 0.955), lerp(a[1], e[1], 0.955), lerp(a[2], e[2], 0.955), ...e, 0.034); m[0] = (a[0] + e[0]) / 2; m[1] = (a[1] + e[1]) / 2; m[2] = (a[2] + e[2]) / 2;
+      const bg = balon.gonder(s), gv = !!bg || (!!s.gonder && jibUp); gonder.visible = gUc.visible = R.gUst.mesh.visible = R.gAlt.mesh.visible = gv; rig.gonYok = !gv;
+      if (gv) { const a = bg ? bg[0] : [0, RIG.mastFoot[1] + 1.30 / ky, RIG.mastFoot[2] - 0.10], e = bg ? bg[1] : clew, m = L('gonder'); cp(L('gonA'), a); cp(L('gonB'), e); placeBetween(gonder, ...a, ...e, 0.026); placeBetween(gUc, lerp(a[0], e[0], 0.955), lerp(a[1], e[1], 0.955), lerp(a[2], e[2], 0.955), ...e, 0.034); m[0] = (a[0] + e[0]) / 2; m[1] = (a[1] + e[1]) / 2; m[2] = (a[2] + e[2]) / 2;
         const u = RIG.mp(0.52), o = [lerp(a[0], e[0], 0.9), lerp(a[1], e[1], 0.9) + 0.02, lerp(a[2], e[2], 0.9)]; R.gUst.set(0, u[0], u[1], u[2] - 0.08); R.gUst.setP(1, o); R.gUst.commit(2); const z = zOfS(0.80); R.gAlt.set(0, 0, deckFloor(0, z) + 0.02, z); R.gAlt.setP(1, o); R.gAlt.commit(2); }
       // mandar: direk tepesi makarası -> mandar yakası
       const head = mainUp ? mainPoint(0.02, 1, st, L('head')) : cp(L('head'), [RIG.mainTack[0], RIG.mainTack[1] + 0.25, RIG.mainTack[2] + 0.06]);
       R.halUp.set(0, RIG.mastTop[0], RIG.mastTop[1] - 0.04, RIG.mastTop[2] + 0.06); R.halUp.set(1, head[0], head[1] + 0.03, head[2]); R.halUp.commit(2);
+      kuyruk(R.halDeck, tut.piyano, 2); kuyruk(R.furl, tut.furl, 1);
+      { const e = tut.direk, yn = e ? Math.sign(e[0][0]) || 1 : 1, y0 = RIG.mastFoot[1], c = R.dirMandar, z = RIG.mastFoot[2]; c.set(0, yn * 0.055, y0 + 2.55 / ky, z + 0.05); let q = 1; if (e) for (const p of e) c.setP(q++, p); c.set(q++, yn * 0.09, y0 + 0.05, z + 0.12); c.commit(q); }
       // camadan halatları: bumba cundası -> güngörmez matafyonu
       const be = boomPt(RIG.boomLen - 0.06, 0.03, L('boomEnd'));
       [[R.reef1, REEF_MARK[1]], [R.reef2, REEF_MARK[2]]].forEach(([r, mark], k) => {

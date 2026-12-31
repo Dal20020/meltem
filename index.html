@@ -7,7 +7,7 @@
 <meta name="claude:search" content="Üç boyutlu gerçekçi yelkenli simülatörü. Şamandıradan ayrılır, mandarla yelken basar, ıskota, bumba baskısı, kıç ıstralya gibi her halatı parmağınla çekerek tekneyi rüzgârda yürütürsün; başında adım adım yelken eğitimi var. Okyanus, gökyüzü, sis ve ışın izlemeli yansımalarla sinematik görünür. Yelken oyunu, sailing simulator, tekne simülasyonu.">
 <!-- pwa:start  Bu blok yalnızca bağımsız sitede vardır; Claude içindeki sürüm için tools/artifact.py çıkarır. -->
 <meta name="description" content="Üç boyutlu gerçekçi yelkenli simülatörü: her halat elinde, başında adım adım yelken eğitimi var.">
-<meta name="meltem-version" content="31.12.2026 15:35" data-build="cb44797e9c2fbac6-311220261535">
+<meta name="meltem-version" content="31.12.2026 15:34" data-build="f556dfde6b171dc1-311220261534">
 <meta name="theme-color" content="#06121c">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -254,6 +254,7 @@ body.cam-hint #swipe { display: block; }
 .tg .sw { flex: 0 0 38px; height: 22px; border-radius: 11px; background: rgba(243, 239, 229, 0.18); position: relative; margin-top: 2px; }
 .tg .sw::after { content: ''; position: absolute; left: 2px; top: 2px; width: 18px; height: 18px; border-radius: 50%; background: var(--paper); transition: transform 0.15s; }
 .tg.on .sw { background: var(--signal); } .tg.on .sw::after { transform: translateX(16px); }
+.ekipd { margin: 0 0 12px; display: grid; grid-template-columns: max-content 1fr; gap: 6px 14px; } .ekipd dt { font-family: var(--inst); font-size: 15.5px; font-weight: 600; letter-spacing: 0.3px; } .ekipd dd { margin: 0; font-size: 14px; line-height: 1.35; color: var(--dim); }
 .tg b { display: block; font-family: var(--inst); font-size: 16.5px; font-weight: 600; letter-spacing: 0.3px; } .tg small { display: block; font-size: 13px; color: var(--dim); line-height: 1.3; }
 .note { font-size: 13px; color: var(--dim); line-height: 1.4; margin: 8px 0 0; }
 .ders { display: flex; align-items: center; gap: 11px; width: 100%; text-align: left; padding: 7px 0; border-bottom: 1px solid rgba(243, 239, 229, 0.08); }
@@ -322,6 +323,7 @@ body.photo #photo-exit { display: block; }
 </div>
 <div class="sheet" id="crew" role="dialog" aria-label="Mürettebat">
   <h3>Mürettebat</h3>
+  <dl class="ekipd" id="cr-ekip"></dl>
   <button class="tg" id="cr-dumen"><span class="sw"></span><span><b>Dümen bırakılınca ekip tutar</b><small>Dümeni bıraktığın andaki rüzgâr açısı korunur. Sürgüye dokununca dümen yine sende.</small></span></button>
   <button class="tg" id="cr-jib"><span class="sw"></span><span><b>Flok mürettebatta</b><small>Tramolada eski ıskotayı laşka eder, yenisini alır, floku kurdelelere göre trim eder.</small></span></button>
   <button class="tg" id="cr-balon"><span class="sw"></span><span><b>Balon ıskotaları mürettebatta</b><small>Gönderi rüzgâra dik tutar, ıskotayı yaka kıvrılana dek boşlayıp geri alır, kavançada gönderi öbür yana takar.</small></span></button>

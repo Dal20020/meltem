@@ -1,11 +1,12 @@
 // Mürettebat: dümenci ve ekip. Gövdeler MakeHuman temel ağından üretilir (tools/assets/insan.py; CC0). Duruş her karede hesaplanır:
 // leğen ve göğüs dengeye göre dikleşir, eller simidi, yekeyi ya da dizi bulur, ayaklar tabana basar (iki kemikli ters kinematik).
-// Ekip rüzgârüstünde oturur; tramolada ayağa kalkıp öbür yana geçer. Bütün ölçüler gerçek metredir: insan tekneyle birlikte büyümez.
+// Ekibin güvertedeki işi, yürüyüşü ve oturuşu gemici.js'dedir. Bütün ölçüler gerçek metredir: insan tekneyle birlikte büyümez.
 import { THREE, U, clamp, lerp, smoothstep } from './lib.js';
-import { patchMaterial, deckY } from './boatmodel.js';
+import { RIG, patchMaterial, deckY } from './boatmodel.js';
 import { PLAN, featureAt } from './guverte.js';
 import { sOfZ, zOfS, halfBeam } from './hull.js';
 import { loadJSON } from './assets.js';
+import { createGemici, spec } from './gemici.js';
 
 const v = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
 export const KN_MAX = 4;      // güverteye gölgesi düşen en çok kişi
@@ -93,9 +94,9 @@ function malzeme(t, k) {
 
 // üç boyut kütüphanesi bu dosyadan sonra yüklenir: geçici nesneler loadCrew içinde kurulur
 let _x, _y, _z, _n, _t, _Y, _hal, _hi = 0;
-function hazirla() { if (_x) return; _x = v(); _y = v(); _z = v(); _n = new THREE.Matrix4(); _t = v(); _Y = v(0, 1, 0); _hal = Array.from({ length: 256 }, () => v()); }
+function hazirla() { if (_x) return; _x = v(); _y = v(); _z = v(); _n = new THREE.Matrix4(); _t = v(); _Y = v(0, 1, 0); _hal = Array.from({ length: 2048 }, () => v()); }
 // geçici vektörler: her karede yeniden yaratılmaz, halkadan alınır
-const ge = (x = 0, y = 0, z = 0) => _hal[_hi = (_hi + 1) & 255].set(x, y, z);
+const ge = (x = 0, y = 0, z = 0) => _hal[_hi = (_hi + 1) & 2047].set(x, y, z);
 // yönlerden dönme matrisi: y ekseni ve ona dik tutulan x ekseni
 const cerceve = (m, y, n) => { _y.copy(y).normalize(); _x.copy(n).addScaledVector(_y, -n.dot(_y)).normalize(); _z.crossVectors(_x, _y); return m.makeBasis(_x, _y, _z); };
 const duz = (m, up, on) => { _y.copy(up).normalize(); _x.crossVectors(_y, on).normalize(); _z.crossVectors(_x, _y); return m.makeBasis(_x, _y, _z); };      // yukarı ve bakış yönünden
@@ -121,7 +122,7 @@ class Kisi {
     { const p = ge().copy(E.boyun[0]).applyMatrix4(this.B.gogus); qa.setFromRotationMatrix(R.h); qc.slerpQuaternions(qb, qa, 0.45); _n.makeRotationFromQuaternion(qc); this.yaz('boyun', p, _n); p.copy(E.bas[0]).applyMatrix4(this.B.boyun); this.yaz('bas', p, R.h); this.bas.copy(E.bas[1]).applyMatrix4(this.B.bas); this.gogus.copy(E.gogus[0]).applyMatrix4(this.B.gogus); }
     ['L', 'R'].forEach((s, i) => {
       const h = ge().copy(E['uyluk' + s][0]).applyMatrix4(this.B.kok), A = ge().copy(o.ay[i]), k = ge(); this.uzuv(h, A, this.L.uy, this.L.ba, o.diz[i], k); const N = ge().crossVectors(o.diz[i], _t.copy(A).sub(h)).normalize(); this.diz[i].copy(k); this.kal[i].copy(h);
-      cerceve(_n, _t.copy(k).sub(h), N); this.yaz('uyluk' + s, h, _n, this.C0['uyluk' + s]); cerceve(_n, _t.copy(A).sub(k), N); this.yaz('baldir' + s, k, _n, this.C0['baldir' + s]); duz(_n, o.ayUp || _Y, o.ayOn[i]); this.yaz('ayak' + s, A, _n);
+      cerceve(_n, _t.copy(k).sub(h), N); this.yaz('uyluk' + s, h, _n, this.C0['uyluk' + s]); cerceve(_n, _t.copy(A).sub(k), N); this.yaz('baldir' + s, k, _n, this.C0['baldir' + s]); duz(_n, o.ayU ? o.ayU[i] : _Y, o.ayOn[i]); this.yaz('ayak' + s, A, _n);
     });
     ['L', 'R'].forEach((s, i) => {
       const u = o.ust[i]; if (u > 0) { const t = ge().copy(this.diz[i]).sub(this.kal[i]), l = t.length(); t.divideScalar(l); const n = ge().copy(_Y).addScaledVector(t, -t.y).normalize(), T = ge().copy(this.kal[i]).addScaledVector(t, l * 0.80).addScaledVector(n, 0.112); o.el[i].lerp(T, u); o.elA[i].lerp(t.addScaledVector(n, -0.10), u).normalize(); }
@@ -133,10 +134,15 @@ class Kisi {
 
 function createCrew(D, geo) {
   const grup = new THREE.Group(); grup.name = 'ekip'; const K = TAKIM.map((t) => new Kisi(D, geo, t)); for (const k of K) grup.add(k.mesh);
-  let M = null, kx = 1, ky = 1, kz = 1, yer = null; const up = v(0, 1, 0), O = K.map((_, i) => ({ p: v(), up: v(), on: v(), gup: v(), gon: v(), bak: v(), bup: v(), el: [v(), v()], elA: [v(), v()], elB: [v(), v()], dir: [v(), v()], ay: [v(), v()], ayOn: [v(), v()], diz: [v(), v()], ayUp: v(0, 1, 0), ust: [0, 0], q: i % 2 ? 0.8 : -0.8, w: 0, sx: 0 }));
+  let M = null, kx = 1, ky = 1, kz = 1, yer = null; const up = v(0, 1, 0), O = K.map((_, i) => ({ p: v(), up: v(), on: v(), gup: v(), gon: v(), bak: v(), bup: v(), el: [v(), v()], elA: [v(), v()], elB: [v(), v()], dir: [v(), v()], ay: [v(), v()], ayOn: [v(), v()], ayU: [v(0, 1, 0), v(0, 1, 0)], diz: [v(), v()], ust: [0, 0], q: 0.8, w: 0, sx: 0, cek: 0, cf: 0 }));
+  const S = K.map(() => spec());
   const gur = (t, s) => Math.sin(t * 0.31 + s * 7.1) * 0.6 + Math.sin(t * 0.83 + s * 3.7) * 0.3 + Math.sin(t * 1.9 + s) * 0.1;
   const gv = (x, z) => deckY(clamp(sOfZ(z / kz), 0.01, 0.98), x / kx) * ky;      // gerçek metre: o noktada güverte yüksekliği
 
+  // ekibin işi: gemici.js. Dümencinin durduğu yerler boş bırakılır; küçük yekeli teknede ana ıskota dümencinin elindedir
+  const C = { K, S, up, ge, grup, sallanti: 0, s: null, yuk: (k) => (C.s && C.s.load[k]) || 0, anaDumencide: () => api.anaD, simit: () => api.simit,
+    
+    dumenYeri() { const L = []; if (api.simit) for (const w of api.simit) L.push([w.x, w.z + 0.46, 0.62], [w.x, w.z, 0.55]); else if (M.yeke) { const z = (M.yeke.z - M.yeke.L) * kz + (M.yeke.uzatma ? 0.16 : 0.30), xa = PLAN.ic ? Math.max(0.10, PLAN.ic * kx - 0.13) : 0.36; L.push([xa, z, 0.55], [-xa, z, 0.55], [0, z + 0.35, 0.60]); } return L; } }, gem = createGemici(C);
   // oturak yerleri: iki yanda, havuzluğun başından kıça doğru
   // yekede oturan dümencinin yanı boş kalır; yer yoksa görünen kişi azalır
   function yerlestir() {
@@ -144,23 +150,26 @@ function createCrew(D, geo) {
     return L;
   }
   const api = {
-    grup, kisiler: K, gizliDumenci: false, acik: true,
+    grup, kisiler: K, gem, acik: true, anaD: false,
     attach(model) {
-      M = model; [kx, ky, kz] = model.k; grup.scale.set(1 / kx, 1 / ky, 1 / kz); model.root.add(grup); yer = yerlestir(); const n = clamp(model.d.spec.kisi, 1, 1 + Math.min(3, yer.length || 0)); api.n = n; K.forEach((k, i) => { k.mesh.visible = i < n; O[i].w = 0; O[i].kur = false; }); api.simit = model.wheels.length ? model.wheels.map((w) => ({ x: w.parent.position.x * kx, y: w.parent.position.y * ky, z: w.parent.position.z * kz, R: w.userData.R || 0.45 })).sort((a, b) => a.x - b.x) : null;
+      M = model; [kx, ky, kz] = model.k; grup.scale.set(1 / kx, 1 / ky, 1 / kz); model.root.add(grup); yer = yerlestir(); const n = clamp(model.d.spec.kisi, 1, KN_MAX); api.n = n; K.forEach((k, i) => { k.mesh.visible = i < n; O[i].w = 0; O[i].kur = false; }); api.anaD = !!model.yeke && (n === 2 || RIG.travZ > model.yeke.z - model.yeke.L); api.simit = model.wheels.length ? model.wheels.map((w) => ({ x: w.parent.position.x * kx, y: w.parent.position.y * ky, z: w.parent.position.z * kz, R: w.userData.R || 0.45 })).sort((a, b) => a.x - b.x) : null; gem.kur(model, n, yer);
     },
     detach() { if (grup.parent) grup.parent.remove(grup); M = null; },
     goz: v(),      // dümencinin gözü (tekne ekseninde, model birimi)
     // s: tekne durumu, dt: geçen süre, t: zaman, W: teknenin dünya matrisi
-    // g.benim: dümencinin gözünden bakılıyor (başı çizilmez); g.kam, g.odak: derste kamera ile gösterilen parça arasına giren kişi silikleşir
+    // g.rig: arma (halat uçları ele oradan bağlanır); g.benim: dümencinin gözünden bakılıyor (başı çizilmez); g.kam, g.odak: derste kamera ile gösterilen parça arasına giren kişi silikleşir
     update(s, dt, t, W, g) {
       if (!M || !api.acik) { grup.visible = false; for (let i = 0; i < KN_MAX; i++) U.uKisiA.value[i].set(0, 0, 0, 0); return; } grup.visible = true; const e = W.elements, l0 = Math.hypot(e[0], e[1], e[2]), l1 = Math.hypot(e[4], e[5], e[6]), l2 = Math.hypot(e[8], e[9], e[10]); up.set(e[1] / l0, e[5] / l1, e[9] / l2);      // dünya düşeyi, tekne ekseninde
       const cr = clamp(s.crew || 0, -1, 1), P = PLAN, ani = !O[0].kur;
+      C.s = s; C.sallanti += (clamp(Math.abs(s.dphi || 0) * 1.1 + Math.abs(s.dpitch || 0) * 1.6, 0, 1) - C.sallanti) * Math.min(1, dt * 1.5); gem.update(s, ani ? 0 : dt, t, g && g.rig);
       for (let i = 0; i < api.n; i++) {
-        const k = K[i], o = O[i], hedef = clamp(cr * 1.7 + (i % 2 ? 0.75 : -0.75) * (1 - Math.min(1, Math.abs(cr) * 1.6)), -1, 1), git = Math.sign(hedef) || 1; let qh = Math.abs(hedef) > 0.25 ? git : o.q > 0 ? 1 : -1; if (ani) o.q = qh; else o.q += clamp(qh - o.q, -dt * (0.95 + 0.12 * i), dt * (0.95 + 0.12 * i));
-        const g1 = gur(t + k.faz, i), g2 = gur(t * 0.8 + 31 + k.faz, i + 2), q = o.q, sg = q >= 0 ? 1 : -1;
-        if (i === 0 && api.simit) simitDuz(k, o, s, dt, t, q, g1, g2, ani); else if (i === 0) yekeDuz(k, o, s, t, q, sg, g1, g2); else otur(k, o, yer[(i - 1) % yer.length], q, sg, g1, g2, i, s);
-        k.poz(o); const A = U.uKisiA.value[i], B = U.uKisiB.value[i]; _t.copy(o.p).addScaledVector(o.up, -0.05); _t.x /= kx; _t.y /= ky; _t.z /= kz; _t.applyMatrix4(W); A.set(_t.x, _t.y, _t.z, 0.17); _t.copy(k.bas).addScaledVector(o.gup, -0.10); _t.x /= kx; _t.y /= ky; _t.z /= kz; _t.applyMatrix4(W); B.copy(_t);
-        let gr = 1; if (i && g && g.benim && k.bas.distanceTo(K[0].bas) < 1.45) gr = 0;      // dümenci gözünde burnunun dibindeki kişi görüşü kapatmasın
+        const k = K[i], o = i ? S[i] : O[0];
+        if (!i) {      // dümenci
+          const hedef = clamp(cr * 1.7 - 0.75 * (1 - Math.min(1, Math.abs(cr) * 1.6)), -1, 1), git = Math.sign(hedef) || 1; let qh = Math.abs(hedef) > 0.25 ? git : o.q > 0 ? 1 : -1; if (ani) o.q = qh; else o.q += clamp(qh - o.q, -dt * 0.95, dt * 0.95);
+          const g1 = gur(t + k.faz, i), g2 = gur(t * 0.8 + 31 + k.faz, i + 2), q = o.q, sg = q >= 0 ? 1 : -1; if (api.simit) simitDuz(k, o, s, dt, t, q, g1, g2, ani); else yekeDuz(k, o, s, dt, t, q, sg, g1, g2, g && g.rig); k.poz(o);
+        }
+        const A = U.uKisiA.value[i], B = U.uKisiB.value[i]; _t.copy(o.p).addScaledVector(o.up, -0.05); _t.x /= kx; _t.y /= ky; _t.z /= kz; _t.applyMatrix4(W); A.set(_t.x, _t.y, _t.z, 0.17); _t.copy(k.bas).addScaledVector(o.gup, -0.10); _t.x /= kx; _t.y /= ky; _t.z /= kz; _t.applyMatrix4(W); B.copy(_t);
+        let gr = 1; if (i && g && g.benim && k.bas.distanceTo(K[0].bas) < 0.80) gr = 0;      // dümenci gözünde burnunun dibindeki kişi görüşü kapatmasın
         if (g && g.odak) for (let q2 = 0; q2 <= 12 && gr; q2++) { ta.copy(g.kam).lerp(g.odak, q2 / 12); tb.set(A.x, A.y, A.z); tc.copy(B).sub(tb); const u = clamp(ic.copy(ta).sub(tb).dot(tc) / tc.lengthSq(), -0.2, 1.1); if (tb.addScaledVector(tc, u).distanceTo(ta) < 0.46) gr = 0; }
         const G = k.mesh.material.userData.gor; G.x = ani ? gr : G.x + clamp(gr - G.x, -dt * 5, dt * 5); G.y = i === 0 && g && g.benim ? 1 : 0; A.w *= G.x; k.mesh.visible = G.x > 0.01;
       }
@@ -188,19 +197,17 @@ function createCrew(D, geo) {
     o.up.copy(_Y).lerp(up, 0.62).normalize(); o.up.addScaledVector(ta.set(sg, 0, 0), ot * 0.16); o.up.normalize(); ta.set(-sg, 0, ek.on).normalize(); o.on.set(0, 0, -1).lerp(ta, ot).normalize(); o.gup.copy(_Y).lerp(up, 0.80).addScaledVector(ta.set(-sg * 0.10 * ot, 0, -0.55 * (1 - ot)), 1).normalize(); o.bup.copy(up).lerp(_Y, 0.3).normalize();
     [-1, 1].forEach((yn, i) => { const c = ge().crossVectors(_Y, o.on).multiplyScalar(-yn), za = z + (sg > 0 ? -1 : 1) * 0 + c.z * 0.15 - 0.02, x = lerp(q * xo * 0.7 + yn * -0.12, sg * xa + c.x * 0.05, ot); o.ay[i].set(x, gv(x, za) + k.L.bilek, za + (1 - ot) * yn * 0.10); o.ayOn[i].copy(o.on).addScaledVector(c, 0.15); o.diz[i].copy(o.on).multiplyScalar(0.8).add(ta.set(0, 0.75, 0)).addScaledVector(c, 0.18); }); void r; return { ot, xo, yo, tab };
   }
-  function otur(k, o, z, q, sg, g1, g2, i, s) {
-    const O_ = oturus(k, o, z, q, sg, { on: -0.42 }), ot = O_.ot; o.gon.copy(o.on).add(ta.set(0.10 * g1, 0, -0.25)).normalize(); o.bak.set(-sg * (0.35 + 0.30 * g2), 0.06 + 0.10 * g1, -0.9).normalize();
-    // eller dizlerin üstünde, biri ara sıra kolçakta
-    [0, 1].forEach((h) => { const yn = h ? 1 : -1, c = ge().crossVectors(_Y, o.on).multiplyScalar(-yn); ta.copy(o.p).addScaledVector(o.on, 0.33 + 0.02 * g1).addScaledVector(c, 0.13).add(tb.set(0, 0.135, 0)); tc.copy(o.p).addScaledVector(o.on, 0.34).addScaledVector(c, 0.24).add(tb.set(0, 0.02, 0)); tc.lerp(ta, ot); o.ust[h] = ot; el(o, h, tc, tb.copy(o.on).add(ic.set(0, -0.35, 0)), ge().copy(c).negate()); o.dir[h].copy(c).multiplyScalar(0.8).add(tb.set(0, -0.6, 0)).addScaledVector(o.on, -0.4); }); void i; void s;
-  }
-
   // yekede: rüzgârüstünde oturur, bir el yekede ya da uzatmada, öbürü ana ıskotada
-  function yekeDuz(k, o, s, t, q, sg, g1, g2) {
+  function yekeDuz(k, o, s, dt, t, q, sg, g1, g2, rig) {
     const Y = M.yeke, a = (s.rudder || 0) * 0.6, L = Y.L * kz; ta.set(-Y.L * Math.sin(a) * kx, Y.uc * ky, (Y.z - Y.L * Math.cos(a)) * kz); const uc = ge().copy(ta), z = clamp(uc.z + (Y.uzatma ? 0.16 : 0.30), 0.4, 3.2 * kz), O_ = oturus(k, o, z, q, sg, { on: -0.62 }), ot = O_.ot; void L;
     o.gon.copy(o.on).add(ta.set(0.08 * g1, 0, -0.35)).normalize(); o.bak.set(-sg * (0.10 + 0.25 * g2), 0.12 + 0.12 * g1, -1).normalize(); const onde = sg > 0 ? 1 : 0;      // yekeye yakın el: iskelede oturanın sağ eli... yüzü içeri dönük oturanın kıç yanındaki eli
     const yk = 1 - onde; tb.copy(o.p).addScaledVector(o.on, 0.30).add(tc.set(0, 0.24, 0)); let tut = ge(); if (Y.uzatma) { const d = ge().copy(tb).sub(uc), l = d.length(); tut.copy(uc).addScaledVector(d.divideScalar(l || 1), Math.min(l, 0.62)); Y.uzatma.uc = [uc.x / kx, uc.y / ky, uc.z / kz]; Y.uzatma.el = [tut.x / kx, tut.y / ky, tut.z / kz]; ic.copy(d); } else { tut.copy(uc).lerp(tc.set(0, Y.y * ky, Y.z * kz), 0.10); ic.set(Math.sin(a), -0.1, Math.cos(a)); }
     ta.copy(tut).sub(ge().copy(k.gogus.lengthSq() ? k.gogus : o.p)).normalize(); ta.y -= 0.25; el(o, yk, tut, ta, ic.dot(tb.set(0, 0, -1)) < 0 ? ic.multiplyScalar(-1) : ic); o.dir[yk].set(0, -1, 0).addScaledVector(o.on, -0.3);
-    const c = ge().crossVectors(_Y, o.on).multiplyScalar(onde ? -1 : 1); ta.copy(o.p).addScaledVector(o.on, 0.33).addScaledVector(c, 0.12).add(tb.set(0, 0.15, 0)); o.ust[onde] = ot; o.ust[yk] = 0; el(o, onde, ta, tb.copy(o.on).add(tc.set(0, -0.3, 0)), ge().copy(c).negate()); o.dir[onde].copy(c).multiplyScalar(0.8).add(tb.set(0, -0.6, 0)); void ot; void t; void zOfS;
+    const c = ge().crossVectors(_Y, o.on).multiplyScalar(onde ? -1 : 1); ta.copy(o.p).addScaledVector(o.on, 0.33).addScaledVector(c, 0.12).add(tb.set(0, 0.15, 0)); el(o, onde, ta, tb.copy(o.on).add(tc.set(0, -0.3, 0)), ge().copy(c).negate()); o.dir[onde].copy(c).multiplyScalar(0.8).add(tb.set(0, -0.6, 0));
+    // ana ıskota dümencinin elindeyse: boştaki el ıskotayı çeker, yeke eli tutarken öne uzanıp yeniden kavrar
+    const A = api.anaD ? gem.anaIs() : null; o.cek += clamp((A && A.t < 1.6 ? 1 : 0) - o.cek, -dt * 2.2, dt * 3.5); o.ust[onde] = ot * (1 - o.cek); o.ust[yk] = 0;
+    if (A && o.cek > 0.01) { o.cf += clamp(A.hiz / 0.60, -1.3, 1.5) * dt; const u = ((o.cf % 1) + 1) % 1, x = u < 0.58 ? smoothstep(0, 1, u / 0.58) : 1 - smoothstep(0, 1, (u - 0.58) / 0.42), gs = ge().copy(o.p).addScaledVector(o.gup, 0.34).addScaledVector(o.on, 0.20), L = ge().copy(gs).sub(A.W), l = L.length() || 1; L.divideScalar(l); const p = ge().copy(A.W).addScaledVector(L, lerp(Math.max(0.10, l - 0.42), l - 0.03, x)); o.el[onde].lerp(p, o.cek); o.elA[onde].lerp(ge().copy(p).sub(ge().copy(o.p).addScaledVector(o.gup, 0.47)).normalize(), o.cek).normalize(); o.elB[onde].lerp(ge().copy(L).negate(), o.cek).normalize(); if (rig && o.cek > 0.7) { const e = o.el[onde], y = ge(o.p.x * 0.55, 0, o.p.z - 0.15); y.y = gv(y.x, y.z) + 0.02; rig.tut[A.key] = [e, ge().copy(e).addScaledVector(L, 0.05), y].map((w) => [w.x / kx, w.y / ky, w.z / kz]); } }
+    void ot; void zOfS;
   }
   return api;
 }

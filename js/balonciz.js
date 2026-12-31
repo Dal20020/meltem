@@ -35,9 +35,11 @@ export function createBalon(model, root, R, P) {
   return {
     get mesh() { return mesh; }, get bez() { return bez; },
     // s: tekne, wx: tekne -> dünya; tri: ışın izleme üçgenlerini yazan işlev (sıra, model noktası)
-    update(s, dt, t, put) {
+    update(s, dt, t, put, tut = {}) {
       const b = s.bal, L = s.L, h = L.balMandar, var_ = b.hazir || b.disari > 0.01, ucar = b.disari > 0.02; if (var_ && !bez) kur();
-      R.balP.mesh.visible = R.balS.mesh.visible = var_; R.balH.mesh.visible = var_; R.tackR.mesh.visible = var_ && !b.sim; U.uSailUp.value.z = ucar && b.disari > 0.25 ? 1 : 0; if (!var_) { if (mesh) { mesh.visible = torba.visible = false; bez.canli = false; } sonH = 0; return; }
+      R.balP.mesh.visible = R.balS.mesh.visible = var_; R.balH.mesh.visible = var_; R.tackR.mesh.visible = var_ && !b.sim; U.uSailUp.value.z = ucar && b.disari > 0.25 ? 1 : 0; if (!var_) {
+        if (tut.torba && !bez) kur(); if (mesh) { mesh.visible = false; bez.canli = false; torba.visible = !!tut.torba; if (tut.torba) { torba.position.set(...tut.torba); const f = tut.torba.f || 1; torba.scale.set(0.34 * f / kx, 0.26 * f / ky, 0.44 * f / kz); } } sonH = 0; return;      // torba daha başüstüne taşınıyor
+      }
       const yan = b.yan || (s.boom > 0 ? 1 : -1), zB = zOfS(0.80) * kz, tp = [yan * 0.45 * halfBeam(0.80) * kx, 0, zB]; tp[1] = yer(tp[0], tp[2]);
       torba.visible = b.disari < 0.93; { const f = 1 - 0.55 * b.disari, q = m([tp[0], tp[1] + 0.12 * f, tp[2]]); torba.position.set(q[0], q[1], q[2]); torba.scale.set(0.34 * f / kx, 0.26 * f / ky, 0.44 * f / kz); }
       // --- köşelerin bağlandığı yerler ---
@@ -62,7 +64,7 @@ export function createBalon(model, root, R, P) {
         yaz('balHead', m(hd)); yaz('balTack', m(ilk === 0 ? c0 : c1)); yaz('balClew', m(ilk === 0 ? c1 : c0)); yaz('balMid', m(kose(BNU >> 1, BNV >> 1)));
       } else { mesh.visible = false; yaz('balTack', m(b.sim ? uc : [tp[0], tp[1] + 0.3, tp[2]])); yaz('balClew', m([tp[0], tp[1] + 0.3, tp[2]])); yaz('balHead', m([tp[0], tp[1] + 0.35, tp[2]])); }
       // --- halatlar ---
-      const T = P.balTack, C = P.balClew, sar = (r, a, y, bol) => { const q = m(blok(y)), v = m(vinc(y)), k = m([v[0] * kx, 0, (RIG.winch[2] + 0.55) * kz]); k[1] = zemin(k[0], k[2]); let n = r.sag(0, 12, a, q, bol, zemin); n = r.sag(n - 1, 6, q, v, 0.01, zemin); n = r.sag(n - 1, 4, v, k, 0.05, zemin); r.commit(n); };
+      const T = P.balTack, C = P.balClew, sar = (r, a, y, bol) => { const q = m(blok(y)), v = m(vinc(y)), k = m([v[0] * kx, 0, (RIG.winch[2] + 0.55) * kz]); k[1] = zemin(k[0], k[2]); let n = r.sag(0, 12, a, q, bol, zemin); n = r.sag(n - 1, 6, q, v, 0.01, zemin); const te = tut[y > 0 ? 'balS' : 'balP']; if (te) { r.setP(n++, te[0]); r.setP(n, te[1]); n = r.sag(n, 4, te[1], te[2], 0.08, zemin); } else n = r.sag(n - 1, 4, v, k, 0.05, zemin); r.commit(n); };
       const rc = cy > 0 ? R.balS : R.balP, rt = cy > 0 ? R.balP : R.balS, yuk = b.yuk; sar(rc, C, cy, (1 - Math.min(1, yuk * 3)) * 0.35);
       if (b.sim) sar(rt, T, -cy, (1 - Math.min(1, yuk * 3)) * 0.25);
       else { const on = m([-cy * 0.10, uc[1] + 0.5, uc[2] - 0.25]), q = m(blok(-cy)), v = m(vinc(-cy)); let n = rt.sag(0, 7, C, on, 0.55, zemin); n = rt.sag(n - 1, 9, on, q, 0.45, zemin); n = rt.sag(n - 1, 6, q, v, 0.01, zemin); rt.commit(n); }      // boştaki ıskota baş ıstralyanın önünden dolanır

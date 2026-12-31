@@ -188,6 +188,7 @@ export function createBoatState() {
     alphaMain: 0, alphaJib: 0, alphaOpt: 0, trimMain: 0, trimJib: 0, sheetIdeal: 0.4, jibIdeal: 0.5,
     eMain: 1, reefLevel: 0, slam: 0, tackSide: 1, events: [],
     fMain: 0, fJib: 0, driveN: 0, heelMoment: 0,
+    ekipM: 0, ekipP: 0, ekipYas: 9,        // güvertedeki ekibin yan ağırlık payı, boyuna momenti (N·m, + kıça) ve bilginin yaşı (s)
     mainKey: 'mainP', jibKey: 'jibS',      // o an yelkeni tutan ıskotalar
     gonAci: -99,                           // gönderin yakayı ittiği açı (takılırken büyür)
     ayi: false,                            // ekip ayı bacağı tutuyor (flok, ana yelkenin karşı yanında)
@@ -552,7 +553,8 @@ function stepModel(s, env, dt, t) {
   // mürettebat yatmaya göre rüzgârüstüne asılır (12° yatmada tam asılma)
   const crewT = Math.max(-1, Math.min(1, -s.phi / (12 * DEG)));
   s.crew += Math.max(-dt * 0.7, Math.min(dt * 0.7, crewT - s.crew));
-  const Mcrew = s.crew * B.crewMomentMax * Math.cos(s.phi);
+  // ekip görünüyorsa ağırlığı gerçekten bulunduğu yerdedir (gemici.js); görünmüyorsa rüzgârüstünde sayılır
+  s.ekipYas += dt; const eW = 1 - Math.min(1, Math.max(0, (s.ekipYas - 0.25) / 0.3)), Mcrew = (s.crew + (s.ekipM - s.crew) * eW) * B.crewMomentMax * Math.cos(s.phi);
   // broş: balon doluyken tekne bayılır, dümen sudan çıkar ve tekne orsaya kaçar
   s.brosT = s.bal.dolu > 0.4 && heelDeg > 27 && Math.abs(s.rudder) > 0.9 && awaAbs < 125 ? (s.brosT || 0) + dt : Math.min(0, (s.brosT || 0)) + dt * 0.1 * (s.brosT < 0 ? 10 : 0); if (s.brosT > 1.2) { s.brosT = -9; s.events.push({ type: 'bros' }); }
   const waveRoll = Math.atan(dl.egim), dWave = Math.max(-1.2, Math.min(1.2, (waveRoll - (s.egim === undefined ? waveRoll : s.egim)) / dt)); s.egim = waveRoll; s.degim = (s.degim || 0) + (dWave - (s.degim || 0)) * Math.min(1, dt * 20);
@@ -567,7 +569,7 @@ function stepModel(s, env, dt, t) {
 
   // --- baş-kıç vurma, dalma ---
   // kaldırma momenti + yelkenin öne yatıran momenti (kuvvet yukarıda, direnç aşağıda) + hızla kıçın oturması
-  const Mp = dl.My - DL.M0 - Math.max(-400, s.driveN || 0) * (ceAvg + B.clrDepth) * 0.9 + DL.kTheta * 0.007 * Math.min(fr * fr, 1.6);
+  const Mp = dl.My - DL.M0 - Math.max(-400, s.driveN || 0) * (ceAvg + B.clrDepth) * 0.9 + DL.kTheta * 0.007 * Math.min(fr * fr, 1.6) + s.ekipP / (K * K * K * K) * eW;
   s.dpitch += Mp / (mTot * 6.8) * dt; s.dpitch = Math.max(-2, Math.min(2, s.dpitch)); s.pitch += s.dpitch * dt; if (Math.abs(s.pitch) > 0.6) { s.pitch = Math.sign(s.pitch) * 0.6; s.dpitch = 0; }
   s.dy += (dl.Fz - mTot * 9.81) / (mTot * 1.9) * dt; s.y += s.dy * dt;
   s.slam = Math.max(s.slam * Math.exp(-7 * dt), Math.min(1.5, dl.vur / (mTot * 9.81) * 1.6)); s.basHiz = dl.basHiz; s.guverte = Math.max(0, dl.guverte);

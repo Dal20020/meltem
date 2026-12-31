@@ -122,6 +122,15 @@ On tekne, on ayrı tasarım (`js/boats.js`): gövde yapımı, güverte planı, k
 - Teknede dümenci ve ekip vardır (`js/murettebat.js`). Gövdeler MakeHuman temel ağından üretilir (CC0; `tools/assets/insan.py` giydirir, 20 kemiğe bağlar, seyreltir). Duruş her karede ters kinematikle bulunur: eller simidi, yekeyi, uyluğu tutar, ayaklar tabana basar; ekip rüzgârüstünde oturur, tramolada karşıya geçer. Dümenci gözü bu modelin başındadır.
 - Denizde seyreden dokuz tekne ve rıhtıma bağlı yelkenliler aynı on tasarımın hafif ağlarıdır (`js/yelkenliler.js`, `assets/tekneler.json`, `tekneler.webp`). Üretimi: `tools/assets/tekne_disari.py` ağları görüntüleyiciden alır, `tools/assets/tekne_lod.py` (Blender) seyreltir. Denizdekiler gece doğru dilimde doğru feneri gösterir, sert havada yelken küçültür, dalgada baş kıç vurur.
 
+## Ekibin işi (`js/gemici.js`)
+- Roller: dümenci; trimci (flok ve balon ıskotaları); başüstü (direkte mandar, gönder, balon torbası, camadan yakası, baş halatı); ana yelkenci (ana ıskotalar, araba, kıç ıstralya). Kamara üstündeki halatları o an boşta olan alır. İki kişilik teknede dümencinin dışındaki herkesin işini tek kişi yapar, ana ıskota dümencinin elindedir.
+- İş listesi her karede halatların kıpırtısından çıkar (`izle`): bir halat elle ya da ekipçe oynatılınca onun yanına biri gider. Halatın yük oranı 0,34'ü geçince kuyruk elle değil vinç koluyla alınır. Ekibin sürekli ince ayarı (`INCE`) kimseyi yerinden kaldırmaz.
+- Duruş: ellerin çalışacağı yer bellidir, gövde ona göre eğilir, çömelir ya da diz çöker (`govde`); durulacak nokta tekne kurulurken aranır (`durak`): erişim, oturak, simit, masa ve dümenci hesaba katılır. İş değişince eski duruşla yenisinin farkı eriyerek kapanır, el sıçramaz.
+- Yürüyüş: basılan ayak güvertede sabittir, geride kalınca öne basar (`ayaklar`). Yol yan güverteden geçer; bir el kamara üstündeki tutamaktadır. Bumba geçerken baş eğilir.
+- Halatın kuyruğu ellerden geçer: gemici.js noktaları `rig.tut`'a yazar, rig.js halatı oradan geçirir.
+- Ağırlık: yerinden kalkan kişinin gerçek yeri yatmayı (`s.ekipM`) ve baş kıç duruşu (`s.ekipP`) değiştirir. 5,5 m'lik teknede başüstüne giden kişi başı yaklaşık bir derece bastırır.
+- main.js komutları önce adamını yollar (`isle`), yerine varınca başlar (`varis`).
+
 ## Pupa, ayı bacağı ve ana ıskotalar
 
 - Ana yelkenin iki ıskotası vardır (`mainP` iskele, `mainS` sancak): iki ayrı palanga, bumbadan iki yana iner. Yelkeni rüzgârüstündeki taşır; rüzgâraltındaki kasılırsa bumba o yanda aşağı çekilir ve tutulur; ikisi kasılınca bumba ortada kilitlenir. Raylı teknelerde (`araba: true`: İMBAT, LODOS, BORA) ıskota tek halattır, iki şerit aynı halatın iki ucudur, yerini araba belirler. Eğitimde `mainSheet` anahtarı ikisini birlikte kullanır.
