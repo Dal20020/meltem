@@ -29,7 +29,7 @@ const FEATS = [['model', '3D model', 'Kapalıyken tel kafes görünür: bütün 
   ['inst', 'Instancing', 'Şamandıralar, kayalar, martılar, tekneler, ışıklar: her tür tek çizim.'], ['emissive', 'Emissive', 'Seyir fenerleri, fener lambası, kamara ışığı, gösterge ekranı, bloom.'],
   ['refl', 'Reflection', 'Suda gök ve tekne yansıması; gövdede ve paslanmazda ortam yansıması.'], ['particles', 'Particle system', 'Pruva serpintisi, yağmur, dalga püskürtüsü, gece yakamoz.'],
   ['volfog', 'Volumetric fog', 'Hacim içinde yürütülen sis; güneş, fener ve seyir fenerleri sisi aydınlatır.'], ['rt', 'Ray tracing', 'Sudaki tekne yansıması, gölgeler, su altı karinası ve sis hüzmeleri ışın izlenir.'],
-  ['pt', 'Path tracing örneklemesi', 'Yelkenden güverteye seken dolaylı ışık: her karede rastgele ışın, kareler arası birikir.'], ['taa', 'Zamansal yeniden oluşturma', 'Düşük çözünürlükte çizilir, kareler biriktirilerek tam çözünürlüğe çıkar (DLSS mantığı).']];
+  ['pt', 'Seken ışık (path tracing)', 'Yelkenden güverteye ve bordaya seken ışık. Oyunda kapalı formülle hesaplanır (karıncasız); fotoğraf kipinde rastgele ışınlarla, kare kare birikerek.'], ['taa', 'Zamansal yeniden oluşturma', 'Düşük çözünürlükte çizilir, kareler biriktirilerek tam çözünürlüğe çıkar (DLSS mantığı).']];
 
 export function initUI(G) {
   const s = G.s, body = document.body;

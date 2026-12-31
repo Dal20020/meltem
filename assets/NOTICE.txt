@@ -1,0 +1,11 @@
+Bu klasördeki dokuların kaynakları
+
+bitki_*.webp, bitki.json   Bu depo için Blender'da üretildi (tools/assets/trees.py, pack.py).
+kaya.json                  Bu depo için Blender'da üretildi (tools/assets/rocks.py).
+zemin_*.webp               Katman 0: Rock023, ambientCG (CC0 1.0), https://ambientcg.com/view?id=Rock023
+                           Katman 2: forrest_ground_03, Poly Haven (CC0 1.0), https://polyhaven.com/a/forrest_ground_03
+                           Katman 6: rock_05, Poly Haven (CC0 1.0), https://polyhaven.com/a/rock_05
+                           Katman 1, 3, 4, 5: bu depo için Blender'da üretildi (tools/assets/tiles.py).
+
+CC0 1.0: https://creativecommons.org/publicdomain/zero/1.0/
+Renk ortalamaları, doygunluk ve çözünürlük değiştirilmiştir.

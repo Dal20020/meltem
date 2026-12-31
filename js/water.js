@@ -4,6 +4,7 @@
 import { THREE, U, uni, pick, FS_VERT } from './lib.js';
 import { OCEAN_VERT_GLSL, OCEAN_FRAG_GLSL, OCEAN_COMP_GLSL, OC_UNIS } from './waves.js';
 import { RT_GLSL, RT_UNIS } from './rt.js';
+import { SHORE_GLSL, REL_L } from './relief.js';
 
 const NA = 176, NR = 448, R0 = 4.0, RK = 8.41;
 
@@ -27,13 +28,14 @@ void main() {
   gl_Position = projectionMatrix * viewMatrix * vec4(vWorld, 1.0);
 }`;
 
-const FRAG = OCEAN_FRAG_GLSL + RT_GLSL + /* glsl */`
+const FRAG = 'precision highp sampler2DArray;\n' + OCEAN_FRAG_GLSL + RT_GLSL + /* glsl */`
 uniform float uTime, uNight, uHs, uCapMss, uFoamJ, uGustScale, uWakeSize, uBoatSpeed, uWindKn;
 uniform float uReflOn, uNormalOn, uPBROn, uTexOn, uCloud, uCloudK;
 uniform vec3 uKeyDir, uKeyColor, uSkyAmb, uWaterAlb, uShallowAlb;
 uniform vec2 uGustOff, uWindVec, uWakeOrigin, uCloudWind;
-uniform sampler2D uEnvTex, uNoiseTex, uFoamTex, uGustTex, uWakeTex, uGeoTex;
+uniform sampler2D uEnvTex, uNoiseTex, uFoamTex, uGustTex, uWakeTex, uGeoTex, uGeoNrm;
 uniform vec4 uGeoUV; uniform vec2 uPA[9];
+${SHORE_GLSL}
 uniform vec4 uPLPos[6]; uniform vec3 uPLCol[6];
 varying vec3 vP0; varying vec3 vWorld;
 const float PI = 3.14159265;
@@ -55,6 +57,26 @@ float ggxSpec(vec3 N, vec3 V, vec3 L, float a2, float NoV) {
   return D * vis * Fh * NoL;
 }
 
+// Kıyıdaki yamaç, orman ve evlerin sudaki yansıması: yansıyan ışın arazi yükseklik karelerinde yürütülür (ışın izleme), çarptığı yerin
+// eğimi ve örtüsüyle aydınlatılır. w: örtme oranı.
+vec4 landRefl(vec3 P, vec3 R, vec3 keyC, float jit) {
+  float t = 4.0 + 1.5 * jit;
+  for (int i = 0; i < 12; i++) {
+    vec3 q = P + R * t; int l0 = t < 70.0 ? 0 : t < 260.0 ? 1 : 2; vec4 g = vec4(-100.0);
+    for (int l = l0; l < ${REL_L}; l++) { vec2 u = (q.xz - uRelO[l].xy) * uRelO[l].z; if (max(abs(u.x - 0.5), abs(u.y - 0.5)) < 0.485) { g = textureLod(uRelTex, vec3(u, uRelO[l].w), 0.0); break; } }
+    if (g.x > 0.3) {
+      vec4 nc = textureLod(uGeoNrm, q.xz * uGeoUV.z + uGeoUV.xy, 0.0); float top = g.x + nc.b * 5.0 + nc.a * 7.0, k = clamp((top - q.y) / (0.5 + t * 0.05), 0.0, 1.0);
+      if (k > 0.05) {
+        vec3 n = normalize(vec3(-g.z, 1.0, -g.w)), a = mix(mix(vec3(0.30, 0.265, 0.205), vec3(0.052, 0.068, 0.030), clamp(nc.b * 1.3, 0.0, 1.0)), vec3(0.52, 0.49, 0.44), nc.a * 0.8);
+        a *= mix(vec3(0.35), vec3(1.0), smoothstep(0.5, 1.8, q.y));
+        return vec4(a * (keyC * max(dot(n, uKeyDir), 0.0) * 0.3183 + uSkyAmb * (0.5 + 0.4 * n.y)), k);
+      }
+    }
+    t *= 1.55;
+  }
+  return vec4(0.0);
+}
+
 void main() {
   vec3 toCam = cameraPosition - vWorld;
   float dist = length(toCam);
@@ -74,7 +96,7 @@ void main() {
     }
   }
 
-  float sdw = texture(uGeoTex, p * uGeoUV.z + uGeoUV.xy).g;
+  vec2 shr = shoreAt(p); float sdw = shr.y;                       // girintili kıyıya uzaklık ve dip (arazi çizimiyle aynı kaynak)
   float att = mix(0.22, 1.0, smoothstep(8.0, 260.0, sdw));
 
   // sağanak lekeleri: fizikle aynı alan. Kısa dalgalar rüzgâra saniyeler içinde uyar: sağanakta büyür, sakin lekede söner.
@@ -127,13 +149,17 @@ void main() {
 
   // yansıma: gök haritası + ışın izlenen nesneler
   vec3 refl = uReflOn > 0.5 ? texture(uEnvTex, equirectUV(R)).rgb : uSkyAmb;
+  if (uReflOn > 0.5 && sdw < 1500.0 && dist < 6000.0 && R.y < 0.62) {
+    vec3 Rl = reflect(-V, normalize(N + vec3(0.0, sig * 0.35, 0.0))); if (Rl.y < 0.015) { Rl.y = 0.03 - Rl.y; Rl = normalize(Rl); }
+    vec4 lr = landRefl(vWorld, Rl, uKeyColor * cloudSh, 0.5); refl = mix(refl, lr.rgb, lr.a * 0.92);
+  }
   if (uReflOn > 0.5 && dist < 900.0) {
     // parlak (glossy) ışın izleme: piksel altında kalan çırpıntı yansımayı dağıtır. Her karede o eğim dağılımından
     // tek örnek alınır, zamansal biriktirme ortalamasını çıkarır; yansıma keskin lekeler yerine titreşen bir pus olur.
     vec3 Rj = R;
     if (uSoft > 0.5) {
       float ja = rtNoise(gl_FragCoord.xy + uFrame * 7.31) * 6.2831853, jr = sqrt(rtNoise(gl_FragCoord.yx * 1.21 + 31.0 + uFrame * 2.71));
-      vec3 Nj = normalize(N + vec3(cos(ja), 0.0, sin(ja)) * (jr * sig * 1.25));
+      vec3 Nj = normalize(N + vec3(cos(ja), 0.0, sin(ja)) * (jr * sig * 0.38));
       Rj = reflect(-V, Nj);
       if (Rj.y < 0.02) { Rj.y = 0.04 - Rj.y; Rj = normalize(Rj); }
     }
@@ -145,7 +171,7 @@ void main() {
   // su gövdesi: derin/sığ su rengi, alt yüzey saçılması
   // kıyı: sığ su rengi ve kıyı köpüğü (kıyıya uzaklık alanından; derinlik gerçek harita derinliği değil, uzaklıktan türetilir)
   // derinlik: yakında dip haritasından (kıyı dikse derin, kumsalsa sığ), uzakta yalnız kıyıya uzaklıktan
-  float depth = mix(max(-textureLod(uGeoTex, p * uGeoUV.z + uGeoUV.xy, 0.0).r, 0.0), 120.0 * (1.0 - exp(-max(sdw, 0.0) / 1400.0)), smoothstep(700.0, 1800.0, length(vWorld.xz - cameraPosition.xz)));
+  float depth = mix(max(-shr.x, 0.0), 120.0 * (1.0 - exp(-max(sdw, 0.0) / 1400.0)), smoothstep(700.0, 1800.0, length(vWorld.xz - cameraPosition.xz)));
   float shallow = exp(-depth * 0.20);
   float shore = 0.0;
   if (sdw < 70.0) {
@@ -154,9 +180,20 @@ void main() {
     shore = exp(-max(sdw, 0.0) / (3.0 + 7.0 * clamp(uHs, 0.1, 1.6))) * (0.35 + 0.65 * band) * clamp(0.35 + uHs, 0.0, 1.0) + smoothstep(2.5, 0.0, sdw);
   }
   vec3 Ein = uKeyColor * max(uKeyDir.y, 0.0) * shBody + uSkyAmb * PI * 0.62 * ao;
-  vec3 alb = mix(uWaterAlb, uShallowAlb, shallow * shallow);
+  vec3 alb = mix(uWaterAlb, uShallowAlb, shallow * shallow * 0.35);
   alb = mix(alb, vec3(0.030, 0.150, 0.155), clamp(wk * 0.75 + dCap * 0.5, 0.0, 1.0));          // dümen suyu ve kırılan tepe: hava kabarcıklı su açık turkuaz
   vec3 body = alb * Ein * 0.3183;
+  // Sığda dip görünür: kum, taş ve deniz çayırı. Işık suya iner ve göze döner; su önce kırmızıyı yutar, kum üstü turkuaz olur.
+  // Dalgalar mercek gibidir: dipte ışık ağı dolaşır.
+  if (depth < 24.0 && uTexOn > 0.5) {
+    float cosW = sqrt(1.0 - (1.0 - NoV * NoV) * 0.5625); vec3 T3 = exp(-vec3(0.36, 0.080, 0.056) * depth * (1.0 + 1.0 / max(cosW, 0.4)) * mix(1.0, 1.7, uCloud * uCloud));
+    vec2 pb = p - V.xz * (depth * 0.75 / max(cosW, 0.4)) + slope * depth * 0.35; float lb = clamp(log2(fp * 5.12), 0.0, 8.0);
+    float b1 = textureLod(uNoiseTex, pb * 0.008 + 0.21, max(lb - 1.4, 0.0)).g, b2 = textureLod(uNoiseTex, pb * 0.034 + 0.57, lb).r, b3 = textureLod(uNoiseTex, pb * 0.21, min(lb + 2.6, 8.0)).a;
+    vec3 bot = mix(vec3(0.46, 0.42, 0.33), vec3(0.17, 0.155, 0.12), smoothstep(0.46, 0.58, b2 * 0.6 + b3 * 0.4 + (1.0 - smoothstep(1.0, 9.0, depth)) * 0.10)); bot = mix(bot, vec3(0.030, 0.044, 0.022), smoothstep(0.50, 0.56, b1 * 0.7 + b2 * 0.3) * smoothstep(1.6, 4.5, depth) * 0.92); bot *= 0.80 + 0.40 * b3;
+    float ca = (1.0 - smoothstep(0.02, 0.35, fp)) * (1.0 - smoothstep(3.0, 11.0, depth)) * smoothstep(0.25, 0.9, depth);
+    if (ca > 0.0) { float k1 = textureLod(uNoiseTex, pb * 0.16 + vec2(uTime * 0.021, -uTime * 0.013), 0.0).g, k2 = textureLod(uNoiseTex, pb * 0.19 - vec2(uTime * 0.017, uTime * 0.024) + 0.5, 0.0).a; bot *= 1.0 + ca * (1.6 * exp(-abs(k1 - k2) * 26.0) - 0.42) * sh; }
+    body = body * (1.0 - T3) + bot * T3 * Ein * 0.3183 * 0.92;
+  }
   float crest = smoothstep(-0.15, 0.9, h / max(uHs, 0.12));
   float sss = pow(max(dot(V, -normalize(uKeyDir + N * 0.5)), 0.0), 3.0) * crest;
   body += vec3(0.015, 0.20, 0.17) * uKeyColor * (0.3183 * sss * sh * 0.55);
@@ -213,11 +250,17 @@ void main() {
     float ft = textureGrad(uFoamTex, fuvA, fdA.xy, fdA.zw).r * 0.6 + textureGrad(uFoamTex, fuvB, fdB.xy, fdB.zw).g * 0.4;
     if (uTexOn < 0.5) ft = 0.5;
     float th = 1.0 - dens;
-    float lace = smoothstep(th, th + 0.16, ft) * (0.5 + 0.5 * smoothstep(0.05, 0.6, dens));
+    // kenar yumuşaklığı pikselin ayak iziyle büyür: uzakta tırtıklı kenar kalmaz
+    float ew = 0.17 + clamp(fp * 0.55, 0.0, 0.25), lace = smoothstep(th - 0.03, th + ew, ft) * (0.42 + 0.58 * smoothstep(0.05, 0.6, dens));
     // uzakta dantel seçilemez: örtü oranı kadar soluk beyazlık kalır
     float mask = mix(lace, dens * dens * 0.9, smoothstep(0.25, 1.1, fp));
-    vec3 Nf = normalize(mix(N, vec3(0.0, 1.0, 0.0), 0.6));
-    vec3 foamCol = vec3(0.95) * (0.78 + 0.22 * smoothstep(th, th + 0.5, ft)) * (uKeyColor * (0.42 + 0.3 * max(dot(Nf, uKeyDir), 0.0)) * (0.3 + 0.7 * sh) + uSkyAmb * PI * 1.3 * ao) * 0.3183;
+    // Köpük düz beyaz boya değildir: kabarcık yığını kabarıktır. Güneşe doğru komşu kalınlıkla karşılaştırıp yüzü aydınlatır, ardını gölgeler;
+    // kalın yer aktır, incelen yerden altındaki su görünür. Aklık gerçek köpük aklığıdır (taze 0,72; eskimiş 0,4).
+    vec2 sL = vec2(dot(uKeyDir.xz, uWindVec), dot(uKeyDir.xz, vec2(-uWindVec.y, uWindVec.x))); sL *= 1.0 / max(length(sL), 0.05);
+    float f2 = textureGrad(uFoamTex, fuvA + sL * vec2(0.13, 0.30) * 0.10, fdA.xy, fdA.zw).r * 0.6 + textureGrad(uFoamTex, fuvB + sL * vec2(0.55, 0.95) * 0.045, fdB.xy, fdB.zw).g * 0.4;
+    float rel = clamp((ft - f2) * 3.2, -0.55, 0.55) * (1.0 - smoothstep(0.08, 0.6, fp)), thick = smoothstep(th - 0.05, th + 0.42, ft);
+    vec3 Nf = normalize(mix(N, vec3(0.0, 1.0, 0.0), 0.35)); float ndl = max(dot(Nf, uKeyDir), 0.0);
+    vec3 foamCol = mix(vec3(0.34, 0.40, 0.42), vec3(0.72, 0.725, 0.72), thick) * (uKeyColor * (0.10 + 0.90 * ndl) * (1.0 + rel) * (0.18 + 0.82 * sh) * 0.3183 + uSkyAmb * (0.98 + 0.45 * rel) * mix(0.72, 1.0, thick) * ao);
     col = mix(col, foamCol, mask);
   }
   gl_FragColor = vec4(col, 0.5);
@@ -284,7 +327,7 @@ export function createWater(renderer) {
   const mat = new THREE.ShaderMaterial({
     uniforms: pick('uGridOrigin', 'uGridYaw', 'uGridHalf', 'uGridSpace', 'uTime', ...OC_UNIS, 'uNight', 'uHs', 'uCapMss', 'uFoamJ',
       'uGustScale', 'uGustOff', 'uWindVec', 'uWindKn', 'uWakeOrigin', 'uWakeSize', 'uBoatSpeed', 'uReflOn', 'uNormalOn', 'uPBROn', 'uTexOn', 'uCloud', 'uCloudK', 'uCloudWind',
-      'uKeyDir', 'uKeyColor', 'uSkyAmb', 'uWaterAlb', 'uShallowAlb', 'uEnvTex', 'uNoiseTex', 'uFoamTex', 'uGustTex', 'uWakeTex', 'uGeoTex', 'uGeoUV', 'uPA', 'uPLPos', 'uPLCol', ...RT_UNIS),
+      'uKeyDir', 'uKeyColor', 'uSkyAmb', 'uWaterAlb', 'uShallowAlb', 'uEnvTex', 'uNoiseTex', 'uFoamTex', 'uGustTex', 'uWakeTex', 'uGeoTex', 'uGeoNrm', 'uGeoUV', 'uRelTex', 'uRelO', 'uPA', 'uPLPos', 'uPLCol', ...RT_UNIS),
     vertexShader: VERT, fragmentShader: FRAG, side: THREE.DoubleSide,
   });
   const mesh = new THREE.Mesh(geo, mat);

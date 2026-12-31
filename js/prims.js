@@ -25,19 +25,21 @@ float terrainShadow(vec3 w, vec3 L) {
 // p: gölgelenen nokta, L: ışık yönü. 0 gölge .. 1 aydınlık. occAO: çevresi yapılarla sarılı zeminin gök ışığı azalır.
 export const OCC_SHADOW = /* glsl */`
 uniform sampler2D uOccTex; uniform vec4 uOccUV;
-float occShadow(vec3 p, vec3 L) {
+// j: nokta nokta değişen küçük kayma (m) ve adım kayması; gölge kenarı merdiven gibi durmaz, zamansal biriktirme yumuşatır
+float occShadowJ(vec3 p, vec3 L, vec3 j) {
   if (uOccUV.w < 0.5 || L.y <= 0.02) return 1.0;
   vec2 c = (p.xz - uOccUV.xy) * uOccUV.z;
   if (max(abs(c.x), abs(c.y)) > 0.485) return 1.0;
-  float vis = 1.0, t = 1.2;
-  for (int i = 0; i < 7; i++) {
+  float vis = 1.0, t = 1.0 + 0.5 * j.z;
+  for (int i = 0; i < 9; i++) {
     vec3 q = p + L * t;
-    float ho = texture(uOccTex, (q.xz - uOccUV.xy) * uOccUV.z + 0.5).r;
-    vis = min(vis, clamp((q.y - ho) / (0.6 + t * 0.07) + 1.0, 0.0, 1.0));
-    t *= 1.75;
+    float ho = textureLod(uOccTex, (q.xz + j.xy * (1.0 + t * 0.02) - uOccUV.xy) * uOccUV.z + 0.5, 0.0).r;
+    vis = min(vis, clamp((q.y - ho) / (0.5 + t * 0.06) + 1.0, 0.0, 1.0));
+    t *= 1.55;
   }
   return vis;
 }
+float occShadow(vec3 p, vec3 L) { return occShadowJ(p, L, vec3(0.0)); }
 float occAO(vec3 p) {
   if (uOccUV.w < 0.5) return 1.0;
   vec2 c = (p.xz - uOccUV.xy) * uOccUV.z;
@@ -156,7 +158,7 @@ void main() {
       alb = mix(alb, shutC, shut * fade + (1.0 - fade) * has * 0.05);
       alb = mix(alb, vec3(0.035, 0.045, 0.055), win * fade + (1.0 - fade) * has * 0.06);
       float lit = step(0.60, hash(cell + vSeed * 17.0 + 3.1));
-      emis = vec3(1.0, 0.66, 0.34) * (uNight * lit * (win * fade + (1.0 - fade) * has * 0.07) * 0.75);
+      emis = vec3(1.0, 0.66, 0.34) * (uNight * lit * (win * fade + (1.0 - fade) * has * 0.07) * 0.42);
       ao = 0.78 + 0.22 * smoothstep(0.0, 2.2, vL.y);                              // zemine yakın: sokak gölgesi
       ao *= 1.0 - 0.25 * smoothstep(vTop - 0.5, vTop, vL.y);                       // saçak altı
     }
@@ -183,8 +185,8 @@ void main() {
       det = mix(det, vec3(0.05, 0.055, 0.06), open);
       det = mix(det, awnC, awn);
       alb = mix(wall * 0.80, det, fade);
-      float lit = step(0.52, hash(cell + vSeed * 17.0 + 3.1));
-      emis = vec3(1.0, 0.70, 0.40) * (uNight * lit * (open * (1.0 - awn) * fade * 0.55 + (1.0 - fade) * 0.08));
+      float lh = hash(cell + vSeed * 17.0 + 3.1), lit = step(0.72, lh) * (0.25 + 0.75 * fract(lh * 91.7));
+      emis = mix(vec3(1.0, 0.66, 0.36), vec3(0.86, 0.92, 1.0), step(0.80, fract(lh * 37.3))) * (uNight * lit * (open * (1.0 - awn) * fade * 0.30 + (1.0 - fade) * 0.045));
       ao = 0.8 + 0.2 * smoothstep(0.0, 4.0, vL.y);
     }
   } else if (vFlag < 2.5) {

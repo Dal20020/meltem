@@ -1,7 +1,7 @@
 // Meltem yelken simülatörü: açılış, oyun döngüsü, kamera, hava ve ışık, rota, mürettebat işleri.
 import { loadThree, THREE as T3, U, uni, DEG, clamp, lerp, smoothstep, wrapPi } from './lib.js';
 import * as TX from './textures.js';
-import { initSkyUniforms, createSky, updateLighting } from './sky.js';
+import { initSkyUniforms, createSky, updateLighting, meterView } from './sky.js';
 import { createWaves } from './waves.js';
 import { initRTUniforms } from './rt.js';
 import { initWaterUniforms, createWater } from './water.js';
@@ -11,7 +11,11 @@ import { createRig } from './rig.js';
 import { createWorld, WORLD } from './world.js';
 import { createGeo, fmtLatLon } from './geo.js';
 import { createTerrain } from './terrain.js';
+import { createRelief, initReliefUniforms, makeRelief } from './relief.js';
+import { loadPixels, loadJSON, arrayTexture, atlasTextures } from './assets.js';
 import { createTowns } from './town.js';
+import { createFlora, initFloraUniforms } from './flora.js';
+import { createShore } from './kiyi.js';
 import { createLandmarks } from './landmarks.js';
 import { createParticles } from './particles.js';
 import { createBoatState, stepBoat, haulLine, presetSailing, presetMoored, BOAT, KN, REEF_MARK, LINE_KEYS, boomDegToSheet, setBoat } from './physics.js';
@@ -26,7 +30,7 @@ const WEATHER = {
   sisli:   { ad: 'Sisli', turb: 4.0, cloud: 0.62, dark: 0.15, haze: 3.0e-4, fog: 0.020, fogH: 15, patch: 0.5, cov: 0.28, rain: 0 },
   firtina: { ad: 'Fırtına', turb: 3.0, cloud: 0.96, dark: 0.78, haze: 2.4e-4, fog: 0.0035, fogH: 30, patch: 0.3, cov: 0.3, rain: 1 },
 };
-const TIMES = { gunduz: { ad: 'Gündüz', el: 44, az: 165 }, altin: { ad: 'Altın saat', el: 8, az: 252 }, batim: { ad: 'Gün batımı', el: 2.2, az: 263 }, gece: { ad: 'Gece', el: -30, az: 300 } };
+const TIMES = { gunduz: { ad: 'Gündüz', el: 45, az: 108 }, altin: { ad: 'Altın saat', el: 8, az: 252 }, batim: { ad: 'Gün batımı', el: 2.2, az: 263 }, gece: { ad: 'Gece', el: -30, az: 300 } };
 // scale: başlangıçtaki iç çözünürlük oranı. top: kare hızı tam tutuyorsa çıkılabilecek en yüksek oran (ekran kartında boşta güç kalmasın).
 const QUALITY = { ultra: { ad: 'Ultra', pr: 3, scale: 0.67, top: 1.0, steps: 10 }, yuksek: { ad: 'Yüksek', pr: 2, scale: 0.78, top: 0.9, steps: 8 }, dengeli: { ad: 'Dengeli', pr: 1.5, scale: 0.68, top: 0.68, steps: 6 } };
 
@@ -70,20 +74,26 @@ async function boot(saved) {
   await step('Dokular üretiliyor…');
   const noise = TX.makeNoiseTex(); U.uNoiseTex.value = noise;
   const noiseR = (() => { const d = noise.image.data, a = new Float32Array(256 * 256); for (let i = 0; i < a.length; i++) a[i] = d[i * 4] / 255; return a; })();
-  U.uNoise3D.value = TX.makeNoise3D();
+  U.uNoise3D.value = TX.makeNoise3D(); U.uBulut3D.value = TX.makeCloud3D();
   const gust = TX.makeGustField(); U.uGustTex.value = gust.tex;
   U.uFoamTex.value = TX.makeFoamTex();
 
+  await step('Doğa dokuları yükleniyor…');
+  initReliefUniforms(); initFloraUniforms(); uni('uZemA', null); uni('uZemN', null);
+  const files = await Promise.all([loadPixels('zemin_a.webp'), loadPixels('zemin_h.webp'), loadPixels('zemin_n.webp'), loadPixels('bitki_a.webp'), loadPixels('bitki_b.webp'), loadPixels('bitki_c.webp'), loadJSON('bitki.json'), loadJSON('kaya.json')]);
+  U.uZemA.value = arrayTexture(files[0], 7, { srgb: true, alpha: files[1] }); U.uZemN.value = arrayTexture(files[2], 7, { aniso: 4 });
   await step('Harita kuruluyor…');
   const geo = createGeo(); G.geo = geo;
+  { const rel = makeRelief(geo); geo.height = (x, z) => rel(x, z)[0]; geo.shore = (x, z) => rel(x, z)[1]; geo.depth = (x, z) => Math.max(0, -rel(x, z)[0]); geo.relief = rel; }
+  const relief = createRelief(renderer, geo);
   await step('Deniz ve gökyüzü kuruluyor…');
   const scene = new THREE.Scene();
   const camera = new THREE.PerspectiveCamera(60, 1, 0.3, 90000);
   const waves = createWaves({ sync: G.manualLoop || /[?&]sync\b/.test(location.search) });      // elle kare ilerleten sınamalarda dalga hesabı eşzamanlı (belirlenimli)
   const sky = createSky(renderer); scene.add(sky.mesh); U.uEnvTex.value = sky.envRT.texture;
   const water = createWater(renderer); scene.add(water.mesh);
-  const terrain = createTerrain(); scene.add(terrain.mesh);
-  const towns = createTowns(geo, scene, renderer);
+  const terrain = createTerrain(geo); scene.add(terrain.mesh);
+  const towns = createTowns(geo, scene, renderer), flora = createFlora(geo, scene, files[6], atlasTextures(files[3], files[4], files[5]), towns.hasHouse), shore = createShore(geo, scene, files[7]); towns.flora = flora; files.length = 0;
   const landmarks = createLandmarks(geo, scene);
   const post = createPost(renderer);
   const sun = new THREE.DirectionalLight(0xffffff, 1); scene.add(sun, sun.target);
@@ -169,9 +179,9 @@ async function boot(saved) {
   function applyWind(instant) { wind.speed = G.set.windKn * KN; wind.dir = G.set.windDir * DEG; waves.setDirection(wind.dir + Math.PI); updateSea(instant); }
   function applyFeatures() {
     const f = G.set.feat, mats = Object.values(model.M).filter((m) => m && m.isMaterial).concat(Object.values(model.M.rope), Object.values(world.M));
-    U.uRTOn.value = f.rt ? 1 : 0; U.uPTOn.value = f.rt && f.pt ? 1 : 0; U.uReflOn.value = f.refl ? 1 : 0; U.uNormalOn.value = f.normal ? 1 : 0;
+    U.uRTOn.value = f.rt ? 1 : 0; U.uPTOn.value = f.rt && f.pt ? (G.photo ? 2 : 1) : 0; U.uReflOn.value = f.refl ? 1 : 0; U.uNormalOn.value = f.normal ? 1 : 0;
     U.uPBROn.value = f.pbr ? 1 : 0; U.uTexOn.value = f.tex ? 1 : 0; U.uFog2.value.w = f.volfog ? 1 : 0; U.uSoft.value = f.taa ? 1 : 0;
-    post.taa = f.taa; post.bloomOn = f.emissive; particles.mesh.visible = f.particles; world.setVisible(f.inst); towns.setVisible(f.inst); landmarks.setVisible(f.inst);
+    post.taa = f.taa; post.bloomOn = f.emissive; particles.mesh.visible = f.particles; world.setVisible(f.inst); towns.setVisible(f.inst); shore.setVisible(f.inst); landmarks.setVisible(f.inst);
     for (const m of mats) {
       if (m.userData.base === undefined) m.userData.base = { map: m.map || null, normalMap: m.normalMap || null, roughnessMap: m.roughnessMap || null, roughness: m.roughness, metalness: m.metalness, clearcoat: m.clearcoat, env: m.envMapIntensity, wire: false };
       const b = m.userData.base;
@@ -190,6 +200,8 @@ async function boot(saved) {
     if (user) userQ = G.set.quality;
     outPR = Math.min(window.devicePixelRatio || 1, q.pr); maxScale = q.scale; topScale = q.top; dynScale = Math.min(dynScale, maxScale) || maxScale; if (!G.started) dynScale = maxScale;
     if (probing) { outPR = 1; dynScale = 0.5; }
+    // çizim yükünün ayrıntı düğmeleri: düzey düştükçe arazi üçgeni, bitki menzili, bulut adımı azalır; ortam kapanması en alt düzeyde kapanır
+    const qn = Math.max(0, Object.keys(QUALITY).indexOf(G.set.quality)); terrain.K = [7.4, 6.6, 5.2][qn]; flora.setRange([1, 0.86, 0.66][qn]); post.ao = qn < 2; U.uKalite.value = qn;
     U.uVolSteps.value = q.steps; resize();
   }
   function resize() {
@@ -410,9 +422,9 @@ async function boot(saved) {
     // karaya oturma: salma dibe değince tekne durur. Derinlik ölçüm değil: kıyıya uzaklıktan ve kıyının dikliğinden türetilir.
     {
       const ax = s.x + org.x, az = s.z + org.z, fxh = Math.sin(s.psi) * K, fzh = -Math.cos(s.psi) * K, draft = BD.spec.sc - 0.1;
-      const sdc = geo.sd(ax, az);
+      const sdc = geo.shore(ax, az);
       if (sdc < 1.5) {           // karada (kayıttan dönüş, harita değişikliği): en yakın suya çık
-        const gx = geo.sd(ax + 8, az) - geo.sd(ax - 8, az), gz = geo.sd(ax, az + 8) - geo.sd(ax, az - 8), gl = Math.hypot(gx, gz) || 1, push = Math.min(60, 4 - sdc);
+        const gx = geo.shore(ax + 8, az) - geo.shore(ax - 8, az), gz = geo.shore(ax, az + 8) - geo.shore(ax, az - 8), gl = Math.hypot(gx, gz) || 1, push = Math.min(60, 4 - sdc);
         s.x += gx / gl * push; s.z += gz / gl * push; s.u = s.v = 0;
       } else if (sdc < 400) {
         const dep = Math.min(geo.depth(ax, az), geo.depth(ax + fxh * 3.4, az + fzh * 3.4), geo.depth(ax - fxh * 3.2, az - fzh * 3.2));
@@ -455,7 +467,12 @@ async function boot(saved) {
     for (const key of ['turb', 'cloud', 'dark', 'haze', 'fog', 'fogH', 'patch', 'cov', 'rain']) if (e['_' + key] !== undefined) e[key] += (e['_' + key] - e[key]) * k;
     if (e._el !== undefined) { e.sunEl += (e._el - e.sunEl) * Math.min(1, dt * 1.2); let d = e._az - e.sunAz; e.sunAz += d * Math.min(1, dt * 1.2); }
     updateLighting(e, G.L);
-    if (G.snap) { U.uExposure.value = G.L.exposure; G.snap = false; iblTimer = 99; } else U.uExposure.value += (G.L.exposure - U.uExposure.value) * Math.min(1, dt * 1.6);
+    { // güverte ıslaklığı: yağmurda bütünü birkaç saniyede ıslanır, sert denizde serpinti başı ıslatır; güneşte yavaş kurur
+      const w = U.uWet.value, ry = e.rain, by = clamp((waves.hs - 0.45) / 0.9, 0, 1) * clamp((Math.abs(s.u) - 1.5) / 2.5, 0, 1);
+      if (G.snap) w.set(ry, by); else { w.x += (ry - w.x) * Math.min(1, dt * (ry > w.x ? 0.3 : 0.02)); w.y += (by - w.y) * Math.min(1, dt * (by > w.y ? 0.4 : 0.03)); }
+    }
+    const lv = meterView(camera), eT = G.L.exposure * clamp(0.29 / Math.max(lv * G.L.exposure, 1e-6), 0.30, 1); G.lv = lv;
+    if (G.snap) { U.uExposure.value = eT; G.snap = false; iblTimer = 99; } else U.uExposure.value += (eT - U.uExposure.value) * Math.min(1, dt * 1.4);
     U.uFog.value.set(e.haze, 1200, e.fog, e.fogH); U.uFog2.value.x = e.patch; U.uFog2.value.y = e.cov;
     U.uFogWind.value.set(-Math.sin(wind.dir) * 0.012, 0.002, Math.cos(wind.dir) * 0.012);
     U.uCloudWind.value.set(-Math.sin(wind.dir) * 0.0035, Math.cos(wind.dir) * 0.0035);
@@ -486,6 +503,8 @@ async function boot(saved) {
   }
 
   function updateCamera(dt) {
+    // serbest kamera: yalnız görüntü sınamalarında (G.freeCam: konum ve bakılan nokta, mutlak koordinat)
+    if (G.freeCam) { const f = G.freeCam; camera.position.set(f[0] - org.x, f[1], f[2] - org.z); camera.up.set(0, 1, 0); camera.lookAt(f[3] - org.x, f[4], f[5] - org.z); if (f[6]) camera.fov = f[6]; camera.updateMatrixWorld(); return; }
     const c = G.cam, fx = Math.sin(s.psi), fz = -Math.cos(s.psi);
     c.heading += wrapPi(s.psi - c.heading) * Math.min(1, dt * 1.4);
     if (c.mode === 'dumenci') {
@@ -518,7 +537,7 @@ async function boot(saved) {
   G.camInput = (dyaw, dpitch) => { G.cam.yaw = wrapPi(G.cam.yaw + dyaw); G.cam.pitch = clamp(G.cam.pitch + dpitch, -0.6, 1.4); if (G.photo) post.resetHistory(); };
   G.camZoom = (f) => { G.cam.dist = clamp(G.cam.dist * f, G.cam.focus ? 2 : 6, 60); if (G.photo) post.resetHistory(); };
   G.nextCam = () => { const m = ['takip', 'dumenci', 'kusbakisi']; G.cam.mode = m[(m.indexOf(G.cam.mode) + 1) % 3]; if (G.cam.mode === 'dumenci') { G.cam.yaw = 0; G.cam.pitch = 0.2; } else { G.cam.yaw = 0.35; G.cam.pitch = 0.2; } post.resetHistory(); say({ takip: 'Kamera: takip', dumenci: 'Kamera: dümenci gözü', kusbakisi: 'Kamera: kuşbakışı' }[G.cam.mode], 'info', 1.5); };
-  G.setPhoto = (on) => { G.photo = on; post.photo = on; G.paused = on; post.resetHistory(); };
+  G.setPhoto = (on) => { G.photo = on; post.photo = on; G.paused = on; if (U.uPTOn.value > 0) U.uPTOn.value = on ? 2 : 1; post.resetHistory(); };
 
   function updateVisuals(dt) {
     const root = model.root;
@@ -529,7 +548,6 @@ async function boot(saved) {
     U.uBoatSpeed.value = Math.abs(s.u);
     rig.update(s, dt, G.simT, boatMat);
     world.update(dt, G.simT, waves, { dir: wind.dir + wind.shift, speed: wind.speed }, camera, G.L.night, s);
-    towns.update(s.x + org.x, s.z + org.z, org, !G.started || G.manualLoop);
     landmarks.update(G.simT, dt, camera, org, G.L.night, G.env.haze, post.internal[1]);
     particles.update(dt, G.simT, s, wvec, waves, camera, G.L.night, G.env.rain);
     model.T.inst.draw((Math.abs(s.u) / KN).toFixed(1), String(Math.round(((s.psi / DEG) % 360 + 360) % 360)).padStart(3, '0'));
@@ -651,7 +669,12 @@ async function boot(saved) {
     updateEnv(dtReal);
     if (!G.photo) updateVisuals(G.paused ? 0 : dtReal);
     updateCamera(dtReal);
+    relief.update(camera.position.x + org.x, camera.position.z + org.z, org, G.manualLoop || !G.ready || relief.cold(camera.position.x + org.x, camera.position.z + org.z));
+    flora.update(camera, org, !G.started || G.manualLoop || flora.cold(camera, org));
+    shore.update(camera, org, !G.started || G.manualLoop || shore.cold(camera, org));
+    towns.update(G.freeCam ? camera.position.x + org.x : s.x + org.x, G.freeCam ? camera.position.z + org.z : s.z + org.z, org, !G.started || G.manualLoop);
     post.begin(camera);
+    terrain.update(camera, org);
     water.updateGrid(camera);
     if (!G.paused) water.updateWake(post.pass, s.x, s.z, dtReal);
     sky.renderEnv(post.pass);
@@ -669,7 +692,7 @@ async function boot(saved) {
   G.particles = particles; G.camSnap = () => { const root = model.root; root.position.set(s.x, s.y, s.z); root.rotation.set(s.pitch, -s.psi, -s.phi, 'YXZ'); root.updateMatrixWorld(true); G.cam.heading = s.psi; for (let i = 0; i < 6; i++) updateCamera(0.2); post.resetHistory(); };
   G.setScale = (v) => { probing = false; dynScale = v; maxScale = Math.max(maxScale, v); resize(); post.resetHistory(); };
   G.ff = (secs) => { const n = Math.round(secs * 60); for (let i = 0; i < n; i++) { simulate(1 / 60); wakeSources(); waves.update(1 / 60, G.simT, true); } };
-  G.frame = frame; G.renderer = renderer; G.post = post; G.world = world; G.water = water; G.terrain = terrain; G.towns = towns; G.landmarks = landmarks; G.rebase = rebase; G.jumpTo = jumpTo; G.rig = rig; G.model = model; G.waves = waves; G.camera = camera;
+  G.frame = frame; G.renderer = renderer; G.post = post; G.world = world; G.water = water; G.terrain = terrain; G.relief = relief; G.flora = flora; G.shore = shore; G.towns = towns; G.landmarks = landmarks; G.rebase = rebase; G.jumpTo = jumpTo; G.rig = rig; G.model = model; G.waves = waves; G.camera = camera;
   G.apply = { weather: applyWeather, time: applyTime, wind: applyWind, features: applyFeatures, quality: applyQuality };
   G.saveSettings = () => store('set', Object.assign({}, G.set, { quality: userQ }));      // otomatik düşürülen düzey değil, seçilen düzey saklanır
 

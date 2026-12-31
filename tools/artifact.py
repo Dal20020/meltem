@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # Claude içindeki sürüm (artifact) için dosyaları hazırlar:  python3 tools/artifact.py <çıktı klasörü>
-# index.html'den bağımsız siteye özgü blokları (pwa:start … pwa:end) çıkarır ve js/ klasörünü kopyalar.
+# index.html'den bağımsız siteye özgü blokları (pwa:start … pwa:end) çıkarır, js/ ve assets/ klasörlerini kopyalar.
 # three.js orada CDN'den gelir; vendor/, sw.js, manifest ve görseller kopyalanmaz.
 import os, re, shutil, sys
 
@@ -19,9 +19,11 @@ def main():
         sys.exit('index.html içinde iki pwa bloğu bekleniyordu, bulunan: %d' % n)
     with open(os.path.join(out, 'index.html'), 'w', encoding='utf-8') as f:
         f.write(html)
-    for name in sorted(os.listdir(os.path.join(ROOT, 'js'))):
-        if name.endswith('.js'):
-            shutil.copyfile(os.path.join(ROOT, 'js', name), os.path.join(out, 'js', name))
+    for sub, ext in (('js', ('.js',)), ('assets', ('.webp', '.json'))):
+        os.makedirs(os.path.join(out, sub), exist_ok=True)
+        for name in sorted(os.listdir(os.path.join(ROOT, sub))):
+            if name.endswith(ext):
+                shutil.copyfile(os.path.join(ROOT, sub, name), os.path.join(out, sub, name))
     print('hazır:', out)
 
 

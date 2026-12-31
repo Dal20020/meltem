@@ -1,7 +1,21 @@
-// Görüntü hattı: HDR sahne -> hacimsel sis ve atmosfer -> zamansal yeniden oluşturma (düşük çözünürlükte
-// çiz, kareler arası biriktirerek tam çözünürlüğe çıkar) -> bloom -> ton eşleme ve keskinleştirme.
+// Görüntü hattı: HDR sahne -> ekran uzayında ortam kapanması ve temas gölgesi, hacimsel sis, atmosfer -> zamansal süper çözünürlük
+// (sahne düşük çözünürlükte, her karede piksel altı kaydırılarak çizilir; önceki karelerin örnekleriyle tam çözünürlükte yeniden kurulur)
+// -> bloom -> ton eşleme ve karşıtlığa uyan keskinleştirme.
+// Süper çözünürlük, DLSS/FSR'nin dayandığı ilkenin el yazımı karşılığıdır (yapay sinir ağı yoktur): örnekler çıkış pikseline uzaklığına göre
+// ağırlıklanır, geçmiş kare iki kübik (Catmull-Rom) süzgeçle okunur, hareket en yakın yüzeyin derinliğinden bulunur, geçmiş renk
+// komşuluğun YCoCg dağılımına kırpılır.
 import { THREE, U, uni, pick, FSPass, FS_VERT, halton } from './lib.js';
 import { RT_GLSL, RT_UNIS } from './rt.js';
+
+// Kamera eğrisi: ortası doğrusal, parlaklarda yumuşak diz (video kamerası gibi). Renk oranı büyük ölçüde korunur; yalnız ekranın
+// gösteremeyeceği kadar parlak renkler beyaza yaklaşır. Parçacık katmanı da (js/particles.js) aynı eğriyi kullanır.
+export const TON_GLSL = /* glsl */`
+float knee(float x) { float y = max(x - 0.42, 0.0) / 0.58; return min(x, 0.42) + 0.58 * mix(1.0 - exp(-y), y / (1.0 + y), 0.45); }
+vec3 ton(vec3 c) {
+  c *= uExposure * 1.75; const vec3 LW = vec3(0.2126, 0.7152, 0.0722); vec3 a = vec3(knee(c.r), knee(c.g), knee(c.b)); float li = max(dot(c, LW), 1e-5), lo = knee(li); vec3 h = c * (lo / li); float mx = max(h.r, max(h.g, h.b));
+  if (mx > 1.0) h = mix(h, vec3(lo), clamp((mx - 1.0) / max(mx - lo, 1e-4), 0.0, 1.0)); vec3 o = mix(a, h, 0.55); return mix(vec3(dot(o, LW)), o, 1.12);
+}
+vec3 goruntu(vec3 c) { c = clamp(c, 0.0, 1.0); c = mix(c * 12.92, 1.055 * pow(c, vec3(0.41666)) - 0.055, step(0.0031308, c)); return mix(c, c * c * (3.0 - 2.0 * c), 0.28); }`;
 
 const LIT_FRAG = `precision highp sampler3D;\n` + RT_GLSL + /* glsl */`
 uniform sampler2D uScene, uDepth, uEnvTex; uniform sampler3D uNoise3D;
@@ -10,8 +24,35 @@ uniform vec3 uCamPos, uKeyDir, uKeyColor, uSkyAmb, uFogWind, uBeamDir, uBeamCol;
 uniform vec4 uFog, uFog2, uBeam; uniform vec2 uFogOrg;
 uniform float uTime, uVolSteps, uNight;
 uniform vec4 uPLPos[6]; uniform vec3 uPLCol[6];
+uniform vec4 uVP; uniform vec3 uKeyV; uniform vec2 uInTexel; uniform float uAOOn;
 varying vec2 vUv;
 const float PI = 3.14159265;
+
+float linZ(vec2 uv) { return uVP.z / max(1.0 - textureLod(uDepth, uv, 0.0).r * uVP.w, 1e-7); }
+vec3 vPos(vec2 uv) { float z = linZ(uv); return vec3((uv * 2.0 - 1.0) * uVP.xy * z, -z); }
+// Ortam kapanması: çevredeki yüzeyler göğü ne kadar örtüyor (köşeler, bitişimler, halat dipleri, saçak altları koyulaşır).
+// Temas gölgesi: güneşe doğru kısa bir ışın derinlik görüntüsünde yürütülür; ışın izlemede bulunmayan küçük parçaların gölgesi.
+// Döner: x kapanma (1 açık), y güneş görünürlüğü (1 açık)
+vec2 aoContact(vec2 uv, float dist) {
+  vec3 P = vPos(uv), ax = vPos(uv + vec2(uInTexel.x, 0.0)) - P, bx = P - vPos(uv - vec2(uInTexel.x, 0.0)), ay = vPos(uv + vec2(0.0, uInTexel.y)) - P, by = P - vPos(uv - vec2(0.0, uInTexel.y));
+  vec3 dx = abs(ax.z) < abs(bx.z) ? ax : bx, dy = abs(ay.z) < abs(by.z) ? ay : by, N = normalize(cross(dx, dy)); if (N.z < 0.0) N = -N;
+  float R = clamp(dist * 0.022, 0.22, 14.0), rs = R / (dist * uVP.y * 2.0), n1 = rtNoise(gl_FragCoord.xy + uFrame * 5.588), n2 = rtNoise(gl_FragCoord.yx + 13.7 + uFrame * 3.171), s = 0.0;
+  for (int i = 0; i < 9; i++) {
+    float r = sqrt((float(i) + 0.35 + 0.3 * n2) / 9.0), a = float(i) * 2.399963 + n1 * 6.2831853; vec2 o = vec2(cos(a), sin(a)) * r * rs; o.x *= uVP.y / uVP.x;
+    vec3 v = vPos(uv + o) - P; float d2 = dot(v, v), f = max(1.0 - d2 / (R * R), 0.0);
+    s += f * max(dot(v, N) - 0.012 * R - 0.0012 * dist, 0.0) / sqrt(d2 + 1e-6);
+  }
+  float ao = clamp(1.0 - s * 0.36, 0.15, 1.0), cs = 1.0, nl = dot(N, uKeyV);
+  if (nl > 0.02 && dist < 420.0) {
+    float len = clamp(dist * 0.035, 0.16, 5.0); vec3 o = P + N * (0.004 * dist + 0.004);
+    for (int i = 0; i < 9; i++) {
+      float t = len * (float(i) + 0.2 + 0.8 * n2) / 9.0; t *= t / len; vec3 q = o + uKeyV * t; if (q.z > -0.05) break;
+      vec2 u = q.xy / (-q.z * uVP.xy) * 0.5 + 0.5; if (u.x < 0.0 || u.x > 1.0 || u.y < 0.0 || u.y > 1.0) break;
+      float z = linZ(u), dz = -q.z - z; if (dz > 0.0015 * dist + 0.002 && dz < 0.10 * len + 0.004 * dist + 0.05) { cs = 0.0; break; }
+    }
+  }
+  return vec2(ao, cs);
+}
 
 vec2 equirectUV(vec3 d) { return vec2(atan(d.z, d.x) * 0.15915494 + 0.5, asin(clamp(d.y, -1.0, 1.0)) * 0.31830989 + 0.5); }
 float hg(float c, float g) { float g2 = g * g; return (1.0 - g2) / (12.566371 * pow(1.0 + g2 - 2.0 * g * c, 1.5)); }
@@ -61,10 +102,14 @@ void main() {
   vec3 rd = w4.xyz / w4.w - uCamPos;
   float tS = length(rd); rd /= tS;
   if (d >= 0.999999) tS = 60000.0;
+  if (uAOOn > 0.5 && d < 0.999999 && tS < 2200.0 && (sc.a < 0.25 || sc.a > 0.75)) {
+    vec2 ac = aoContact(vUv, tS); float kl = dot(uKeyColor, vec3(0.2126, 0.7152, 0.0722)) * 0.3183, al = dot(uSkyAmb, vec3(0.2126, 0.7152, 0.0722)); ac.y = mix(1.0, ac.y, smoothstep(0.10, 0.75, kl / max(al, 1e-5))); float lm = dot(sc.rgb, vec3(0.2126, 0.7152, 0.0722)), lit = smoothstep(0.10, 0.34, lm / max(dot(uKeyColor, vec3(0.2126, 0.7152, 0.0722)) * 0.3183, 1e-5));      // güneş alan yerde kapanma az, gölgede çok
+    float fade = 1.0 - smoothstep(1200.0, 2200.0, tS); sc.rgb *= mix(1.0, ac.x, mix(0.92, 0.42, lit) * fade) * mix(1.0, mix(0.34, 1.0, ac.y), smoothstep(0.03, 0.14, lm / max(dot(uKeyColor, vec3(0.2126, 0.7152, 0.0722)) * 0.3183, 1e-5)) * (1.0 - uNight) * (1.0 - smoothstep(250.0, 420.0, tS)));
+  }
 
   float cs = dot(rd, uKeyDir);
   vec3 src = uKeyColor * (0.62 * hg(cs, 0.74) + 0.38 * hg(cs, -0.1)) + uSkyAmb;
-  vec3 hazeSrc = texture(uEnvTex, equirectUV(normalize(vec3(rd.x, 0.04, rd.z)))).rgb;
+  vec3 hazeSrc = texture(uEnvTex, equirectUV(normalize(vec3(rd.x, max(rd.y, 0.04), rd.z)))).rgb;      // pusun rengi bakılan yöndeki göğün rengidir (hep ufuktan okunsaydı güneşin üstünde sütun oluşurdu)
   float covAvg = 1.0 - uFog2.x * 0.5;
   vec3 ins = vec3(0.0); float T = 1.0;
   float tV = min(tS, 420.0);
@@ -128,39 +173,47 @@ void main() {
 
 const TAA_FRAG = /* glsl */`
 uniform sampler2D uLit, uDepth, uHist;
-uniform vec2 uJitter, uLitTexel;
+uniform vec2 uJitter, uLitTexel, uOutTexel;
 uniform mat4 uInvViewProjJ, uPrevViewProj, uBoatReproj;
 uniform float uBlend, uReset, uPhoto;
 varying vec2 vUv;
 vec3 tm(vec3 c) { return c / (1.0 + max(c.r, max(c.g, c.b))); }
 vec3 itm(vec3 c) { return c / max(1.0 - max(c.r, max(c.g, c.b)), 1e-4); }
+vec3 toY(vec3 c) { return vec3(dot(c, vec3(0.25, 0.5, 0.25)), dot(c, vec3(0.5, 0.0, -0.5)), dot(c, vec3(-0.25, 0.5, -0.25))); }
+vec3 toR(vec3 y) { float t = y.x - y.z; return vec3(t + y.y, y.x + y.z, t - y.y); }
+// geçmiş kare: Catmull-Rom (beş okuma); çift doğrusal okuma her karede biraz bulandırırdı
+vec3 histCR(vec2 uv) {
+  vec2 sz = 1.0 / uOutTexel, p = uv * sz, c = floor(p - 0.5) + 0.5, f = p - c, f2 = f * f, f3 = f2 * f;
+  vec2 w0 = -0.5 * f3 + f2 - 0.5 * f, w1 = 1.5 * f3 - 2.5 * f2 + 1.0, w2 = -1.5 * f3 + 2.0 * f2 + 0.5 * f, w3 = 0.5 * f3 - 0.5 * f2, w12 = w1 + w2;
+  vec2 t0 = (c - 1.0) * uOutTexel, t3 = (c + 2.0) * uOutTexel, t12 = (c + w2 / w12) * uOutTexel;
+  vec4 r = vec4(tm(texture(uHist, vec2(t12.x, t0.y)).rgb), 1.0) * (w12.x * w0.y) + vec4(tm(texture(uHist, vec2(t0.x, t12.y)).rgb), 1.0) * (w0.x * w12.y) + vec4(tm(texture(uHist, t12).rgb), 1.0) * (w12.x * w12.y)
+         + vec4(tm(texture(uHist, vec2(t3.x, t12.y)).rgb), 1.0) * (w3.x * w12.y) + vec4(tm(texture(uHist, vec2(t12.x, t3.y)).rgb), 1.0) * (w12.x * w3.y);
+  return max(r.rgb / r.a, vec3(0.0));
+}
 void main() {
-  vec2 t = vUv + uJitter;
-  vec4 c4 = texture(uLit, t);
-  vec3 cur = tm(c4.rgb);
-  vec3 mn = cur, mx = cur, m1 = cur, m2 = cur * cur;
+  vec2 isz = 1.0 / uLitTexel, q = (vUv + uJitter) * isz, c0 = floor(q) + 0.5; float up = uLitTexel.x / uOutTexel.x;          // up: iç / çıkış piksel oranı (1'den büyük)
+  vec3 sum = vec3(0.0), m1 = vec3(0.0), m2 = vec3(0.0), mn = vec3(1e3), mx = vec3(-1e3); float ws = 0.0, dn = 2.0, cl = 0.0, wm = 0.0; vec2 tn = c0;
   for (int j = -1; j <= 1; j++) for (int i = -1; i <= 1; i++) {
-    if (i == 0 && j == 0) continue;
-    vec3 s = tm(texture(uLit, t + vec2(float(i), float(j)) * uLitTexel).rgb);
-    mn = min(mn, s); mx = max(mx, s); m1 += s; m2 += s * s;
+    vec2 c = c0 + vec2(float(i), float(j)), d = c - q; vec4 s4 = textureLod(uLit, c * uLitTexel, 0.0); vec3 s = toY(tm(s4.rgb));
+    float w = exp(-2.1 * dot(d, d) * mix(1.0, up * up, 0.6)); sum += s * w; ws += w; m1 += s; m2 += s * s; mn = min(mn, s); mx = max(mx, s);
+    float z = textureLod(uDepth, c * uLitTexel, 0.0).r; if (z < dn) { dn = z; tn = c; } if (w > wm) { wm = w; cl = s4.a; }
   }
-  vec3 mu = m1 / 9.0, sg = sqrt(max(m2 / 9.0 - mu * mu, vec3(0.0)));
-  vec3 lo = max(mn, mu - 1.3 * sg), hi = min(mx, mu + 1.3 * sg);
-  float d = texture(uDepth, t).r;
-  vec4 wp = uInvViewProjJ * vec4(t * 2.0 - 1.0, d * 2.0 - 1.0, 1.0);
-  wp /= wp.w;
-  vec4 pw = c4.a > 0.75 ? uBoatReproj * vec4(wp.xyz, 1.0) : vec4(wp.xyz, 1.0);
-  vec4 pc = uPrevViewProj * pw;
-  vec2 puv = pc.xy / pc.w * 0.5 + 0.5;
-  float blend = uBlend;
-  if (c4.a > 0.25 && c4.a < 0.75) blend = max(blend, 0.2);
+  vec3 cur = sum / ws, mu = m1 / 9.0, sg = sqrt(max(m2 / 9.0 - mu * mu, vec3(0.0)));
+  float cls = textureLod(uLit, tn * uLitTexel, 0.0).a;                                       // en yakın yüzeyin sınıfı: 1 tekne, 0,5 su, 0 dünya
+  // hareket: 3×3 komşuluktaki en yakın yüzeyin önceki karedeki yeri (ince halat ve teller arka plana karışmaz)
+  vec2 t = tn * uLitTexel; vec4 wp = uInvViewProjJ * vec4(t * 2.0 - 1.0, dn * 2.0 - 1.0, 1.0); wp /= wp.w;
+  vec4 pc = uPrevViewProj * (cls > 0.75 ? uBoatReproj * vec4(wp.xyz, 1.0) : vec4(wp.xyz, 1.0)); vec2 puv = vUv + (pc.xy / pc.w * 0.5 + 0.5) - (t - uJitter);
+  bool su = cl > 0.25 && cl < 0.75; float conf = clamp(wm * 1.15, 0.0, 1.0), blend = uBlend * mix(0.35, 1.25, conf); if (su) blend = max(blend, 0.15);
   vec3 o = cur;
-  if (uReset < 0.5 && pc.w > 0.0 && puv.x > 0.0 && puv.x < 1.0 && puv.y > 0.0 && puv.y < 1.0) {
-    vec3 hist = tm(texture(uHist, puv).rgb);
-    if (uPhoto < 0.5) hist = clamp(hist, lo, hi);
-    o = mix(hist, cur, blend);
+  if (uPhoto > 0.5) { if (uReset < 0.5) o = mix(toY(tm(textureLod(uHist, vUv, 0.0).rgb)), cur, uBlend); }
+  else if (uReset < 0.5 && pc.w > 0.0 && puv.x > 0.0 && puv.x < 1.0 && puv.y > 0.0 && puv.y < 1.0) {
+    vec3 h = toY(histCR(puv)); float g = su ? 1.05 : 1.30; vec3 lo = max(mn, mu - g * sg), hi = min(mx, mu + g * sg), ce = 0.5 * (lo + hi), ex = 0.5 * (hi - lo) + 1e-4, v = h - ce, u = abs(v / ex); float k = max(u.x, max(u.y, u.z));
+    vec3 hc = k > 1.0 ? ce + v / k : h;
+    // titreşim: geçmişle bugünün parlaklığı yakınsa geçmişe daha çok güven
+    float df = abs(cur.x - hc.x) / max(max(cur.x, hc.x), 0.06), tr = 1.0 - clamp(df, 0.0, 1.0); blend *= mix(1.35, 0.75, tr * tr); if (k > 1.0) blend = min(blend * 1.25 + 0.01, 0.4);
+    o = mix(hc, cur, blend);
   }
-  gl_FragColor = vec4(itm(o), 1.0);
+  gl_FragColor = vec4(itm(clamp(toR(o), 0.0, 0.9995)), 1.0);
 }`;
 
 const COPY_FRAG = /* glsl */`
@@ -199,34 +252,21 @@ void main() {
 const FINAL_FRAG = /* glsl */`
 uniform sampler2D uSrc, uBloom; uniform vec2 uTexel; uniform float uExposure, uBloomK, uTime, uSharp, uVignette, uP3;
 varying vec2 vUv;
-vec3 fit(vec3 v) { vec3 a = v * (v + 0.0245786) - 0.000090537; vec3 b = v * (0.983729 * v + 0.4329510) + 0.238081; return a / b; }
+${TON_GLSL}
+vec3 tm(vec3 c) { return c / (1.0 + max(c.r, max(c.g, c.b))); }
+vec3 itm(vec3 c) { return c / max(1.0 - max(c.r, max(c.g, c.b)), 1e-4); }
 void main() {
-  vec3 c = texture(uSrc, vUv).rgb;
-  vec3 nb = (texture(uSrc, vUv + vec2(uTexel.x, 0.0)).rgb + texture(uSrc, vUv - vec2(uTexel.x, 0.0)).rgb
-           + texture(uSrc, vUv + vec2(0.0, uTexel.y)).rgb + texture(uSrc, vUv - vec2(0.0, uTexel.y)).rgb) * 0.25;
-  c = max(c + clamp((c - nb) * uSharp, -0.35 * c, 0.6 * c), vec3(0.0));
+  // karşıtlığa uyan keskinleştirme (RCAS): kenarda taşma yapmadan ayrıntıyı açar
+  vec3 e = tm(texture(uSrc, vUv).rgb), b = tm(texture(uSrc, vUv - vec2(0.0, uTexel.y)).rgb), d = tm(texture(uSrc, vUv - vec2(uTexel.x, 0.0)).rgb), f = tm(texture(uSrc, vUv + vec2(uTexel.x, 0.0)).rgb), h = tm(texture(uSrc, vUv + vec2(0.0, uTexel.y)).rgb);
+  vec3 mn4 = min(min(b, d), min(f, h)), mx4 = max(max(b, d), max(f, h)), hmn = mn4 / (4.0 * mx4 + 1e-5), hmx = (1.0 - mx4) / (4.0 * mn4 - 4.0 - 1e-5), lb = max(-hmn, hmx);
+  float lobe = max(-0.1875, min(max(lb.r, max(lb.g, lb.b)), 0.0)) * uSharp;
+  vec3 c = itm(clamp((lobe * (b + d + h + f) + e) / (4.0 * lobe + 1.0), 0.0, 0.9995));
   c += texture(uBloom, vUv).rgb * uBloomK;
-  c *= uExposure / 0.6;
-  // Film eğrisi. Kanal başına ACES (Hill) parlak renkleri beyaza soldurur: alçak güneşte gök ve sudaki parlama altın yerine
-  // beyaz çıkar. Bu yüzden renk tonunu koruyan eşlemeyle karıştırılır: parlaklık aynı eğriden geçer, renk oranı korunur,
-  // yalnız ekranın gösteremeyeceği kadar parlak renkler beyaza yaklaşır.
-  vec3 a = mat3(0.59719, 0.07600, 0.02840, 0.35458, 0.90834, 0.13383, 0.04823, 0.01566, 0.83777) * c;
-  a = fit(a);
-  a = mat3(1.60475, -0.10208, -0.00327, -0.53108, 1.10813, -0.07276, -0.07367, -0.00605, 1.07602) * a;
-  float li = max(dot(c, vec3(0.2126, 0.7152, 0.0722)), 1e-5), lo = fit(vec3(li)).g;
-  vec3 hp = c * (lo / li);
-  float mx = max(hp.r, max(hp.g, hp.b));
-  if (mx > 1.0) hp = mix(hp, vec3(lo), clamp((mx - 1.0) / max(mx - lo, 1e-4), 0.0, 1.0));
-  c = mix(a, hp, 0.55);
-  // renk: film eğrisinin soldurduğu doygunluğu geri ver (doğrusal uzayda; kırpmadan önce)
-  c = mix(vec3(dot(c, vec3(0.2126, 0.7152, 0.0722))), c, 1.14);
+  c = ton(c);
   // Geniş renk gamı: ekran Display P3 ise (iPhone) sRGB'ye sığmayan renkler kırpılmaz, ekranın gösterebildiği kadarıyla çizilir.
   // sRGB'ye sığan renkler iki ekranda da aynı görünür.
   if (uP3 > 0.5) c = mat3(0.8224621, 0.0331941, 0.0170827, 0.1775380, 0.9668058, 0.0723974, 0.0, 0.0, 0.9105199) * c;
-  c = clamp(c, 0.0, 1.0);
-  c = mix(c * 12.92, 1.055 * pow(c, vec3(0.41666)) - 0.055, step(0.0031308, c));
-  // orta ton kontrastı (gölgeler ve parlaklar yerinde kalır)
-  c = mix(c, c * c * (3.0 - 2.0 * c), 0.16);
+  c = goruntu(c);                          // sRGB kodlama ve orta ton karşıtlığı
   vec2 q = vUv - 0.5;
   c *= 1.0 - uVignette * pow(dot(q, q) * 2.2, 1.4);
   c += (fract(52.9829189 * fract(dot(gl_FragCoord.xy + mod(uTime, 10.0) * 61.0, vec2(0.06711056, 0.00583715)))) - 0.5) * (1.6 / 255.0);
@@ -252,18 +292,18 @@ export function createPost(renderer) {
   const boatPrev = new THREE.Matrix4(), boatReproj = new THREE.Matrix4();
   const mk = (frag, uniforms) => new THREE.ShaderMaterial({ uniforms, vertexShader: FS_VERT, fragmentShader: frag, depthTest: false, depthWrite: false });
 
-  const litMat = mk(LIT_FRAG, { uScene: { value: null }, uDepth: { value: null },
+  const litMat = mk(LIT_FRAG, { uScene: { value: null }, uDepth: { value: null }, uVP: { value: new THREE.Vector4() }, uKeyV: { value: new THREE.Vector3() }, uInTexel: { value: new THREE.Vector2() }, uAOOn: { value: 1 },
     ...pick('uEnvTex', 'uNoise3D', 'uInvViewProjJ', 'uCamPos', 'uKeyDir', 'uKeyColor', 'uSkyAmb', 'uFogWind', 'uFogOrg', 'uBeamDir', 'uBeamCol', 'uFog', 'uFog2', 'uBeam', 'uTime', 'uVolSteps', 'uNight', 'uPLPos', 'uPLCol', ...RT_UNIS) });
-  const taaMat = mk(TAA_FRAG, { uLit: { value: null }, uDepth: { value: null }, uHist: { value: null }, uJitter: { value: new THREE.Vector2() }, uLitTexel: { value: new THREE.Vector2() },
+  const taaMat = mk(TAA_FRAG, { uLit: { value: null }, uDepth: { value: null }, uHist: { value: null }, uJitter: { value: new THREE.Vector2() }, uLitTexel: { value: new THREE.Vector2() }, uOutTexel: { value: new THREE.Vector2() },
     uInvViewProjJ: U.uInvViewProjJ, uPrevViewProj: { value: prevVP }, uBoatReproj: { value: boatReproj }, uBlend: { value: 0.1 }, uReset: { value: 1 }, uPhoto: { value: 0 } });
   const copyMat = mk(COPY_FRAG, { uLit: { value: null } });
   const preMat = mk(BLOOM_PRE, { uSrc: { value: null }, uTexel: { value: new THREE.Vector2() }, uExposure: U.uExposure });
   const downMat = mk(BLOOM_DOWN, { uSrc: { value: null }, uTexel: { value: new THREE.Vector2() } });
   const upMat = mk(BLOOM_UP, { uSrc: { value: null }, uAdd: { value: null }, uTexel: { value: new THREE.Vector2() }, uSpread: { value: 1 } });
-  const finalMat = mk(FINAL_FRAG, { uSrc: { value: null }, uBloom: { value: null }, uTexel: { value: new THREE.Vector2() }, uExposure: U.uExposure, uBloomK: { value: 0.06 }, uTime: U.uTime, uSharp: { value: 0.70 }, uVignette: { value: 0.20 }, uP3: U.uP3 });
+  const finalMat = mk(FINAL_FRAG, { uSrc: { value: null }, uBloom: { value: null }, uTexel: { value: new THREE.Vector2() }, uExposure: U.uExposure, uBloomK: { value: 0.06 }, uTime: U.uTime, uSharp: { value: 0.85 }, uVignette: { value: 0.08 }, uP3: U.uP3 });
 
   const P = {
-    pass, taa: true, bloomOn: true, bloomK: 0.06, photo: false,
+    pass, taa: true, ao: true, bloomOn: true, bloomK: 0.06, photo: false,
     get frame() { return frame; }, get internal() { return [iw, ih]; }, get output() { return [ow, oh]; }, get photoSamples() { return photoN; },
     // çıktı çözünürlüğü (tuval) ve iç çizim ölçeği
     setSize(w, h, scale) {
@@ -317,7 +357,8 @@ export function createPost(renderer) {
       renderer.clear(true, true, false);
       renderer.render(scene, camera);
       // sis + atmosfer
-      litMat.uniforms.uScene.value = sceneRT.texture; litMat.uniforms.uDepth.value = sceneRT.depthTexture;
+      litMat.uniforms.uScene.value = sceneRT.texture; litMat.uniforms.uDepth.value = sceneRT.depthTexture; litMat.uniforms.uInTexel.value.set(1 / iw, 1 / ih); litMat.uniforms.uAOOn.value = P.ao ? 1 : 0;
+      { const e = unjProj.elements; litMat.uniforms.uVP.value.set(1 / e[0], 1 / e[5], camera.near, 1 - camera.near / camera.far); litMat.uniforms.uKeyV.value.copy(U.uKeyDir.value).transformDirection(camera.matrixWorldInverse); }
       pass.render(renderer, litMat, litRT);
       // zamansal yeniden oluşturma
       let src;
@@ -325,7 +366,7 @@ export function createPost(renderer) {
         boatReproj.copy(boatMatrix).invert().premultiply(boatPrev);
         const u = taaMat.uniforms;
         u.uLit.value = litRT.texture; u.uDepth.value = sceneRT.depthTexture; u.uHist.value = histA.texture;
-        u.uLitTexel.value.set(1 / iw, 1 / ih); u.uReset.value = reset;
+        u.uLitTexel.value.set(1 / iw, 1 / ih); u.uOutTexel.value.set(1 / ow, 1 / oh); u.uReset.value = reset;
         if (P.photo) { photoN++; u.uPhoto.value = 1; u.uBlend.value = 1 / Math.min(photoN, 4096); }
         else { photoN = 0; u.uPhoto.value = 0; u.uBlend.value = 0.1; }
         pass.render(renderer, taaMat, histB);
@@ -366,7 +407,7 @@ export function createPost(renderer) {
         renderer.render(P.overlay.scene, camera);
       }
     },
-    finalMat,
+    finalMat, hist: () => histA, get exposure() { return U.uExposure.value; },
   };
   return P;
 }

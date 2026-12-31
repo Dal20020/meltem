@@ -18,6 +18,7 @@ def cached_files():
     out = ['index.html', 'manifest.webmanifest', 'vendor/three.module.min.js']
     out += sorted('js/' + f for f in os.listdir(os.path.join(ROOT, 'js')) if f.endswith('.js'))
     out += sorted('icons/' + f for f in os.listdir(os.path.join(ROOT, 'icons')) if f.endswith('.png'))
+    out += sorted('assets/' + f for f in os.listdir(os.path.join(ROOT, 'assets')) if f.endswith(('.webp', '.json')))
     return out
 
 

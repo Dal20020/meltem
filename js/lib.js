@@ -84,3 +84,14 @@ export function placeBetween(mesh, ax, ay, az, bx, by, bz, radius) {
   mesh.position.set((ax + bx) * 0.5, (ay + by) * 0.5, (az + bz) * 0.5);
   if (radius !== undefined) mesh.scale.set(radius, len, radius); else mesh.scale.y = len;
 }
+
+// Bu iç biçim çizim hedefi olabiliyor mu? (tek kanallı yarım kayan nokta her tarayıcıda çizilemeyebilir; olmazsa dört kanallısına dönülür)
+export function canRender(renderer, internal, format, type) {
+  const gl = renderer.getContext(); let ok = false;
+  try {
+    const t = gl.createTexture(), f = gl.createFramebuffer(); gl.bindTexture(gl.TEXTURE_2D, t); gl.texImage2D(gl.TEXTURE_2D, 0, gl[internal], 4, 4, 0, gl[format], gl[type], null);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, f); gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, t, 0); ok = gl.checkFramebufferStatus(gl.FRAMEBUFFER) === gl.FRAMEBUFFER_COMPLETE;
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.bindTexture(gl.TEXTURE_2D, null); gl.deleteFramebuffer(f); gl.deleteTexture(t); while (gl.getError()) ;
+  } catch (e) { ok = false; }
+  renderer.resetState(); return ok;
+}

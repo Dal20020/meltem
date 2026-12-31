@@ -5,6 +5,7 @@
 import { THREE, uni, DEG, clamp, smoothstep, mulberry32 } from './lib.js';
 import { GEO, GEO_KIYI } from './geodata.js';
 import { DEM_N, DEM_B64 } from './geodem.js';
+import { KAYA, ORTU, TABAN } from './jeo.js';
 
 export const GEO_N = 2048;
 
@@ -196,12 +197,19 @@ export function createGeo() {
   }
   let hmax = 0; for (let k = 0; k < NN; k++) if (h[k] > hmax) hmax = h[k];
 
-  // ---- bitki örtüsü ve yerleşim yoğunluğu (kaba ızgarada, sonra örneklenir) ----
-  const C = 256, veg = new Float32Array(C * C), urb = new Float32Array(C * C), cc = size / C;
-  for (let j = 0; j < C; j++) for (let i = 0; i < C; i++) {
-    const x = x0 + (i + 0.5) * cc, z = z0 + (j + 0.5) * cc; let sv = GEO.bitkiTaban, sw = 1, u = 0;
-    for (const b of GEO.bitki) { const w = Math.exp(-(Math.pow(x - b[0], 2) + Math.pow(z - b[1], 2)) / (b[2] * b[2])) * 4; sv += w * b[3]; sw += w; }
-    veg[j * C + i] = sv / sw;
+  // ---- kaya türü ve bitki örtüsü bölgeleri (js/jeo.js), 219 m'lik ızgarada ----
+  // kaya: volkanik, marn, filiş, genç lav. ortu: çam, maki, garig, tarım. ortu2 (yalnız işlemcide): zeytin, fıstık, narenciye, ardıç
+  const C = 512, veg = new Float32Array(C * C), cc = size / C, kaya = new Uint8Array(C * C * 4), ortu = new Uint8Array(C * C * 4), ortu2 = new Uint8Array(C * C * 4);
+  {
+    const kw = new Float32Array(C * C * 5), ow = new Float32Array(C * C * 9), KI = { V: 0, M: 1, F: 2, L: 3 };
+    for (let k = 0; k < C * C; k++) { kw[k * 5 + 4] = 1; ow[k * 9 + 8] = 1; ow[k * 9 + 7] = TABAN.siklik; for (let q = 0; q < 7; q++) ow[k * 9 + q] = TABAN.oran[q]; }
+    const each = (lat, lon, r, pw, fn) => { const c = tm.toLocal(lat, lon), R = r * 1000 * 1.75, i0 = Math.max(0, Math.floor((c[0] - R - x0) / cc)), i1 = Math.min(C - 1, Math.floor((c[0] + R - x0) / cc)), j0 = Math.max(0, Math.floor((c[1] - R - z0) / cc)), j1 = Math.min(C - 1, Math.floor((c[1] + R - z0) / cc)); for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) { const d = Math.hypot(x0 + (i + 0.5) * cc - c[0], z0 + (j + 0.5) * cc - c[1]) / (r * 1000), w = Math.exp(-Math.pow(d, pw)); if (w > 1e-3) fn(j * C + i, w); } };
+    for (const [lat, lon, r, t, g = 1] of KAYA) each(lat, lon, r, 6, (k, w) => { const a = w * g * (t === 'L' ? 60 : 12); kw[k * 5 + KI[t]] += a; kw[k * 5 + 4] += a; });
+    for (const [lat, lon, r, d, o] of ORTU) { const g = 9 * Math.pow(3 / r, 1.2); each(lat, lon, r, 4, (k, w) => { const a = w * g; for (let q = 0; q < 7; q++) ow[k * 9 + q] += a * o[q]; ow[k * 9 + 7] += a * d; ow[k * 9 + 8] += a; }); }
+    for (let k = 0; k < C * C; k++) {
+      const a = 1 / kw[k * 5 + 4], b = 1 / ow[k * 9 + 8], o = (q) => ow[k * 9 + q] * b * 255; for (let q = 0; q < 4; q++) kaya[k * 4 + q] = Math.round(kw[k * 5 + q] * a * 255);
+      ortu[k * 4] = o(0); ortu[k * 4 + 1] = o(1); ortu[k * 4 + 2] = o(2); ortu[k * 4 + 3] = Math.min(255, o(3) + o(4) + o(5)); ortu2[k * 4] = o(3); ortu2[k * 4 + 1] = o(4); ortu2[k * 4 + 2] = o(5); ortu2[k * 4 + 3] = o(6); veg[k] = ow[k * 9 + 7] * b;
+    }
   }
   // yerleşimler ince ızgarada doğrudan (küçük kasabalar kaba ızgarada kaybolur)
   const urbF = new Float32Array(NN);
@@ -261,6 +269,8 @@ export function createGeo() {
   tex.wrapS = tex.wrapT = THREE.ClampToEdgeWrapping; tex.needsUpdate = true;
   const ntex = new THREE.DataTexture(nrm, N, N, THREE.RGBAFormat, THREE.UnsignedByteType);
   ntex.generateMipmaps = true; ntex.minFilter = THREE.LinearMipmapLinearFilter; ntex.magFilter = THREE.LinearFilter; ntex.wrapS = ntex.wrapT = THREE.ClampToEdgeWrapping; ntex.needsUpdate = true;
+  const rtex = (d) => { const t = new THREE.DataTexture(d, C, C, THREE.RGBAFormat, THREE.UnsignedByteType); t.minFilter = t.magFilter = THREE.LinearFilter; t.wrapS = t.wrapT = THREE.ClampToEdgeWrapping; t.needsUpdate = true; return t; };
+  uni('uGeoKaya', rtex(kaya)); uni('uGeoOrtu', rtex(ortu));
   uni('uGeoTex', tex); uni('uGeoNrm', ntex);
   uni('uOccTex', null); uni('uOccUV', new THREE.Vector4(0, 0, 1, 0));       // yapı ve ağaç gölgeleri (js/town.js doldurur)
   const uv = uni('uGeoUV', new THREE.Vector4(0, 0, 1 / size, cell)).value;
@@ -270,18 +280,25 @@ export function createGeo() {
     return (arr[o] * (1 - tx) + arr[o + 1] * tx) * (1 - tz) + (arr[o + N] * (1 - tx) + arr[o + N + 1] * tx) * tz;
   };
   const chan = (x, z, c) => { const fx = clamp((x - x0) / cell - 0.5, 0, N - 1.001), fz = clamp((z - z0) / cell - 0.5, 0, N - 1.001), xi = fx | 0, zi = fz | 0, tx = fx - xi, tz = fz - zi, o = (zi * N + xi) * 4 + c; return ((nrm[o] * (1 - tx) + nrm[o + 4] * tx) * (1 - tz) + (nrm[o + N * 4] * (1 - tx) + nrm[o + N * 4 + 4] * tx) * tz) / 255; };
+  const reg = (arr, x, z, out) => { const fx = clamp((x - x0) / cc - 0.5, 0, C - 1.001), fz = clamp((z - z0) / cc - 0.5, 0, C - 1.001), xi = fx | 0, zi = fz | 0, tx = fx - xi, tz = fz - zi, o = (zi * C + xi) * 4, a = (1 - tx) * (1 - tz) / 255, b = tx * (1 - tz) / 255, c = (1 - tx) * tz / 255, d = tx * tz / 255; for (let q = 0; q < 4; q++) out[q] = arr[o + q] * a + arr[o + 4 + q] * b + arr[o + C * 4 + q] * c + arr[o + C * 4 + 4 + q] * d; return out; };
   const places = GEO.yerler.map((p) => Object.assign({}, p));
   const geo = {
-    N, size, cell, x0, z0, x1: x0 + size, z1: z0 + size, rings, places, towns: GEO.yerlesimler, peaks: GEO.zirveler, lights: GEO.fenerler.map((p) => Object.assign({}, p)), marks: GEO.nirengiler.map((p) => Object.assign({}, p)), hmax, kaynak: GEO.kaynak, tex, ntex,
+    N, size, cell, x0, z0, x1: x0 + size, z1: z0 + size, rings, places, towns: GEO.yerlesimler, peaks: GEO.zirveler, lights: GEO.fenerler.map((p) => Object.assign({}, p)), marks: GEO.nirengiler.map((p) => Object.assign({}, p)), hmax, kaynak: GEO.kaynak, tex, ntex, raw: { h, sd },
     toLatLon: tm.toLatLon, toLocal: tm.toLocal,
     // kıyıya işaretli uzaklık (m): denizde +, karada −
     sd: (x, z) => samp(sd, x, z),
-    // arazi yüksekliği (m); denizde eksi
+    // ölçülmüş yüzey (m; denizde eksi). Ayrıntılı yüzey için height: js/relief.js kurulunca onunla değişir.
+    base: (x, z) => samp(h, x, z),
     height: (x, z) => samp(h, x, z),
+    shore: (x, z) => samp(sd, x, z),
     // yerleşim yoğunluğu (0..1)
     urban: (x, z) => chan(x, z, 3),
     // bitki örtüsü yoğunluğu (0..1)
     veg: (x, z) => chan(x, z, 2),
+    // kaya türü oranları: out = [volkanik, marn, filiş, genç lav]
+    kaya: (x, z, out) => reg(kaya, x, z, out),
+    // bitki türü oranları: a = [çam, maki, garig, tarım], b = [zeytin, fıstık, narenciye, ardıç]
+    ortu: (x, z, a, b) => { reg(ortu, x, z, a); reg(ortu2, x, z, b); },
     // su derinliği (m): ölçüm değil; kıyıya uzaklıktan ve kıyının dikliğinden türetilir
     depth: (x, z) => Math.max(0, -samp(h, x, z)),
     inside: (x, z, m = 0) => x > x0 + m && x < x0 + size - m && z > z0 + m && z < z0 + size - m,

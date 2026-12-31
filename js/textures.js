@@ -112,6 +112,21 @@ export function makeNoise3D() {
   return t;
 }
 
+// Bulut kabarcıkları: ters çevrilmiş hücresel (Worley) gürültünün üç ölçeği; karnabahar gibi yumrulu kenar verir. Döşenir.
+export function makeCloud3D() {
+  const S = 48, f = new Float32Array(S * S * S), hs = (x, y, z, k, n) => { let h = Math.imul((x + n) % n, 374761393) + Math.imul((y + n) % n, 668265263) + Math.imul((z + n) % n, 2147483647 & 1274126177) + Math.imul(k, 1442695041); h = Math.imul(h ^ (h >>> 13), 1274126177); return ((h ^ (h >>> 16)) >>> 0) / 4294967296; };
+  for (const [n, w] of [[4, 0.55], [8, 0.29], [16, 0.16]]) {
+    const pts = new Float32Array(n * n * n * 3); for (let z = 0, i = 0; z < n; z++) for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) { pts[i++] = x + hs(x, y, z, 1, n); pts[i++] = y + hs(x, y, z, 2, n); pts[i++] = z + hs(x, y, z, 3, n); }
+    for (let z = 0, i = 0; z < S; z++) for (let y = 0; y < S; y++) for (let x = 0; x < S; x++, i++) {
+      const u = (x + 0.5) * n / S, v = (y + 0.5) * n / S, q = (z + 0.5) * n / S, cx = Math.floor(u), cy = Math.floor(v), cz = Math.floor(q); let b = 9;
+      for (let c = -1; c <= 1; c++) for (let d = -1; d <= 1; d++) for (let e = -1; e <= 1; e++) { const X = (cx + e + n) % n, Y = (cy + d + n) % n, Z = (cz + c + n) % n, o = (Z * n * n + Y * n + X) * 3; let dx = pts[o] - X + cx + e - u, dy = pts[o + 1] - Y + cy + d - v, dz = pts[o + 2] - Z + cz + c - q; const r = dx * dx + dy * dy + dz * dz; if (r < b) b = r; }
+      f[i] += w * (1 - Math.min(1, Math.sqrt(b)));
+    }
+  }
+  normalize01(f); const d = new Uint8Array(f.length); for (let i = 0; i < d.length; i++) d[i] = f[i] * 255;
+  const t = new THREE.Data3DTexture(d, S, S, S); t.format = THREE.RedFormat; t.type = THREE.UnsignedByteType; t.wrapS = t.wrapT = t.wrapR = THREE.RepeatWrapping; t.minFilter = t.magFilter = THREE.LinearFilter; t.unpackAlignment = 1; t.needsUpdate = true; return t;
+}
+
 // Sağanak alanı: fizik (JS) ve su gölgelendiricisi aynı veriyi okur
 export function makeGustField() {
   const S = 128, f = new Float32Array(S * S), p = makePerm(97);
@@ -325,7 +340,7 @@ export function makeHullTex(name, look = {}) {
   return { map: t, rough, normal };
 }
 
-// Güverte: plan görünüşü. regions(x, z) -> 0 jelkot, 1 kaymaz, 2 tik
+// Güverte: plan görünüşü. regions(x, z) -> 0 jelkot, 1 kaymaz, 2 tik, 3 derz
 // Tekne değişince yeniden üretilir; hızlı olsun diye gürültü alanları piksel başına hesaplanmaz:
 // kir alanları 8 piksellik ızgaradan, tik lifi 256x256'lık döşenebilir tablodan çift doğrusal okunur (bir kez üretilir, saklanır).
 let DECK_NOISE = null;
@@ -364,9 +379,10 @@ export function makeDeckTex(regions, xHalf, zMin, zMax) {
       const sq = 0.012, a = (mx + mz) / sq, bq = (mx - mz) / sq;
       const dmn = Math.max(Math.abs(a - Math.floor(a) - 0.5), Math.abs(bq - Math.floor(bq) - 0.5));
       const bump = dmn < 0.32 ? 1 : 0;
-      const v = 216 + bump * 7;
-      r = v * 0.98; gg = v * 0.99; b = v * 0.97; hgt = 0.38 + bump * 0.4; rough = 0.78;
-    } else { r = 238; gg = 238; b = 234; hgt = 0.5; rough = 0.32; }
+      const v = 194 + bump * 7;
+      r = v * 0.985; gg = v * 0.992; b = v * 0.972; hgt = 0.40 + bump * 0.32; rough = 0.80;
+    } else if (reg === 3) { r = 74; gg = 72; b = 66; hgt = 0.05; rough = 0.62; }      // derz: conta ve kir
+    else { r = 226; gg = 226; b = 221; hgt = 0.5; rough = 0.34; }
     // yıpranma: kir köşelerde ve geniş lekeler hâlinde birikir; tik güneşte ağarır, su lekesi koyulaşır; kirli yer mattır
     const gi = x / ST, gj = y / ST, i0 = gi | 0, j0 = gj | 0, fu = gi - i0, fv = gj - j0, q = j0 * GW + i0;
     const gr1 = (g1[q] * (1 - fu) + g1[q + 1] * fu) * (1 - fv) + (g1[q + GW] * (1 - fu) + g1[q + GW + 1] * fu) * fv;

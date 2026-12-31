@@ -66,20 +66,57 @@ export function deckY(s, x) {
   if (f.cb > 0) y += 0.03 * f.cb * wall * (1 - Math.min(1, (ax / f.hw) * (ax / f.hw)));
   return y;
 }
-// güverte dokusu bölgeleri: 0 jelkot, 1 kaymaz, 2 tik
+// Güverte planı, gerçek kalıp güvertedeki gibi: kaymaz panolar düz jelkot paylarla ayrılır, köşeleri yuvarlaktır; kaporta, vinç, direk ve
+// koç boynuzu çevresi düzdür; ambar kapaklarının ve zincirliğin derzi görünür. 0 jelkot, 1 kaymaz, 2 tik, 3 derz
+const DK = { hx: 0.25, hs: 0.25, salon: false, wx: 0.6, wz: 0.26 };
+const pano = (u, v, r) => { if (u <= 0 || v <= 0) return false; if (u >= r || v >= r) return true; const a = r - u, b = r - v; return a * a + b * b < r * r; };
+const kutu = (dx, dz, hx, hz, r) => { const qx = Math.abs(dx) - hx + r, qz = Math.abs(dz) - hz + r; return Math.hypot(Math.max(qx, 0), Math.max(qz, 0)) + Math.min(Math.max(qx, qz), 0) - r; };      // yuvarlak köşeli dikdörtgene uzaklık
+const arada = (z, zs, g) => { let m = 9; for (let i = 0; i + 1 < zs.length; i++) if (z < zs[i] && z > zs[i + 1]) m = Math.min(zs[i] - z, z - zs[i + 1]) - g; return m === 9 ? -1 : m; };      // panolar arası düz pay
+const sArr = (a) => a.map((s) => zOfS(s)), BOLME = { yan: [0.052, 0.150, 0.262, 0.374, 0.49, 0.60, 0.712], on: [0.714, 0.93], ust: [0.416, 0.60], burun: [0.602, 0.694] };
+let bolZ = null;
 function deckRegion(x, z) {
-  const s = sOfZ(z), ax = Math.abs(x), b = halfBeam(s), f = featureAt(s);
-  if (s < 0.005 || s > 0.995 || ax > b - 0.06) return 0;
-  if (f.ck > 0.5) return ax < f.hw - 0.03 ? 2 : (ax > f.hw + 0.09 ? 1 : 0);
-  if (f.cb > 0.9) return (ax < f.hw - 0.07 || ax > f.hw + 0.10) ? 1 : 0;
-  if (f.cb > 0.02 || f.ck > 0.02) return 0;
-  if (s > 0.93) return 0;
-  return 1;
+  const s = sOfZ(z), ax = Math.abs(x), b = halfBeam(s), f = featureAt(s); if (!bolZ) bolZ = { yan: sArr(BOLME.yan), on: sArr(BOLME.on), ust: sArr(BOLME.ust), burun: sArr(BOLME.burun) };
+  if (s < 0.005 || s > 0.995) return 0;
+  const dis = b - 0.075 - ax;                                                     // küpeşte dibindeki düz pay
+  if (s > 0.932) { const e = Math.abs(dis - 0.045); return (s < 0.982 && dis > 0.041 && (e < 0.004 || Math.abs(z - zOfS(0.936)) < 0.004)) ? 3 : 0; }      // zincirlik kapağı
+  if (f.ck > 0.5 && ax < f.hw - 0.03) return 2;
+  if (s < 0.712) {
+    const ic = ax - (f.hw + 0.085);
+    if (ic > 0) {
+      if (s > 0.075 && s < 0.355 && b - f.hw > 0.34) { const c = (f.hw + b) / 2 + 0.01, d = kutu(ax - c, z - zOfS(0.215), (b - f.hw) / 2 - 0.12, 0.78, 0.05); if (Math.abs(d) < 0.0042) return 3; if (Math.abs(d) < 0.022) return 0; }      // yan ambar kapağı
+      return pano(Math.min(ic, dis), arada(z, bolZ.yan, 0.018), 0.05) ? 1 : 0;
+    }
+    if (f.cb > 0.9 || (s > 0.60 && s < 0.70 && f.cb > 0.03)) {
+      const ust = f.hw - 0.075 - ax; if (kutu(x, z - zOfS(0.455), 0.31 * DK.hx * 4 + 0.05, 0.33 * DK.hs * 4 + 0.05, 0.05) < 0) return 0;
+      if (Math.hypot(ax, z - zOfS(0.565)) < 0.12 || Math.hypot(ax - DK.wx, z - DK.wz) < 0.095 || kutu(ax - 0.40, z + 0.02, 0.09, 0.09, 0.03) < 0) return 0;
+      if (DK.salon && kutu(x, z - zOfS(0.66), DK.hx + 0.05, DK.hs + 0.05, 0.05) < 0) return 0;
+      return pano(ust, Math.max(arada(z, bolZ.ust, 0.012), arada(z, bolZ.burun, 0.012)), 0.05) ? 1 : 0;
+    }
+    return 0;
+  }
+  if (kutu(x, z - zOfS(0.80), DK.hx + 0.055, DK.hs + 0.055, 0.05) < 0) return 0;
+  return pano(Math.min(dis, ax - 0.014), arada(z, bolZ.on, 0.02), 0.05) ? 1 : 0;
 }
 
 // --- malzeme yaması: ışın izlemeli gölge, bir sekmeli dolaylı ışık, yelken geçirgenliği, karina ıslaklığı ---
 const PT_GLSL = /* glsl */`
 uniform float uPTOn;
+// Yelken üçgeni, yaygın ışıyan bir çokgen ışık sayılır; noktaya düşen payı kenarlar boyunca kapalı formülle bulunur (Lambert, ufuk
+// kesmesi küre yaklaşımıyla). Rastgele örnek yoktur: güvertede karıncalanma olmaz.
+vec3 edgeF(vec3 a, vec3 b) {
+  float x = dot(a, b), y = abs(x), v = (0.8543985 + (0.4965155 + 0.0145206 * y) * y) / (3.4175940 + (4.1616724 + y) * y);
+  return cross(a, b) * (x > 0.0 ? v : 0.5 * inversesqrt(max(1.0 - x * x, 1e-7)) - v);
+}
+vec4 sailBounce(vec3 p, vec3 n, vec3 keyDir, vec3 keyCol, vec3 amb) {
+  vec4 o = vec4(0.0);
+  for (int i = 0; i < 4; i++) {
+    if ((i < 2 && uSailUp.x < 0.5) || (i >= 2 && uSailUp.y < 0.5)) continue;
+    vec3 a = uTri[3 * i], b = uTri[3 * i + 1], c = uTri[3 * i + 2], g = normalize(cross(b - a, c - a)), va = normalize(a - p), vb = normalize(b - p), vc = normalize(c - p);
+    vec3 F = edgeF(va, vb) + edgeF(vb, vc) + edgeF(vc, va); float sd = dot(g, p - a); if (sd > 0.0) F = -F; float l = length(F), f = max((l * l + dot(F, n)) / (l + 1.0), 0.0) * smoothstep(0.02, 0.20, abs(sd));
+    o += vec4(rtShadeSail(g, sd > 0.0 ? -g : g, keyDir, keyCol, amb), 1.0) * f;
+  }
+  return o;
+}
 vec4 ptBounce(vec3 p, vec3 n, vec2 px, vec3 keyDir, vec3 keyCol, vec3 amb) {
   float r1 = fract(rtNoise(px) + uFrame * 0.61803399), r2 = fract(rtNoise(px.yx + 31.7) + uFrame * 0.75487767);
   float ph = 6.2831853 * r1, sr = sqrt(r2);
@@ -130,10 +167,25 @@ ${RT_GLSL}${PT_GLSL}`)
       if (o.pt) extra += `
   if (uPTOn > 0.5) {
     vec3 nW = normalize((vec4(geometryNormal, 0.0) * viewMatrix).xyz);
-    vec4 gi = ptBounce(vRTWorld + nW * 0.04, nW, gl_FragCoord.xy, uKeyDir, uKeyColor, uSkyAmb);
+    vec4 gi = uPTOn > 1.5 ? ptBounce(vRTWorld + nW * 0.04, nW, gl_FragCoord.xy, uKeyDir, uKeyColor, uSkyAmb) : sailBounce(vRTWorld, nW, uKeyDir, uKeyColor, uSkyAmb);
     reflectedLight.indirectDiffuse = reflectedLight.indirectDiffuse * (1.0 - 0.7 * gi.a) + gi.rgb * material.diffuseColor;
   }`;
       if (extra) fs = fs.replace('#include <lights_fragment_end>', '#include <lights_fragment_end>' + extra);
+      if (o.deck) {
+        // Yakından bakınca: kaymaz panonun taneli yüzü, jelkotta silme izi; yağmurda ve serpintide güverte ıslanır (koyulaşır, parlar, göğü yansıtır).
+        sh.uniforms.uWet = U.uWet;
+        fs = fs.replace('uniform vec3 uKeyDir, uKeyColor, uSkyAmb;', 'uniform vec3 uKeyDir, uKeyColor, uSkyAmb; uniform vec2 uWet;')
+          .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>
+  vec3 bld = (uBoatInv * vec4(vRTWorld, 1.0)).xyz; float kym = smoothstep(0.58, 0.70, roughnessFactor);
+  vec4 dn1 = texture2D(uNoiseTex, bld.xz * 1.9 + bld.y), dn2 = texture2D(uNoiseTex, bld.zx * 0.47 + 0.31);
+  float islak = clamp(max(uWet.x, uWet.y * smoothstep(1.2, -2.6, bld.z)) * (0.72 + 0.6 * dn2.g), 0.0, 1.0), gol = islak * smoothstep(0.52, 0.66, dn2.r) * (1.0 - kym * 0.6);
+  roughnessFactor = mix(roughnessFactor * (0.90 + 0.20 * dn2.a), mix(0.34, 0.16, 1.0 - kym), islak * 0.75); roughnessFactor = mix(roughnessFactor, 0.05, gol * 0.85);
+  diffuseColor.rgb *= (0.93 + 0.14 * dn1.a * kym + 0.06 * (dn2.r - 0.5)) * (1.0 - islak * (0.10 + 0.22 * kym));`)
+          .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
+  { vec3 bxV = normalize((viewMatrix * vec4(vec3(1.0, 0.0, 0.0) * mat3(uBoatInv), 0.0)).xyz), bzV = normalize((viewMatrix * vec4(vec3(0.0, 0.0, 1.0) * mat3(uBoatInv), 0.0)).xyz);
+    vec2 pg = texture2D(uNoiseTex, bld.xz * 5.3).ra - texture2D(uNoiseTex, bld.xz * 5.3 + 0.018).ra;
+    normal = normalize(normal + (bxV * pg.x + bzV * pg.y) * (kym * 1.7 * (1.0 - islak * 0.6) + 0.05)); }`);
+      }
       if (o.hull) {
         fs = fs.replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>
   vec3 blh = (uBoatInv * vec4(vRTWorld, 1.0)).xyz;
@@ -260,9 +312,10 @@ export function createBoatModel(renderer, d, prev) {
   const spec = d.spec, look = spec.look, [kx, ky, kz] = d.k;
   setHullForm(d.form); setRig(d.rig);
   const aniso = Math.min(8, renderer.capabilities.getMaxAnisotropy());
-  uni('uPixAngle', 0.001); uni('uPTOn', 1);
+  uni('uPixAngle', 0.001); uni('uPTOn', 1); uni('uWet', new THREE.Vector2());
   const root = new THREE.Group(); root.name = 'tekne'; root.scale.set(kx, ky, kz);
   const std = (p) => new THREE.MeshStandardMaterial(p), phys = (p) => new THREE.MeshPhysicalMaterial(p);
+  { const h = Math.min(1, 1 / Math.pow(kz, 0.75)); DK.hs = 0.25 * h; DK.hx = 0.25 * h * kz / kx; DK.salon = kz > 1.3; DK.wx = RIG.winch[0]; DK.wz = RIG.winch[2]; bolZ = null; }
   const regionOf = look.deck === 'tik' ? (x, z) => { const r = deckRegion(x, z); return r === 1 ? 2 : r; } : deckRegion;      // klasik teknede bütün güverte tik kaplı
   let T, M;
   if (prev) {
@@ -284,8 +337,8 @@ export function createBoatModel(renderer, d, prev) {
       // borda: pürüzlülük haritası jelkotta 0,28 verir (çizik ve sürtünme yerleri mat); cila katının pürüzlülüğü aynı haritanın dörtte biri.
       // Normal haritası kalıp izini ve çizikleri taşır: yansıma gerçek bordadaki gibi hafifçe dalgalanır.
       hull: patchMaterial(phys({ map: T.hull.map, roughnessMap: T.hull.rough, roughness: 1, metalness: 0, clearcoat: 1, clearcoatRoughness: 0.25, clearcoatRoughnessMap: T.hull.rough, normalMap: T.hull.normal, clearcoatNormalMap: T.hull.normal, normalScale: new THREE.Vector2(0.32, 0.32), clearcoatNormalScale: new THREE.Vector2(0.32, 0.32) }), { rt: true, shadowMask: 7, hull: true, pt: true }),
-      deck: patchMaterial(std({ map: T.deck.map, normalMap: T.deck.normal, roughnessMap: T.deck.rough, roughness: 1, metalness: 0, normalScale: new THREE.Vector2(0.9, 0.9) }), { rt: true, shadowMask: 7, pt: true }),
-      gel: patchMaterial(phys({ color: 0xeeede8, roughness: 0.3, clearcoat: 0.8, clearcoatRoughness: 0.1 }), { rt: true, shadowMask: 7, pt: true }),
+      deck: patchMaterial(std({ map: T.deck.map, normalMap: T.deck.normal, roughnessMap: T.deck.rough, roughness: 1, metalness: 0, normalScale: new THREE.Vector2(0.8, 0.8) }), { rt: true, shadowMask: 7, pt: true, deck: true }),
+      gel: patchMaterial(phys({ color: 0xe2e1db, roughness: 0.34, clearcoat: 0.7, clearcoatRoughness: 0.12 }), { rt: true, shadowMask: 7, pt: true, deck: true }),
       keel: patchMaterial(std({ color: 0x6d1c1c, roughness: 0.85 }), { rt: true, shadowMask: 0 }),
       alu: patchMaterial(std({ color: 0xb9bdc4, roughness: 0.36, metalness: 1 }), { rt: true, shadowMask: 3 }),
       steel: patchMaterial(std({ color: 0xd8dade, roughness: 0.16, metalness: 1 }), { rt: true, shadowMask: 7 }),

@@ -13,7 +13,9 @@ Sitenin adresini Safari'de aç → Paylaş → Ana Ekrana Ekle → Ekle. Simgede
 - `js/boats.js`, `js/hull.js`: filo (on tekne) ve gövde formu; ayrıntı aşağıda
 - `js/ocean.js`, `js/oceanworker.js`, `js/waves.js`, `js/water.js`: deniz; ayrıntı aşağıda
 - `js/geodem.js`, `js/geodata.js`, `js/geo.js`, `js/terrain.js`, `js/chart.js`: Saronik haritası (ölçülmüş yükseklik, kıyı, arazi, harita ekranı); ayrıntı aşağıda
-- `js/prims.js`, `js/town.js`, `js/landmarks.js`: evler, ağaçlar, gölge haritası, fenerler ve tapınaklar
+- `js/relief.js`, `js/jeo.js`, `js/flora.js`, `js/kiyi.js`, `js/assets.js`: adaların kabartısı, kaya türü ve bitki örtüsü, ağaçlar, kıyı kayaları, doku yükleme; ayrıntı aşağıda
+- `js/prims.js`, `js/town.js`, `js/landmarks.js`: evler, gölge haritası, fenerler ve tapınaklar
+- `assets/`: basılmış bitki, zemin ve kaya dokuları (`tools/assets/` üretir; kaynaklar ve lisanslar `assets/NOTICE.txt`)
 - `tools/geo/`: harita verisini üreten betikler; `vendor/srtm/NOTICE.txt`: veri kaynakları ve yapılan değişiklikler
 - `vendor/three.module.min.js`: three.js r170 (MIT lisansı: `vendor/THREE-LICENSE.txt`)
 - `sw.js`, `manifest.webmanifest`, `icons/`, `splash/`: ana ekran uygulaması, çevrimdışı önbellek ve güncelleme
@@ -42,8 +44,18 @@ Sitenin adresini Safari'de aç → Paylaş → Ana Ekrana Ekle → Ekle. Simgede
 
 ## Görüntü
 
-- Son geçiş (`js/post.js`): film eğrisi kanal başına ACES ile renk tonunu koruyan eşlemenin karışımıdır (alçak güneşte gök ve parlama altın kalır). Ekran Display P3 gösterebiliyorsa çizim tamponu P3 olur ve sRGB'ye sığmayan renkler kırpılmaz (`?srgb` ile kapatılır).
-- İç çözünürlük kare hızına göre ayarlanır: hedef tutmuyorsa iner; tam tutuyorsa basamak basamak, ekranın kendi çözünürlüğüne kadar yükselir (`adaptQuality`).
+- Sahne düşük iç çözünürlükte, her karede piksel altı kaydırılarak çizilir; zamansal süper çözünürlük (`js/post.js`) önceki karelerin örnekleriyle görüntüyü ekranın çözünürlüğünde yeniden kurar. DLSS ve FSR ile aynı ilkedir (örnekler çıkış pikseline uzaklığına göre ağırlıklanır, geçmiş kübik süzgeçle okunur, hareket en yakın yüzeyin derinliğinden bulunur, geçmiş renk komşuluğun dağılımına kırpılır); yapay sinir ağı yoktur.
+- Işık: ortam kapanması ve güneşe doğru kısa temas gölgesi (ekran uzayı), ışın izlemeli yelken gölgesi ve yansıması, yelkenden seken ışık (oyunda kapalı formül, fotoğraf kipinde rastgele ışın). Kamera eğrisi ortası doğrusal, parlakları yumuşak dizli bir video eğrisidir; pozlama kameranın baktığı yöne göre ayarlanır (güneşe dönünce kısılır).
+- Gök: Rayleigh ve Mie saçılması, ozon soğurması, hacimsel bulutlar; kapalı havada bulut tabanı ve gri ortam ışığı.
+- Ekran Display P3 gösterebiliyorsa çizim tamponu P3 olur ve sRGB'ye sığmayan renkler kırpılmaz (`?srgb` ile kapatılır).
+- İç çözünürlük kare hızına göre ayarlanır: hedef tutmuyorsa iner; tam tutuyorsa basamak basamak, ekranın kendi çözünürlüğüne kadar yükselir (`adaptQuality`). Düzey düştükçe arazi üçgeni, bitki menzili ve bulut adımı da azalır.
+
+## Adalar: kaya ve bitki örtüsü
+
+- Yükseklik SRTM'dendir (90 m aralık); daha küçük biçimler `js/relief.js` ile eklenir: su yolları, kaya basamakları, koylar. Aynı işlev hem ekran kartında hem işlemcide aynı tam sayı karmalarıyla hesaplanır; tekne çizilen kıyıya oturur.
+- Kaya türü ve bitki örtüsü adadan adaya değişir (`js/jeo.js`): Hydra ve Dokos çıplak kireçtaşı ve dolomit (Hydra'nın batısı çamlık), Methana andezit ve dasit kubbeleri (kuzeyi çam ve maki, güneyi garig ve ardıç, Kameno Vouno'da genç lav), Egina'nın çoğu volkanik (batı ve kuzey ovasında fıstık, zeytin, badem bahçeleri, kuzeydoğusu çam), Poros'ta Sferia volkanik, Kalavria kireçtaşı ve çam, karşı kıyı Galatas'ta limonluklar, Spetses ve Angistri Halep çamı, Salamina'nın güneyi çam.
+- Sınırlar yazılı tariflerden çizilmiştir; ölçülmüş bir jeoloji ya da bitki haritası değildir. Kaynaklar: Angiolini ve ark. 1992 ve Stow 1975 (Hydra), volcanodiscovery.com ve topoguide.gr (Methana), users.isc.tuc.gr Savva sayfası (Egina), Lykoudi 2014 (Spetses), Browicz 2001 (Hydra'nın odunsu bitkileri), visitgreece.gr.
+- Ağaçlar ve çalılar Blender'da kurulup altı yönden aydınlatılmış olarak basılır (`tools/assets/trees.py`); oyunda güneşin o anki yönüne göre bu basımlar karıştırılır.
 
 ## Harita (Saronik Körfezi)
 
