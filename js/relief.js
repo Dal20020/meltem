@@ -6,6 +6,7 @@
 // Yarıkların yöntemi: her ölçekte, eğime dik uzanan kısa oluklar hücre hücre karıştırılır; bir ölçeğin eğimi sonrakinin yönünü belirler
 // (Rune Skovbo Johansen ve Clay John'un yazılarında anlattığı fikir; kod buraya özgüdür).
 import { THREE, U, uni, clamp } from './lib.js';
+import { KAYA_GLSL, KAYA_MAX, createKayalar } from './kayalar.js';
 
 export const REL_N = 1024, REL_L = 5;
 
@@ -24,6 +25,7 @@ uniform sampler2D uGeoTex, uGeoNrm, uGeoKaya;
 uniform vec4 uGen;                         // köşe (mutlak, m), doku aralığı (m)
 const float GC = 54.6875; const vec2 G0 = vec2(-56000.0, -52000.0);
 ${COMMON}
+${KAYA_GLSL}
 // kübik süzgeç (Mitchell): değer ve türev ağırlıkları
 void cub(float t, out vec4 w, out vec4 d) {
   vec4 x = vec4(1.0 + t, t, 1.0 - t, 2.0 - t), x2 = x * x, x3 = x2 * x;
@@ -51,7 +53,7 @@ vec3 groove(vec2 p, vec2 t, uint k) {
   }
   return s / max(w, 1e-4);
 }
-vec2 relief(vec2 P, float T) {
+vec2 arazi(vec2 P, float T) {
   vec2 v, g, gs; geoC(P, v, g, gs); float h = v.x, sd = v.y;
   if (sd > 125.0) return vec2(h, sd);
   float urb = texture(uGeoNrm, (P - G0) / 112000.0).a, wild = 1.0 - smoothstep(0.0, 0.05, urb), sl = length(g), steep = smoothstep(0.10, 0.55, sl);
@@ -105,6 +107,7 @@ vec2 relief(vec2 P, float T) {
   }
   return vec2(h, sd);
 }
+vec2 relief(vec2 P, float T) { vec2 r = arazi(P, T); kayalar(P, T, r); return r; }
 void main() {
   vec2 P = uGen.xy + (gl_FragCoord.xy - 0.5) * uGen.z; float T = uGen.z, e = T * 0.75;
   vec2 a = relief(P, T); float hx = relief(P + vec2(e, 0.0), T).x, hz = relief(P + vec2(0.0, e), T).x;
@@ -138,7 +141,7 @@ export const RELIEF_GEN = GEN;
 // ---- işlemci tarafı (GEN ile birebir) ----
 const im = Math.imul, H = [0, 0];
 function h2(x, y, k) { let h = (im(x, 374761393) + im(y, 668265263) + im(k, 1442695041)) | 0; h = im(h ^ (h >>> 13), 1274126177); h = (h ^ (h >>> 16)) >>> 0; H[0] = (h & 65535) / 65535; H[1] = (h >>> 16) / 65535; }
-function gradN(px, py, k) {
+export function gradN(px, py, k) {
   const ix = Math.floor(px), iy = Math.floor(py), fx = px - ix, fy = py - iy, wx = fx * fx * fx * (fx * (fx * 6 - 15) + 10), wy = fy * fy * fy * (fy * (fy * 6 - 15) + 10);
   h2(ix, iy, k); const a = (H[0] * 2 - 1) * fx + (H[1] * 2 - 1) * fy; h2(ix + 1, iy, k); const b = (H[0] * 2 - 1) * (fx - 1) + (H[1] * 2 - 1) * fy;
   h2(ix, iy + 1, k); const c = (H[0] * 2 - 1) * fx + (H[1] * 2 - 1) * (fy - 1); h2(ix + 1, iy + 1, k); const d = (H[0] * 2 - 1) * (fx - 1) + (H[1] * 2 - 1) * (fy - 1);
@@ -162,7 +165,7 @@ function cub(t, o) {
 }
 // geo: createGeo() sonucu (raw: h, sd). Döner: (x, z) mutlak → out [yükseklik, kıyıya uzaklık, taban eğimi x, z]
 export function makeRelief(geo) {
-  const { N, cell, x0, z0 } = geo, hh = geo.raw.h, sdA = geo.raw.sd, out = [0, 0, 0, 0], C = new Float64Array(6), KT = [0, 0, 0, 0];
+  const { N, cell, x0, z0 } = geo, hh = geo.raw.h, sdA = geo.raw.sd, out = [0, 0, 0, 0], C = new Float64Array(6), KT = [0, 0, 0, 0], K = geo.kayalik = createKayalar(geo.toLocal, gradN), kk = [0, 0];
   // C: yükseklik, kıyıya uzaklık, eğimleri
   function geoC(x, z) {
     const qx = (x - x0) / cell - 0.5, qy = (z - z0) / cell - 0.5, ix = Math.floor(qx), iy = Math.floor(qy); cub(qx - ix, 0); cub(qy - iy, 8);
@@ -181,10 +184,11 @@ export function makeRelief(geo) {
       const l = (sd + 50) / Math.max(Math.hypot(sx, sy), 1e-3); geoC(x - sx * l, z - sy * l); steep += (ss(0.10, 0.48, Math.hypot(C[2], C[3])) - steep) * am;
       const n1 = gradN(x / 104, z / 104, 1), n2 = gradN(x / 41, z / 41, 2), n3 = gradN(x / 15.3, z / 15.3, 3); sd += (n1 * 18 + (Math.abs(n1) * 3.2 - 0.62) * 22 + n2 * 10 + (Math.abs(n2) * 3.2 - 0.62) * 13 + n3 * 4 + (Math.abs(n3) * 3.2 - 0.62) * 5 + gradN(x / 5.3, z / 5.3, 4) * 2.4) * am * (0.30 + 0.70 * steep);
     }
-    o[0] = sd; o[1] = steep; o[2] = urb; return o;
+    kk[0] = -60; kk[1] = sd; K.ekle(x, z, 1.7, kk); o[0] = sd; o[1] = steep; o[2] = urb; if (kk[1] < sd) { o[0] = K.son.tepe < -0.3 ? 99 : kk[1]; o[1] = 0.9; } return o;      // batık kayanın üstüne taş konmaz: su yüzüne çıkardı
   };
   return relief;
-  function relief(x, z, T = 1.708984375) {
+  function relief(x, z, T = 1.708984375) { arazi(x, z, T); return K.ekle(x, z, T, out); }
+  function arazi(x, z, T) {
     geoC(x, z); const h0 = C[0], gx = C[2], gy = C[3], sx = C[4], sy = C[5]; let h = h0, sd = C[1]; out[2] = gx; out[3] = gy;
     if (sd > 125) { out[0] = h; out[1] = sd; return out; }
     const urb = geo.urban(x, z), wild = 1 - ss(0, 0.05, urb), sl = Math.hypot(gx, gy); let steep = ss(0.10, 0.55, sl);
@@ -237,7 +241,8 @@ export function createRelief(renderer, geo) {
   const T0 = geo.cell / 32, HF = THREE.HalfFloatType, rt = new THREE.WebGLArrayRenderTarget(REL_N, REL_N, REL_L + 1, { depthBuffer: false, stencilBuffer: false });
   const tx = rt.texture; tx.type = HF; tx.format = THREE.RGBAFormat; tx.minFilter = tx.magFilter = THREE.LinearFilter; tx.wrapS = tx.wrapT = THREE.ClampToEdgeWrapping; tx.generateMipmaps = false;
   U.uRelTex.value = tx;
-  const uGen = { value: new THREE.Vector4() }, mat = new THREE.RawShaderMaterial({ glslVersion: THREE.GLSL3, depthTest: false, depthWrite: false, uniforms: { uGen, uGeoTex: U.uGeoTex, uGeoNrm: U.uGeoNrm, uGeoKaya: U.uGeoKaya },
+  const v4 = () => ({ value: Array.from({ length: KAYA_MAX }, () => new THREE.Vector4()) }), uKyA = v4(), uKyB = v4(), uKyN = { value: 0 };
+  const uGen = { value: new THREE.Vector4() }, mat = new THREE.RawShaderMaterial({ glslVersion: THREE.GLSL3, depthTest: false, depthWrite: false, uniforms: { uGen, uKyA, uKyB, uKyN, uGeoTex: U.uGeoTex, uGeoNrm: U.uGeoNrm, uGeoKaya: U.uGeoKaya },
     vertexShader: 'in vec3 position; void main() { gl_Position = vec4(position.xy, 0.0, 1.0); }', fragmentShader: 'precision highp float; precision highp sampler2D; out vec4 oC;\n' + GEN.replace('gl_FragColor', 'oC') });
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(new Float32Array([-1, -1, 0, 3, -1, 0, -1, 3, 0]), 3));
   const mesh = new THREE.Mesh(g, mat); mesh.frustumCulled = false; const sc = new THREE.Scene(); sc.add(mesh); const cam = new THREE.Camera();
@@ -245,7 +250,7 @@ export function createRelief(renderer, geo) {
   let spare = REL_L, job = null;
   const vp = new THREE.Vector4(), sv = new THREE.Vector4();
   function strip(j, y0, y1) {
-    uGen.value.set(j.x0, j.z0, j.T, 0);
+    uGen.value.set(j.x0, j.z0, j.T, 0); uKyN.value = geo.kayalik.yaz(j.x0, j.z0, REL_N * j.T, j.T, uKyA.value, uKyB.value);
     const prev = renderer.getRenderTarget(); rt.viewport.set(0, 0, REL_N, REL_N); rt.scissor.set(0, y0, REL_N, y1 - y0); rt.scissorTest = true;
     renderer.setRenderTarget(rt, j.layer); renderer.render(sc, cam); rt.scissorTest = false; renderer.setRenderTarget(prev);
   }

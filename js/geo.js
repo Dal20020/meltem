@@ -6,8 +6,11 @@ import { THREE, uni, DEG, clamp, smoothstep, mulberry32 } from './lib.js';
 import { GEO, GEO_KIYI } from './geodata.js';
 import { DEM_N, DEM_B64 } from './geodem.js';
 import { KAYA, ORTU, TABAN } from './jeo.js';
+import { GRUPLAR } from './kayalar.js';
 
 export const GEO_N = 2048;
+// Kıyı verisinde yapısı olmayan fener. Kaynak: Yunan fener listesi (4230), NGA Pub. 132
+const EK_FENER = [{ ad: 'Petrokaravo', yer: [37.61353, 23.47744], kar: 'Fl(2) W 9s 22m 7M', renk: 'W', grup: 2, per: 9, uzun: null, odak: 22, kule: 'kafes', boy: 7, krenk: 'beyaz', kubbe: 'beyaz', ev: false, sinif: 'ana', menzil: 7 }];
 
 // ---- enine Merkator (WGS84, Krüger serisi) ----
 export function makeTM(lat0, lon0) {
@@ -195,6 +198,11 @@ export function createGeo() {
     }
     for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) { const k = j * N + i; if (sd[k] <= 0) dere[k] = half(wet, i, j); }
   }
+  // haritada olmayan ama uzaktan seçilen adacıklar (Petrokaravo grubu): kaba ızgaraya kaba biçimi işlenir, yakında ayrıntısı gelir (js/kayalar.js)
+  for (const gr of GRUPLAR) if (gr.uzak) {
+    const c = gr.xz || tm.toLocal(gr.yer[0], gr.yer[1]), [, , , a, b, yon, tepe] = gr.uye[0], y = yon * DEG, ux = Math.sin(y), uz = -Math.cos(y), ci = Math.floor((c[0] - x0) / cell), cj = Math.floor((c[1] - z0) / cell);
+    for (let j = cj - 2; j <= cj + 2; j++) for (let i = ci - 2; i <= ci + 2; i++) { const dx = x0 + (i + 0.5) * cell - c[0], dz = z0 + (j + 0.5) * cell - c[1], r = Math.hypot((dx * ux + dz * uz) / a, (dz * ux - dx * uz) / b); if (r < 1.15 || (i === ci && j === cj)) { const k = j * N + i; h[k] = Math.max(1, tepe * (1 - 0.5 * r * r)); sd[k] = -6; } }
+  }
   let hmax = 0; for (let k = 0; k < NN; k++) if (h[k] > hmax) hmax = h[k];
 
   // ---- kaya türü ve bitki örtüsü bölgeleri (js/jeo.js), 219 m'lik ızgarada ----
@@ -294,7 +302,7 @@ export function createGeo() {
   const reg = (arr, x, z, out) => { const fx = clamp((x - x0) / cc - 0.5, 0, C - 1.001), fz = clamp((z - z0) / cc - 0.5, 0, C - 1.001), xi = fx | 0, zi = fz | 0, tx = fx - xi, tz = fz - zi, o = (zi * C + xi) * 4, a = (1 - tx) * (1 - tz) / 255, b = tx * (1 - tz) / 255, c = (1 - tx) * tz / 255, d = tx * tz / 255; for (let q = 0; q < 4; q++) out[q] = arr[o + q] * a + arr[o + 4 + q] * b + arr[o + C * 4 + q] * c + arr[o + C * 4 + 4 + q] * d; return out; };
   const places = GEO.yerler.map((p) => Object.assign({}, p));
   const geo = {
-    N, size, cell, x0, z0, x1: x0 + size, z1: z0 + size, rings, places, towns: GEO.yerlesimler, peaks: GEO.zirveler, lights: GEO.fenerler.map((p) => Object.assign({}, p)), marks: GEO.nirengiler.map((p) => Object.assign({}, p)), hmax, kaynak: GEO.kaynak, tex, ntex, raw: { h, sd },
+    N, size, cell, x0, z0, x1: x0 + size, z1: z0 + size, rings, places, towns: GEO.yerlesimler, peaks: GEO.zirveler, lights: GEO.fenerler.concat(EK_FENER.map((f) => { const c = tm.toLocal(f.yer[0], f.yer[1]); return { ...f, x: c[0], z: c[1] }; })).map((p) => Object.assign({}, p)), marks: GEO.nirengiler.concat(GRUPLAR.filter((g) => g.sapel).map((g) => { const c = tm.toLocal(g.yer[0], g.yer[1]); return { tur: 'şapel', ad: 'Zoodochos Pigi', x: c[0] - 14, z: c[1] + 2 }; })).map((p) => Object.assign({}, p)), hmax, kaynak: GEO.kaynak, tex, ntex, raw: { h, sd },
     toLatLon: tm.toLatLon, toLocal: tm.toLocal,
     // kıyıya işaretli uzaklık (m): denizde +, karada −
     sd: (x, z) => samp(sd, x, z),

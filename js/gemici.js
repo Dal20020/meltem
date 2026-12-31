@@ -6,6 +6,8 @@ import { THREE, clamp, lerp, smoothstep, U } from './lib.js';
 import { RIG, deckY } from './boatmodel.js';
 import { PLAN, featureAt } from './guverte.js';
 import { sOfZ, zOfS, halfBeam, sheerY } from './hull.js';
+import { BOY, isteniyor } from './halat.js';
+import { LINE_DEF } from './physics.js';
 
 const v = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z), sarA = (a) => Math.atan2(Math.sin(a), Math.cos(a));
 const yum = (x) => { x = clamp(x, 0, 1); return x * x * x * (x * (x * 6 - 15) + 10); };
@@ -16,10 +18,8 @@ const liste = (o) => [o.p, o.up, o.on, o.gup, o.gon, o.bak, o.bup, ...o.el, ...o
 // görevler: her kişinin önce baktığı işler. Küçük teknede bir kişi hepsini yapar.
 const ROL = { 2: [['trim', 'ana', 'piyano', 'bas']], 3: [['trim', 'ana', 'piyano', 'bas'], ['bas', 'piyano', 'ana', 'trim']], 4: [['trim', 'piyano', 'ana', 'bas'], ['bas', 'piyano', 'trim', 'ana'], ['ana', 'piyano', 'trim', 'bas']] };
 const ROL_AD = { 2: ['Trimci ve başüstü'], 3: ['Trimci', 'Başüstü'], 4: ['Trimci', 'Başüstü', 'Ana yelkenci'] };
-const HALAT = { jibP: 'iskele flok ıskotasını', jibS: 'sancak flok ıskotasını', balP: 'iskele balon ıskotasını', balS: 'sancak balon ıskotasını', mainP: 'iskele ana ıskotayı', mainS: 'sancak ana ıskotayı', halyard: 'ana mandarı', balMandar: 'balon mandarını', reef1: '1. camadan halatını', reef2: '2. camadan halatını', vang: 'pupa palangasını', cunningham: 'kaningamı', outhaul: 'alt yakayı', tack: 'tack halatını', gonUst: 'gönderin üst baskısını', gonAlt: 'gönderin alt baskısını', furl: 'sarma halatını', backstay: 'kıç ıstralyayı', traveler: 'ıskota arabasını', preventer: 'bumba önleyiciyi' };
-const PIYANO = ['halyard', 'balMandar', 'reef1', 'reef2', 'vang', 'cunningham', 'outhaul', 'tack', 'gonUst', 'gonAlt'];
-// halatın baştan sona alınınca elden geçen boyu (metre, 7,6 m'lik teknede)
-const BOY = { halyard: 9, balMandar: 9.5, jibP: 4.5, jibS: 4.5, balP: 6, balS: 6, mainP: 7, mainS: 7, furl: 5, reef1: 3, reef2: 3.6, vang: 1.4, cunningham: 0.9, outhaul: 0.8, backstay: 1.0, traveler: 1.2, tack: 2.4, gonUst: 1.6, gonAlt: 1.6, preventer: 5 };
+const HALAT = { jibP: 'iskele flok ıskotasını', jibS: 'sancak flok ıskotasını', balP: 'iskele balon ıskotasını', balS: 'sancak balon ıskotasını', mainP: 'iskele ana ıskotayı', mainS: 'sancak ana ıskotayı', halyard: 'ana mandarı', balMandar: 'balon mandarını', reef1: '1. camadan halatını', reef2: '2. camadan halatını', vang: 'pupa palangasını', balanc: 'balançinayı', cunningham: 'kaningamı', outhaul: 'alt yakayı', tack: 'tack halatını', gonUst: 'gönderin üst baskısını', gonAlt: 'gönderin alt baskısını', furl: 'sarma halatını', backstay: 'kıç ıstralyayı', traveler: 'ıskota arabasını', preventer: 'bumba önleyiciyi' };
+const PIYANO = ['halyard', 'balMandar', 'reef1', 'reef2', 'vang', 'balanc', 'cunningham', 'outhaul', 'tack', 'gonUst', 'gonAlt'];
 
 export function createGemici(C) {
   // C: { K kişiler, S gösterilen duruşlar, up (dünya düşeyi), ge (geçici vektör) }
@@ -177,6 +177,32 @@ export function createGemici(C) {
     bakis(q, ge(q.x, q.y + 1.0, q.z).addScaledVector(f, 2.2), dt);
   }
 
+  // ---- oturduğu yerden kalkış: önce öne eğilir, ağırlığını ayaklarına verir, elleriyle dizinden ve oturaktan iter, sonra doğrulur ----
+  function kalkis(q, k, dt) {
+    const H = q.H, u = clamp(1 - q.kalk / q.kalkS, 0, 1), f = ge().copy(q.kalkF), yat = smoothstep(0, 0.55, u), dik = smoothstep(0.30, 1, u), eg = Math.sin(Math.PI * Math.min(1, u * 1.12)); f.y = 0; f.normalize(); const r = ge().crossVectors(f, Y);
+    const T = ge(q.x, q.y + 1.0, q.z).addScaledVector(f, 0.30); govde(q, k, T, { onde: 0.26 }); const son = ge().copy(H.p), gu = ge().copy(H.gup);
+    H.p.set(lerp(q.kalkP.x, son.x, yat), lerp(q.kalkP.y, son.y, dik), lerp(q.kalkP.z, son.z, yat)); H.on.copy(f); H.gon.copy(f); H.gup.copy(Y).lerp(up, 0.6).addScaledVector(f, 0.95 * eg + 0.05).normalize().lerp(gu, dik * dik).normalize(); H.up.copy(Y).addScaledVector(f, 0.35 * eg).normalize(); H.bup.copy(H.gup).lerp(up, 0.7).normalize();
+    [-1, 1].forEach((s, i) => { const p = ge().copy(H.p).addScaledVector(H.gup, 0.20 - 0.10 * dik).addScaledVector(r, s * 0.24).addScaledVector(f, 0.20 * (1 - dik)); H.ust[i] = 1 - smoothstep(0.42, 0.72, u); elKoy(H, i, p, ge().copy(Y).negate().addScaledVector(f, 0.4), ge().copy(f).addScaledVector(r, -s * 0.35)); H.dir[i].copy(f).multiplyScalar(-1).addScaledVector(r, s * 0.45).addScaledVector(Y, -0.2); H.diz[i].copy(f).addScaledVector(r, s * 0.22).addScaledVector(Y, 0.25 * (1 - dik)); });
+    bakis(q, ge(q.x, q.y + 1.1, q.z).addScaledVector(ileri(q.yaw), 1.6), dt);
+  }
+
+  // ---- küçük insan hareketleri: boşta ya da nöbette arada bir; biri bir yeri gösterince yanındakiler oraya bakar ----
+  const JEST = { gozluk: 1.9, sapka: 1.8, siper: 3.6, ense: 2.3, isaret: 2.9, kol: 2.4 }; const dikkat = { t: 0, p: null, kim: -1 };
+  function jest(q, k, m, dt) {
+    const J = q.jest || (q.jest = { ad: '', u: 0, t: 4 + Math.random() * 10, el: 1 }), H = q.H, uygun = m === 'otur' || m === 'nobet' || m === 'hazir'; if (dikkat.t > 0 && dikkat.kim !== q.i && uygun && dikkat.p) bakis(q, dikkat.p, dt * 0.9);
+    if (!uygun || !k.bas.lengthSq()) { J.ad = ''; J.u = 0; return; }
+    if (!J.ad) { J.t -= dt; if (J.t > 0) return; const L = m === 'otur' ? ['gozluk', 'sapka', 'siper', 'ense', 'isaret', 'kol'] : ['sapka', 'siper', 'isaret']; J.ad = L[(Math.random() * L.length) | 0]; J.u = 0; J.el = q.i % 2 && m !== 'otur' ? 0 : 1; if (J.ad === 'isaret') { J.p = J.p || v(); const y = Math.random() < 0.6 ? nokta('jibMid') || nokta('mainMid') : null; if (y) J.p.copy(y); else J.p.set((Math.random() - 0.5) * 14, 1.2, zm - 14); } }
+    J.u += dt / JEST[J.ad]; if (J.u >= 1) { J.ad = ''; J.t = 7 + Math.random() * 17; return; }
+    const w = smoothstep(0, 0.24, J.u) * (1 - smoothstep(0.76, 1, J.u)), i = J.el, sg = i ? 1 : -1, f = ge().copy(H.bak).normalize(), r = ge().crossVectors(f, H.bup).normalize(), B = k.bas, T = ge(), A = ge(), E = ge().copy(r).multiplyScalar(-sg), kip = Math.sin(J.u * 34);
+    if (J.ad === 'gozluk') { T.copy(B).addScaledVector(H.bup, -0.135).addScaledVector(f, 0.105).addScaledVector(r, sg * (0.055 + 0.004 * kip)); A.copy(H.bup).addScaledVector(r, -sg * 0.55).addScaledVector(f, -0.25); }
+    else if (J.ad === 'sapka') { T.copy(B).addScaledVector(H.bup, -0.055 + 0.006 * kip).addScaledVector(f, 0.165).addScaledVector(r, sg * 0.045); A.copy(H.bup).addScaledVector(r, -sg * 0.5).addScaledVector(f, -0.35); }
+    else if (J.ad === 'siper') { T.copy(B).addScaledVector(H.bup, -0.10).addScaledVector(f, 0.150).addScaledVector(r, sg * 0.045); A.copy(r).multiplyScalar(-sg).addScaledVector(H.bup, 0.35).addScaledVector(f, 0.10); E.copy(H.bup).multiplyScalar(-1).addScaledVector(f, 0.3); if (w > 0.4) bakis(q, ge(q.x + f.x * 40, 3, q.z - Math.abs(f.z) * 40), dt * 0.5); }
+    else if (J.ad === 'ense') { T.copy(B).addScaledVector(H.bup, -0.205 + 0.012 * kip).addScaledVector(f, -0.085).addScaledVector(r, sg * 0.05); A.copy(H.bup).multiplyScalar(-0.3).addScaledVector(f, -0.6).addScaledVector(r, -sg * 0.6); }
+    else if (J.ad === 'isaret') { const O = omuz(H, i), d = ge().copy(J.p).sub(O).normalize(); T.copy(O).addScaledVector(d, 0.60); A.copy(d); if (w > 0.3) { dikkat.t = 0.6; dikkat.p = J.p; dikkat.kim = q.i; bakis(q, J.p, dt * 1.2); } }
+    else { T.copy(H.el[1 - i]).addScaledVector(H.elA[1 - i], -0.17 + 0.05 * kip); T.y += 0.045; A.copy(T).sub(omuz(H, i)).normalize(); }
+    H.ust[i] *= 1 - w; H.el[i].lerp(T, w); H.elA[i].lerp(A.normalize(), w).normalize(); H.elB[i].lerp(E, w).normalize(); H.dir[i].lerp(ge().copy(r).multiplyScalar(sg * 0.8).addScaledVector(Y, -0.7), w);
+  }
+
   // ---- oturuş: rüzgârüstünde, sırtı kolçakta, ayakları karşı oturağın dibinde ----
   function otur(q, k, s, dt) {
     if (q.ist.dam) return damOtur(q, k, dt); const H = q.H, z = q.ist.oz, sg = q.ist.yan, P = PLAN, s0 = clamp(sOfZ(z / kz), 0.02, 0.98), F = featureAt(s0), b = halfBeam(s0), acik = !P.ic, xo = acik ? Math.min(b * kx - 0.20, F.hw * kx + 0.16) : Math.max(ic + 0.13, F.hw * kx - 0.21), yo = gv(xo, z), xa = acik ? 0.36 : Math.max(0.10, ic - 0.13), t = saat + q.sal, g1 = gur(t, q.i), g2 = gur(t * 0.8 + 31, q.i + 2);
@@ -199,11 +225,14 @@ export function createGemici(C) {
   const oturYer = (i, yan) => { if (i > yer.length) return damYer(i - yer.length - 1, yan); const oz = yer[(i - 1) % Math.max(1, yer.length)] || z0 + 0.6, xa = PLAN.ic ? Math.max(0.10, ic - 0.13) : 0.36; return { x: yan * xa, z: oz, oz, yan, y: gv(yan * xa, oz), yaw: Math.atan2(-yan, 0.42), diz: 0, otur: true }; };
 
   // ---- halatların kıpırtısı ----
-  const INCE = { vang: 0.09, cunningham: 0.12, outhaul: 0.12, backstay: 0.10, traveler: 0.07, mainP: 0.03, mainS: 0.03 };
+  const INCE = { vang: 0.09, balanc: 0.09, cunningham: 0.12, outhaul: 0.12, backstay: 0.10, traveler: 0.07, mainP: 0.03, mainS: 0.03 };
   const IZ = Object.keys(BOY);
   function izle(s, dt) {
-    if (!sonS) sonS = {}; for (const k of IZ) { const L = s.L[k], a = act[k] || (act[k] = { r: 0, t: 99, y: 0, top: 0 }); if (sonS[k] === undefined || dt <= 0) { sonS[k] = L; continue; } const r = (L - sonS[k]) / dt; sonS[k] = L; if (Math.abs(r) > 6) continue;      // ayar sıfırlaması, el işi değil
-      a.r += (r - a.r) * Math.min(1, dt * 9); a.top = a.top * Math.exp(-dt / 2.2) + Math.abs(r) * dt; if (Math.abs(r) > 0.012 && (a.t < 1.5 || a.top > (INCE[k] || 0.022))) { a.t = 0; a.y = Math.sign(a.r) || Math.sign(r); } else a.t += dt; }      // ekibin sürekli ince ayarı için kimse yerinden kalkmaz
+    if (!sonS) sonS = {}; for (const k of IZ) { const L = s.L[k], a = act[k] || (act[k] = { r: 0, t: 99, y: 0, top: 0, sira: 0, kos: 0 }); if (sonS[k] === undefined || dt <= 0) { sonS[k] = L; continue; } const r = (L - sonS[k]) / dt; sonS[k] = L; if (Math.abs(r) > 6) continue;      // ayar sıfırlaması, el işi değil
+      a.kos = !isteniyor(s, k) ? 0 : s.kos[k] ? 4.2 : s.emir[k] ? 1.5 : s.tutulan[k] ? 1.2 : 0; a.sira = s.emir[k] ? s.emir[k].sira : 1e9;      // öncelik: koyverilecek halat, oyuncunun emri, süren komut, ekibin kendi ince ayarı
+      a.r += (r - a.r) * Math.min(1, dt * 9); a.top = a.top * Math.exp(-dt / 2.2) + Math.abs(r) * dt; if (Math.abs(r) > 0.012 && (a.t < 1.5 || a.top > (INCE[k] || 0.022))) { a.t = 0; a.y = Math.sign(a.r) || Math.sign(r); } else a.t += dt;      // ekibin sürekli ince ayarı için kimse yerinden kalkmaz
+      // emir ya da istek: halat daha kıpırdamadan biri başına gider; hazır ol: derste sıradaki halatın başında beklenir
+      if (isteniyor(s, k)) { a.t = Math.min(a.t, 0.3); a.y = (s.istekY[k] || 1) * LINE_DEF[k].pull; } else if (s.hazirol && s.hazirol.includes(k)) { a.t = Math.min(a.t, 0.55); if (!a.y) a.y = LINE_DEF[k].pull; } }
   }
   // boşlanınca büyüyen halatlar (ıskotalar) ile çekilince büyüyenler ayrıdır: sonuç hep "elden geçen metre", + alınıyor
   const TERS = { jibP: -1, jibS: -1, balP: -1, balS: -1, mainP: -1, mainS: -1 }, metre = (k) => (act[k] ? act[k].r : 0) * (TERS[k] || 1) * BOY[k] * kz, al = (k) => act[k] && act[k].t < 0.35 ? Math.sign(metre(k)) : 0, sure = (k) => act[k] ? act[k].t : 99;
@@ -211,14 +240,14 @@ export function createGemici(C) {
   function isListesi(s, ruz) {
     const L = [], b = s.bal, ekle = (id, rol, on, I, yap, key) => L.push({ id, rol, on, I, yap, key });
     // ön yelken ve balon ıskotaları: aynı vinç
-    for (const sg of [-1, 1]) { const j = sg < 0 ? 'jibP' : 'jibS', bl = sg < 0 ? 'balP' : 'balS', bv = b.hazir && s.L.balMandar > 0.1, k = bv && sure(bl) < sure(j) + 0.5 ? bl : j, t = sure(k), kas = act[k] && act[k].y * (TERS[k] || 1) > 0; if (t < (kas ? 4.5 : 2.2)) ekle('vinc' + sg, 'trim', t < 0.6 ? (kas ? 7 : 6) : 2.5, ist.vinc[sg], 'vinc', k); }
+    for (const sg of [-1, 1]) { const j = sg < 0 ? 'jibP' : 'jibS', bl = sg < 0 ? 'balP' : 'balS', bv = b.hazir && s.L.balMandar > 0.1, k = bv && sure(bl) < sure(j) + 0.5 ? bl : j, t = sure(k), kas = act[k] && act[k].y * (TERS[k] || 1) > 0; if (t < (kas ? 4.5 : 2.2)) ekle('vinc' + sg, 'trim', (t < 0.6 ? (kas ? 7 : 6) : 2.5) + act[k].kos, ist.vinc[sg], 'vinc', k); }
     // ana ıskotalar
-    { const kP = sure('mainP'), kS = sure('mainS'), k = M.d.spec.araba ? (ruz < 0 ? 'mainP' : 'mainS') : kP < kS - 0.05 ? 'mainP' : kS < kP - 0.05 ? 'mainS' : ruz < 0 ? 'mainP' : 'mainS', t = Math.min(kP, kS); if (t < 3.2 && !C.anaDumencide()) ekle('ana', 'ana', t < 0.6 ? 5.5 : 2.2, ist.ana[k === 'mainP' ? -1 : 1], 'elel', k); }
+    { const kP = sure('mainP'), kS = sure('mainS'), k = M.d.spec.araba ? (ruz < 0 ? 'mainP' : 'mainS') : kP < kS - 0.05 ? 'mainP' : kS < kP - 0.05 ? 'mainS' : ruz < 0 ? 'mainP' : 'mainS', t = Math.min(kP, kS); if (t < 3.2 && !C.anaDumencide()) ekle('ana', 'ana', (t < 0.6 ? 5.5 : 2.2) + act[k].kos, ist.ana[k === 'mainP' ? -1 : 1], 'elel', k); }
     // mandarlar: direkte asılan, kamara üstünde kuyruğu alan
-    for (const k of ['halyard', 'balMandar']) { const t = sure(k); if (t > 2.4) continue; const cik = act[k].y > 0; if (n > 2 || !cik) { if (cik) ekle('direk', 'bas', t < 0.6 ? 8 : 3, ist.direk[ruz], 'mandar', k); else if (k === 'halyard') ekle('boyun', 'bas', t < 0.6 ? 8 : 3, ist.boyun[ruz], 'boyun', k); } ekle('piyano', 'piyano', t < 0.6 ? 7.5 : 2.8, ist.piyano, 'vinc', k); }
-    { let k = null; for (const q of PIYANO) if (q !== 'halyard' && q !== 'balMandar' && sure(q) < 1.6 && (!k || sure(q) < sure(k))) k = q; if (k && !L.some((q) => q.id === 'piyano')) ekle('piyano', 'piyano', sure(k) < 0.6 ? 7 : 2.6, ist.piyano, k === 'reef1' || k === 'reef2' ? 'vinc' : 'elel', k); if ((k === 'reef1' || k === 'reef2') && n > 2) ekle('boyun', 'bas', 7.2, ist.boyun[ruz], 'boyun', k); }
-    if (sure('furl') < 2.0) ekle('sarma', 'piyano', sure('furl') < 0.6 ? 6.5 : 2.4, ist.sarma, 'elel', 'furl');
-    if (sure('backstay') < 2.0) ekle('kic', 'ana', sure('backstay') < 0.6 ? 6 : 2, ist.kic, 'elel', 'backstay');
+    for (const k of ['halyard', 'balMandar']) { const t = sure(k); if (t > 2.4) continue; const cik = act[k].y > 0; if (n > 2 || !cik) { if (cik) ekle('direk', 'bas', t < 0.6 ? 8 : 3, ist.direk[ruz], 'mandar', k); else if (k === 'halyard') ekle('boyun', 'bas', t < 0.6 ? 8 : 3, ist.boyun[ruz], 'boyun', k); } ekle('piyano', 'piyano', (t < 0.6 ? 7.5 : 2.8) + act[k].kos, ist.piyano, 'vinc', k); }
+    { let k = null; for (const q of PIYANO) if (q !== 'halyard' && q !== 'balMandar' && sure(q) < 1.6 && (!k || sure(q) < sure(k) - 0.02 || (sure(q) < sure(k) + 0.02 && act[q].sira < act[k].sira))) k = q; if (k && !L.some((q) => q.id === 'piyano')) ekle('piyano', 'piyano', (sure(k) < 0.6 ? 7 : 2.6) + act[k].kos, ist.piyano, k === 'reef1' || k === 'reef2' ? 'vinc' : 'elel', k); if ((k === 'reef1' || k === 'reef2') && n > 2) ekle('boyun', 'bas', 7.2, ist.boyun[ruz], 'boyun', k); }
+    if (sure('furl') < 2.0) ekle('sarma', 'piyano', (sure('furl') < 0.6 ? 6.5 : 2.4) + act.furl.kos, ist.sarma, 'elel', 'furl');
+    if (sure('backstay') < 2.0) ekle('kic', 'ana', (sure('backstay') < 0.6 ? 6 : 2) + act.backstay.kos, ist.kic, 'elel', 'backstay');
     if (M.d.spec.araba && sure('traveler') < 2.0) ekle('ana', 'ana', 5.8, ist.ana[ruz], 'elel', 'traveler');
     // başüstü
     const by = b.yan || (s.boom > 0 ? 1 : -1);
@@ -243,12 +272,13 @@ export function createGemici(C) {
   function ver(q, is, ruz) {
     const once = q.gorev; q.gorev = is; let H;
     if (!is) { H = q.ist && q.ist.otur && q.ist.yan === q.yan && q.ist.i === q.i ? q.ist : Object.assign(oturYer(q.i, q.yan), { i: q.i }); }
-    else if (is.yap === 'vinc') { const kol = metre(is.key) > 0.02 && C.yuk(is.key) > 0.34, once2 = q.kolda; q.kolda = kol || (once2 && sure(is.key) > 0.3 && sure(is.key) < 1.2) || (once2 && C.yuk(is.key) > 0.26 && metre(is.key) > 0.02); H = q.kolda ? is.I.kol : is.I.cek; }
+    else if (is.yap === 'vinc') {      // yük binince kolu takar, yük kalkana ya da iş bitene kadar kolun başında kalır
+      const alir = metre(is.key) > 0.02 || (sonD && isteniyor(sonD, is.key) && sonD.istekY[is.key] > 0), kol = alir && C.yuk(is.key) > 0.34, once2 = q.kolda; q.kolda = kol || (once2 && !alir && sure(is.key) < 1.2) || (once2 && C.yuk(is.key) > 0.20 && alir); H = q.kolda ? is.I.kol : is.I.cek; }
     else H = is.I.cek || is.I;
     if (is && is.I.cek2 && H !== q.ist) {      // biri zaten oradaysa yanına geçer
       const H2 = H === is.I.kol ? is.I.kol2 : is.I.cek2, dolu = (h) => Q.some((p) => p !== q && p.i && p.ist && Math.hypot(p.ist.x - h.x, p.ist.z - h.z) < 0.44); if (q.ist === H2 || (dolu(H) && !dolu(H2))) H = H2;
     }
-    if (H !== q.ist) { const eski = q.ist; q.ist = H; const d = Math.hypot(H.x - q.x, H.z - q.z); q.yol = d < 0.05 ? [] : yolBul(q, H, ruz); q.acele = is ? (is.on > 6 ? 1.35 : 1.1) : 0.85; if (eski && eski.otur && !H.otur) q.kalk = 0.22; } void once;
+    if (H !== q.ist) { const eski = q.ist; q.ist = H; const d = Math.hypot(H.x - q.x, H.z - q.z); q.yol = d < 0.05 ? [] : yolBul(q, H, ruz); q.acele = is ? (is.on > 6 ? 1.35 : 1.1) : 0.85; if (eski && eski.otur && !H.otur && q.kur) { q.kalk = q.kalkS = 0.72 + 0.5 * (1 - (sonD ? sonD.moral : 1)) + (is && is.on > 7 ? -0.14 : 0); q.kalkP = (q.kalkP || v()).copy(S[q.i].p); q.kalkF = (q.kalkF || v()).copy(S[q.i].on); } } void once;
   }
 
   // ---- adım atan ayaklar: basılan ayak güvertede kalır, geride kalınca öne basar ----
@@ -256,7 +286,7 @@ export function createGemici(C) {
     const H = q.H, sp = S[q.i]; for (let i = 0; i < 2; i++) {
       const F = q.ay[i], D = q.ay[1 - i], h = H.ay[i]; if (F.kur !== true) { F.p.copy(h); F.on.copy(H.ayOn[i]); F.kur = true; }
       if (F.t < 1) { F.t = Math.min(1, F.t + dt / F.sn); if (yuru) { F.b.x = h.x + q.vx * 0.27; F.b.z = h.z + q.vz * 0.27; F.b.y = gv(F.b.x, F.b.z) + (h.y - gv(h.x, h.z)); } else F.b.copy(h); const e = yum(F.t); F.p.lerpVectors(F.a, F.b, e); F.p.y += F.yuk * 4 * F.t * (1 - F.t); F.on.lerpVectors(F.a0, H.ayOn[i], e); }
-      else { const d = Math.hypot(F.p.x - h.x, F.p.y - h.y, F.p.z - h.z), es = yuru ? 0.27 : q.ist && (q.ist.otur || q.ist.diz) ? 0.05 : 0.11, dn = F.on.angleTo(H.ayOn[i]) > 0.5; if ((d > es || dn) && (D.t > 0.62 || (q.ist && q.ist.otur && !yuru)) && !(D.t >= 1 && Math.hypot(D.p.x - H.ay[1 - i].x, D.p.z - H.ay[1 - i].z) > d + 0.02)) { F.a.copy(F.p); F.a0.copy(F.on); F.b.copy(h); F.t = 0; F.sn = clamp(0.26 + 0.22 * d, 0.26, 0.44) / (yuru ? clamp(Math.hypot(q.vx, q.vz) / 1.1, 0.85, 1.35) : 1); F.yuk = 0.045 + 0.05 * Math.min(1, d) + 0.34 * Math.abs(h.y - F.p.y); } }
+      else { const d = Math.hypot(F.p.x - h.x, F.p.y - h.y, F.p.z - h.z), es = yuru ? 0.27 : q.ist && (q.ist.otur || q.ist.diz) ? 0.05 : 0.11, dn = F.on.angleTo(H.ayOn[i]) > 0.5; if ((d > es || dn) && (D.t > 0.62 || (q.ist && q.ist.otur && !yuru)) && !(D.t >= 1 && Math.hypot(D.p.x - H.ay[1 - i].x, D.p.z - H.ay[1 - i].z) > d + 0.02)) { F.a.copy(F.p); F.a0.copy(F.on); F.b.copy(h); F.t = 0; F.sn = (clamp(0.27 + 0.22 * d, 0.27, 0.46) + 0.55 * Math.min(0.45, Math.abs(h.y - F.p.y))) / (yuru ? clamp(Math.hypot(q.vx, q.vz) / 1.1, 0.85, 1.35) : 1); F.yuk = 0.045 + 0.05 * Math.min(1, d) + 0.34 * Math.abs(h.y - F.p.y); } }
       sp.ay[i].copy(F.p); sp.ayOn[i].copy(F.on);
     }
   }
@@ -280,11 +310,17 @@ export function createGemici(C) {
         if (g) is = !q.vardi ? 'işinin başına gidiyor' : g.id === 'topla' ? 'balonu torbaya topluyor' : g.yap === 'torba' ? 'balon torbasını hazırlıyor' : g.yap === 'gonder' ? 'gönderi tutuyor' : g.yap === 'koc' ? 'başta, tonoz halatının başında' : g.yap === 'hazir' ? 'yerinde, komut bekliyor' : g.yap === 'boyun' ? (g.key === 'halyard' ? 'direkte yelkeni indiriyor' : 'direkte camadan yakasını takıyor') : g.yap === 'mandar' ? `direkte ${h} basıyor` : sure(g.key) > 0.6 ? `${h} tutuyor, yelkeni izliyor` : metre(g.key) < 0 ? `${h} boşluyor` : q.mod === 'kol' ? `${h} vinç koluyla kasıyor` : `${h} elle alıyor`; else if (!q.vardi) is = 'yerine dönüyor';
         D.push({ rol: R[i - 1], is }); } return D;
     },
+    // halatın başında biri var mı (varmış, yerleşmiş); kimde: o halata giden ya da başında duran kişinin görevi ('' ise herkesin eli dolu)
+    basinda(key) { if (!M || n < 2) return true; const ana = key === 'mainP' || key === 'mainS'; if (ana && C.anaDumencide()) return true; for (let i = 1; i < n; i++) { const q = Q[i]; if (q && q.kur && q.vardi && !(q.kalk > 0) && q.gorev && (q.gorev.key === key || (ana && q.gorev.id === 'ana' && q.gorev.key !== 'traveler'))) return true; } return false; },
+    kimde(key) { const ana = key === 'mainP' || key === 'mainS'; if (ana && C.anaDumencide()) return 'Dümenci'; const R = ROL_AD[Math.min(4, Math.max(2, n))]; for (let i = 1; i < n; i++) { const q = Q[i]; if (q && q.gorev && (q.gorev.key === key || (ana && q.gorev.id === 'ana'))) return R[i - 1] || 'Gemici'; } return ''; },
     // o işin başındaki kişi yerine vardı mı
     vardi(id) { if (id === 'direk' && n < 3) id = 'piyano'; return Q.some((q) => q.i && q.gorev && q.gorev.id === id && q.vardi); },
     update(s, dt, t, rg) {
       rig = rg; saat = t; sonD = s; if (rig) { rig.tut = {}; } izle(s, dt); if (sarsG > 0) { sarsT += dt; sarsG *= Math.exp(-dt * 1.3); if (sarsG < 0.01) sarsG = 0; } for (let i = ozel.length - 1; i >= 0; i--) { ozel[i].sn -= dt; if (ozel[i].sn <= 0) ozel.splice(i, 1); }
-      const cr = clamp(s.crew || 0, -1, 1); if (Math.abs(cr) > 0.2) sonR = Math.sign(cr); else if (Math.abs(s.boom) > 0.1) sonR = -Math.sign(s.boom); dagit(s, sonR, dt); for (const k of kollar) k.g.visible = false;
+      const cr = clamp(s.crew || 0, -1, 1);
+      // rüzgârüstü yan: biri direk dibinde ya da ıskotanın başında çalışırken yan değişmez, yoksa durmadan karşıya geçer; öbür türlü yeni yan iki saniye sürmeli
+      { const yeni = Math.abs(cr) > 0.25 ? Math.sign(cr) : Math.abs(s.boom) > 0.1 ? -Math.sign(s.boom) : sonR; if (yeni === sonR || Q.some((q) => q && q.i && q.gorev && (q.gorev.id === 'direk' || q.gorev.id === 'boyun'))) sonRT = 0; else if ((sonRT += dt) > 1.6 || dt <= 0) { sonR = yeni; sonRT = 0; } }
+      dagit(s, sonR, dt); for (const k of kollar) k.g.visible = false;
       for (let i = 1; i < n; i++) {
         const q = Q[i], k = K[i], H = q.H, D = S[i]; if (!q.kur) { q.x = q.ist.x; q.z = q.ist.z; q.y = q.ist.y; q.yaw = q.ist.yaw; q.yol = []; q.vardi = true; }
         // yürü
@@ -292,17 +328,22 @@ export function createGemici(C) {
         if (q.kalk > 0) q.kalk -= dt;
         else if (q.yol.length) {
           let top = 0, px = q.x, pz = q.z; for (const p of q.yol) { top += Math.hypot(p[0] - px, p[1] - pz); px = p[0]; pz = p[1]; }
-          const hv = havuzda(q.x, q.z), hm = (hv ? 1.35 : 1.15) * q.acele / (1 + 0.8 * C.sallanti + 0.7 * Math.abs(s.phi)); q.hiz += clamp(Math.min(hm, Math.sqrt(2 * 2.4 * top) + 0.08) - q.hiz, -dt * 6, dt * 3.2); let m = q.hiz * dt;
+          // yalpalayan güvertede insan 0,8 m/s, havuzlukta 0,95 m/s yürür; acelesi varsa üçte bir hızlanır, basamakta ve kolçakta yavaşlar
+          const hv = havuzda(q.x, q.z), y0 = gv(q.x, q.z), il = q.yol[0], id = Math.hypot(il[0] - q.x, il[1] - q.z) || 1, on = Math.min(0.42, id), dy = Math.max(Math.abs(gv(q.x + (il[0] - q.x) / id * on, q.z + (il[1] - q.z) / id * on) - y0), Math.abs(q.ay[0].p.y - q.ay[1].p.y)), hm = (hv ? 0.95 : 0.80) * q.acele * (1 - 0.58 * smoothstep(0.10, 0.34, dy)) * (0.75 + 0.25 * s.moral) / (1 + 0.6 * C.sallanti + 0.6 * Math.abs(s.phi)); q.hiz += clamp(Math.min(hm, Math.sqrt(2 * 2.4 * top) + 0.08) - q.hiz, -dt * 6, dt * 2.6); let m = q.hiz * dt;
           while (m > 0 && q.yol.length) { const p = q.yol[0], dx = p[0] - q.x, dz = p[1] - q.z, d = Math.hypot(dx, dz); if (d <= m) { q.x = p[0]; q.z = p[1]; m -= d; q.yol.shift(); } else { q.x += dx / d * m; q.z += dz / d * m; m = 0; const hy = Math.atan2(dx, -dz); if (top > 0.45) q.yaw += clamp(sarA(hy - q.yaw), -dt * 5.5, dt * 5.5); else q.yaw += clamp(sarA(q.ist.yaw - q.yaw), -dt * 5, dt * 5); } }
           yuru = top > 0.30; if (!q.yol.length) { q.hiz = 0; q.vardi = true; }
         }
         if (q.vardi) { q.yaw += clamp(sarA(q.ist.yaw - q.yaw), -dt * 5, dt * 5); }
-        q.vx = dt > 0 ? (q.x - x0) / dt : 0; q.vz = dt > 0 ? (q.z - z00) / dt : 0; const yh = q.vardi && q.ist ? (q.ist.diz ? q.ist.y : gv(q.x, q.z)) : gv(q.x, q.z); q.y = q.kur ? q.y + clamp(yh - q.y, -dt * 1.5, dt * 1.5) : yh;
+        q.vx = dt > 0 ? (q.x - x0) / dt : 0; q.vz = dt > 0 ? (q.z - z00) / dt : 0; let yh = q.vardi && q.ist && q.ist.diz ? q.ist.y : gv(q.x, q.z);
+        if (q.kur && !(q.vardi && q.ist && (q.ist.diz || q.ist.otur))) { const a0 = q.ay[0].p.y - k.L.bilek, a1 = q.ay[1].p.y - k.L.bilek, lo = Math.min(a0, a1), hi = Math.max(a0, a1); if (hi - lo > 0.05 || !q.vardi) yh = Math.min(lo + (hi - lo) * 0.40, lo + 0.30); }      // bir ayak aşağıdayken gövde ona yetişecek kadar alçalır: bacak havada sallanmaz
+        q.y = q.kur ? q.y + clamp((yh - q.y) * Math.min(1, dt * 11), -dt * 1.7, dt * 1.4) : yh;
         // duruş
         const is = q.gorev, m = !q.vardi || q.kalk > 0 ? 'yuru' : !is ? 'otur' : is.yap === 'vinc' ? (metre(is.key) < -0.02 ? 'laska' : q.kolda ? 'kol' : sure(is.key) < 0.5 ? 'cek' : 'nobet') : is.yap === 'elel' ? (sure(is.key) < 0.5 ? 'elel' : 'nobet') : is.yap;
         if (m !== q.mod) { q.mod = m; q.gec = true; }
         const hz = is && is.key ? metre(is.key) : 0, yk = is && is.key ? C.yuk(is.key) : 0;
-        if (m === 'yuru') yurur(q, k, dt);
+        if (dikkat.t > 0 && i === 1) dikkat.t -= dt; q.modS = q.gec ? 0 : (q.modS || 0) + dt;
+        if (m === 'yuru' && q.kalk > 0) kalkis(q, k, dt);
+        else if (m === 'yuru') yurur(q, k, dt);
         else if (m === 'otur') otur(q, k, s, dt);
         else if (m === 'kol') { kolCevir(q, k, is.I, hz, yk, dt); bakis(q, ge().copy(is.I.W).addScaledVector(Y, 0.1), dt); }
         else if (m === 'cek' || m === 'elel') { elEl(q, k, is.I.W, hz, yk, dt, is.key, is.yap === 'vinc' ? {} : { d: 0.42 }); bakis(q, is.I.W, dt); }
@@ -314,11 +355,15 @@ export function createGemici(C) {
         else if (m === 'torba' || m === 'topla') { torba(q, k, is.I.W, m === 'topla', dt); bakis(q, m === 'topla' ? nokta('balMid') || is.I.W : is.I.W, dt); }
         else if (m === 'koc') { kocboynuzu(q, k, dt); bakis(q, nokta('bowCleat') || ge(0, 1, -5), dt); }
         else { const T = ge(q.x, q.y + 1.05, q.z).addScaledVector(ileri(q.yaw), 0.40); govde(q, k, T, {}); const r = sagi(q.yaw); [0, 1].forEach((e) => elKoy(H, e, ge().copy(T).addScaledVector(r, e ? 0.12 : -0.12), ileri(q.yaw), Y)); bakis(q, ge(0, 6, zm), dt); }
+        // otururken önce öne eğilip kendini bırakır, sonra yaslanır; ayaktakinin nefesi, dizlerde dalgayı karşılayan yaylanma
+        if (m === 'otur' && q.modS < 1.1) { const e = Math.sin(Math.PI * clamp(q.modS / 1.1, 0, 1)); H.gup.addScaledVector(H.on, 0.62 * e).normalize(); H.bup.copy(H.gup).lerp(up, 0.6).normalize(); }
+        { const nf = Math.sin(saat * 1.45 + q.sal), ivme = clamp((s.dpitch || 0) * (q.z - 0.5) * 0.35 + (s.dphi || 0) * q.x * 0.35, -0.10, 0.10); q.yay = lerp(q.yay || 0, ivme, Math.min(1, dt * 6)); H.gup.addScaledVector(H.gon, 0.006 * nf).normalize(); if (m !== 'otur') H.p.y -= Math.abs(q.yay) * 0.45 + 0.004 * (1 + nf); }
+        jest(q, k, m, dt);
         // bumba geçerken eğil
-        { const B = s.boom, zz = q.z - RIG.goose[2] * kz, xb = Math.sin(B) * zz, yb = RIG.goose[1] * ky - 0.12, by = q.y + 1.76, yak = zz > 0.2 && zz < RIG.boomLen * kz * Math.cos(B) + 0.3 ? 1 - smoothstep(0.35, 0.95, Math.abs(xb - q.x)) : 0, e = q.ist && q.ist.otur && q.vardi ? 0 : yak * smoothstep(-0.10, 0.12, by - yb); q.egil += clamp(e - q.egil, -dt * 2, dt * 4); if (q.egil > 0.01) { const d = Math.min(0.42, Math.max(0, by - yb + 0.12)) * q.egil; H.p.y -= d * 0.55; H.gup.addScaledVector(ileri(q.yaw), 0.62 * q.egil).normalize(); } }
+        { const B = s.boom, zz = q.z - RIG.goose[2] * kz, xb = Math.sin(B) * zz, yb = RIG.goose[1] * ky - 0.12, by = q.y + 1.76, yak = zz > 0.2 && zz < RIG.boomLen * kz * Math.cos(B) + 0.3 ? 1 - smoothstep(0.35, 0.95, Math.abs(xb - q.x)) : 0, e = q.ist && q.ist.otur && q.vardi ? 0 : yak * smoothstep(-0.10, 0.12, by - yb); q.egil += clamp(e - q.egil, -dt * 2, dt * 4); if (q.egil > 0.01) { const d = Math.min(0.42, Math.max(0, by - yb + 0.12)) * q.egil; H.p.y -= d * 0.34; H.gup.addScaledVector(ileri(q.yaw), 0.95 * q.egil).normalize(); H.bup.copy(H.gup).lerp(up, 0.7).normalize(); } }
         if (sarsG > 0.01) { const w = sarsG * Math.sin(Math.min(1, sarsT * 3.2) * 1.5708) * Math.cos(sarsT * 4.5 + q.i); H.p.y -= 0.13 * sarsG * Math.exp(-sarsT * 1.5); H.gup.addScaledVector(ileri(q.yaw), 0.35 * w).addScaledVector(sagi(q.yaw), 0.22 * w * (q.i % 2 ? 1 : -1)).normalize(); }
         // duruş değişince fark yumuşakça erir: el ve gövde sıçramaz
-        const A = liste(H), B = liste(D); if (!q.off) q.off = A.map(() => v()); if (q.gec) { q.gec = false; if (q.kur) { A.forEach((a, j) => q.off[j].copy(B[j]).sub(a)); q.offT = 0; q.offS = m === 'otur' || q.eskiOtur ? 0.75 : m === 'yuru' ? 0.40 : 0.46; } q.eskiOtur = m === 'otur'; }
+        const A = liste(H), B = liste(D); if (!q.off) q.off = A.map(() => v()); if (q.gec) { q.gec = false; if (q.kur) { A.forEach((a, j) => q.off[j].copy(B[j]).sub(a)); q.offT = 0; q.offS = m === 'otur' ? 0.95 : q.eskiOtur ? 0.22 : m === 'yuru' ? 0.42 : 0.50; } q.eskiOtur = m === 'otur'; }
         q.offT += dt; const w = 1 - yum(q.offT / q.offS); A.forEach((a, j) => { B[j].copy(a); if (w > 0.0005) B[j].addScaledVector(q.off[j], w); }); for (let e = 0; e < 2; e++) D.ust[e] = q.kur ? D.ust[e] + clamp(H.ust[e] - D.ust[e], -dt * 2.6, dt * 2.6) : H.ust[e];
         ayaklar(q, q.kur ? dt : 0, yuru); q.kur = true; k.poz(D);
       }
@@ -326,5 +371,5 @@ export function createGemici(C) {
       { let X = cr, Zf = 0; for (let i = 1; i < n; i++) { const q = Q[i], p = S[i].p, o = oturYer(i, 1), x0 = o.dam ? o.ox : PLAN.ic ? Math.max(ic + 0.13, featureAt(clamp(sOfZ(o.oz / kz), 0.02, 0.98)).hw * kx - 0.21) : hwc + 0.12, w = q.gorev || !q.vardi ? 1 : 0; q.ag = lerp(q.ag === undefined ? w : q.ag, w, Math.min(1, dt * 2.5)); X += lerp(cr, clamp(p.x / Math.max(0.3, x0), -1.3, 1.3), q.ag); Zf += (p.z - o.oz) * q.ag; } s.ekipM = X / n; s.ekipP = 80 * 9.81 * Zf; s.ekipYas = 0; }
     },
   };
-  let sonD = null, sonR = 1, sarsG = 0, sarsT = 9; void U; return api;
+  let sonD = null, sonR = 1, sonRT = 0, sarsG = 0, sarsT = 9; void U; return api;
 }

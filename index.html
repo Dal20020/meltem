@@ -7,7 +7,7 @@
 <meta name="claude:search" content="Üç boyutlu gerçekçi yelkenli simülatörü. Şamandıradan ayrılır, mandarla yelken basar, ıskota, bumba baskısı, kıç ıstralya gibi her halatı parmağınla çekerek tekneyi rüzgârda yürütürsün; başında adım adım yelken eğitimi var. Okyanus, gökyüzü, sis ve ışın izlemeli yansımalarla sinematik görünür. Yelken oyunu, sailing simulator, tekne simülasyonu.">
 <!-- pwa:start  Bu blok yalnızca bağımsız sitede vardır; Claude içindeki sürüm için tools/artifact.py çıkarır. -->
 <meta name="description" content="Üç boyutlu gerçekçi yelkenli simülatörü: her halat elinde, başında adım adım yelken eğitimi var.">
-<meta name="meltem-version" content="31.12.2026 18:47" data-build="a58cb1844343e57b-311220261847">
+<meta name="meltem-version" content="31.12.2026 20:51" data-build="e7d4e544223228f7-311220262051">
 <meta name="theme-color" content="#06121c">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -117,7 +117,18 @@ button:focus-visible, [tabindex]:focus-visible { outline: 2px solid var(--signal
 #lesson .lbar { height: 3px; border-radius: 2px; background: rgba(243, 239, 229, 0.14); margin: 6px 0 0; overflow: hidden; }
 #lesson .lbar i { display: block; height: 100%; width: 0; background: var(--signal); border-radius: 2px; transition: width 0.3s; }
 #l-do { font-family: var(--display); font-style: italic; font-weight: 500; font-size: 21px; line-height: 1.16; margin: 7px 0 0; }
-#lesson p { margin: 4px 0 0; font-size: 14.5px; line-height: 1.34; color: rgba(243, 239, 229, 0.86); overflow-y: auto; overscroll-behavior: contain; touch-action: pan-y; }
+#lesson p { margin: 4px 0 0; font-size: 15px; line-height: 1.36; color: rgba(243, 239, 229, 0.9); }
+#l-ic { overflow-y: auto; overscroll-behavior: contain; touch-action: pan-y; -webkit-overflow-scrolling: touch; }
+#l-fig { margin: 7px 0 2px; } #l-fig svg, .hkf svg { display: block; width: 100%; height: auto; font-family: var(--inst); letter-spacing: 0.2px; }
+/* dokununca açıklanan kelime */
+.tr { font: inherit; color: inherit; letter-spacing: inherit; padding: 0; margin: 0; border: 0; background: none; text-decoration: underline dotted rgba(255, 138, 76, 0.95); text-decoration-thickness: 1.5px; text-underline-offset: 3px; }
+#sozcuk { position: absolute; z-index: 40; left: calc(12px + var(--sl)); right: calc(12px + var(--sr)); bottom: calc(18px + var(--sb)); max-width: 440px; margin: 0 auto; background: #0c2231; border: 1px solid var(--signal); border-radius: 14px; padding: 13px 16px 14px; box-shadow: 0 10px 40px rgba(0, 0, 0, 0.6); display: none; } #sozcuk.show { display: block; }
+#sozcuk b { display: block; font-family: var(--display); font-style: italic; font-weight: 500; font-size: 22px; line-height: 1.1; margin-bottom: 4px; } #sozcuk p { margin: 0; font-size: 16px; line-height: 1.4; } #sozcuk small { display: block; margin-top: 7px; font-family: var(--inst); font-size: 13px; letter-spacing: 0.4px; color: var(--dim); }
+/* halat kartı: işi, ne zaman kasılır, ne zaman boşlanır, yanlışı */
+.hk { margin: 7px 0 0; display: grid; grid-template-columns: auto 1fr; gap: 4px 10px; font-size: 14.500px; line-height: 1.32; } .hk[hidden] { display: none; } .hk dt { font-family: var(--inst); font-weight: 700; font-size: 13px; letter-spacing: 0.8px; line-height: 1.45; color: var(--signal); } .hk dd { margin: 0; color: rgba(243, 239, 229, 0.92); }
+#l-soru { display: grid; gap: 7px; margin: 9px 0 3px; } #l-soru[hidden] { display: none; } #l-soru button { text-align: left; font-family: var(--inst); font-weight: 600; font-size: 17px; letter-spacing: 0.3px; line-height: 1.2; padding: 10px 13px; border-radius: 9px; border: 1px solid var(--line); background: rgba(243, 239, 229, 0.07); } #l-soru .d { background: var(--stbd); border-color: var(--stbd); color: var(--ink); } #l-soru .y { opacity: 0.42; text-decoration: line-through; }
+#l-ses { width: 34px; padding: 4px 6px; } #l-ses svg { display: block; width: 20px; height: 20px; fill: none; stroke: var(--dim); stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; } #l-ses .d { opacity: 0.25; } #l-ses.on { border-color: var(--signal); } #l-ses.on svg { stroke: var(--signal); } #l-ses.on .d { opacity: 1; }
+#lesson #l-geri { flex: 0 0 auto; padding: 5px 13px; font-size: 19px; line-height: 1; }
 #lesson .lrow { display: flex; align-items: center; gap: 8px; margin-top: 6px; min-height: 30px; }
 #lesson .task { flex: 1 1 auto; min-width: 0; font-family: var(--inst); font-size: 15.5px; font-weight: 600; letter-spacing: 0.3px; line-height: 1.2; color: var(--signal); font-variant-numeric: tabular-nums; }
 #lesson .task.done { color: var(--stbd); } #lesson .task.done::before { content: '\2713  '; }
@@ -148,12 +159,12 @@ body.lesson-on #trim { display: none; } body.lesson-on.les-trim #trim { display:
 #action.show { display: block; }
 </style>
 <div id="lesson" role="status">
-  <div class="lhead"><button class="tb lx" id="l-menu">Dersler</button><h2 id="l-title"></h2><span class="dots" id="l-dots"></span></div>
+  <div class="lhead"><button class="tb lx" id="l-menu">Dersler</button><h2 id="l-title"></h2><span class="dots" id="l-dots"></span><button class="tb lx" id="l-ses" aria-pressed="false" aria-label="Kartı sesli oku"><svg viewBox="0 0 24 24"><path d="M4 9.500v5h3.500L12 18.500v-13L7.500 9.500z"/><path class="d" d="M15.500 9a4.200 4.200 0 0 1 0 6M18 6.500a7.800 7.800 0 0 1 0 11"/></svg></button></div>
   <div class="lbar"><i id="l-bar"></i></div>
-  <div id="l-do"></div>
-  <p id="l-body"></p>
-  <div class="lrow"><div class="task" id="l-task"></div><button class="tb" id="l-show">Göster</button><button class="tb pri" id="l-next">İleri</button></div>
+  <div id="l-ic"><div id="l-do"></div><div id="l-fig" hidden></div><p id="l-body"></p><dl class="hk" id="l-kart" hidden></dl><div id="l-soru" hidden></div></div>
+  <div class="lrow"><button class="tb" id="l-geri" aria-label="Önceki kart">‹</button><div class="task" id="l-task"></div><button class="tb" id="l-show">Göster</button><button class="tb pri" id="l-next">İleri</button></div>
 </div>
+<div id="gorev" role="status" aria-label="Görev"><div class="gh"><span id="g-is"></span><b id="g-saat"></b></div><div id="g-say"></div><p id="g-yaz"></p><div class="gb"><button class="tb pri" id="g-b1" hidden></button><button class="tb" id="g-b2" hidden></button></div></div>
 <div id="toast" class="sh" role="status" aria-live="polite"></div>
 <div id="marker" class="sh"><i></i><span id="mk-t"></span></div>
 <div id="labels"><svg id="lab-svg" aria-hidden="true"></svg><div id="lab-cap"></div></div>
@@ -161,6 +172,26 @@ body.lesson-on #trim { display: none; } body.lesson-on.les-trim #trim { display:
 <div id="swipe" aria-hidden="true"></div>
 
 <style>
+/* görev kartı: haritanın altında, sağda; dokununca açılır kapanır */
+#gorev { position: absolute; z-index: 3; right: calc(10px + var(--sr)); top: calc(346px + var(--st)); width: 214px; background: rgba(7, 19, 29, 0.74); border: 1px solid var(--line); border-right: 3px solid var(--signal); border-radius: 10px; padding: 8px 10px 9px; display: none; }
+#gorev.show { display: block; } body.lesson-on #gorev, body.photo #gorev { display: none; }
+#gorev .gh { display: flex; align-items: baseline; gap: 8px; } #g-is { flex: 1 1 auto; font-family: var(--display); font-style: italic; font-weight: 500; font-size: 18.5px; line-height: 1.14; }
+#g-saat { flex: 0 0 auto; font-family: var(--inst); font-size: 15px; font-weight: 600; color: var(--dim); font-variant-numeric: tabular-nums; }
+#g-say { font-family: var(--inst); font-size: 15.5px; font-weight: 600; letter-spacing: 0.3px; color: var(--signal); margin-top: 3px; font-variant-numeric: tabular-nums; } #g-say:empty { display: none; }
+#g-yaz { display: none; margin: 5px 0 0; font-size: 13.5px; line-height: 1.32; color: rgba(243, 239, 229, 0.86); } #gorev.acik #g-yaz { display: block; } #g-yaz:empty { display: none !important; }
+#gorev .gb { display: flex; flex-wrap: wrap; gap: 6px; } #gorev .gb .tb:not([hidden]) { margin-top: 7px; padding: 6px 11px; font-size: 14px; }
+body.gorev-on #navline { display: none; }
+#g-defter { max-height: 74%; } #g-defter p { margin: 0 0 7px; font-size: 15px; line-height: 1.35; } #g-defter p b { font-family: var(--inst); font-variant-numeric: tabular-nums; color: var(--signal); margin-right: 6px; }
+/* yardımcı motor: gaz kolu dümenin üstünde, yelken trim satırlarının yerinde */
+#motor { position: absolute; left: calc(12px + var(--sl)); bottom: calc(94px + var(--sb)); display: none; align-items: flex-end; gap: 10px; } body.motor.playing #motor { display: flex; } body.motor #trim, body.lesson-on #motor, body.photo #motor { display: none !important; }
+#mt-kol { position: relative; width: 62px; height: 132px; border-radius: 14px; background: var(--panel); border: 1px solid var(--line); touch-action: none; cursor: grab; }
+#mt-kol::before { content: ''; position: absolute; left: 50%; top: 20px; bottom: 20px; width: 4px; margin-left: -2px; border-radius: 2px; background: var(--line); } #mt-kol::after { content: ''; position: absolute; left: 15px; right: 15px; top: 50%; height: 2px; margin-top: -1px; background: var(--dim); opacity: 0.6; }
+#mt-kol span { position: absolute; left: 0; right: 0; text-align: center; font-family: var(--inst); font-size: 10.5px; font-weight: 600; letter-spacing: 1.1px; color: var(--dim); pointer-events: none; } #mt-kol span:first-of-type { top: 5px; } #mt-kol span:last-of-type { bottom: 5px; }
+#mt-top { position: absolute; left: 9px; right: 9px; top: 50%; height: 26px; margin-top: -13px; border-radius: 13px; background: var(--paper); box-shadow: 0 2px 10px rgba(0, 0, 0, 0.5); will-change: transform; z-index: 1; }
+.mt-yan { font-family: var(--inst); display: grid; gap: 1px; justify-items: start; } .mt-yan b { font-size: 16px; font-weight: 600; letter-spacing: 0.4px; } .mt-yan small { font-size: 13px; color: var(--dim); font-variant-numeric: tabular-nums; } .mt-yan .tb { margin-top: 5px; padding: 5px 10px; font-size: 13px; }
+/* vardiya: tekne haritada yol alır */
+body.vardiya #chart-dest, body.vardiya #chart-bot .lrow, body.vardiya #chart-src, body.vardiya #chart-zoom, body.vardiya #chart-x { display: none; }
+#g-kes { margin-top: 6px; } #g-kes[hidden] { display: none; }
 /* kontroller: yeke, halat şeritleri */
 #ctl { position: absolute; left: 0; right: 0; bottom: 0; padding: 0 calc(10px + var(--sr)) calc(10px + var(--sb)) calc(10px + var(--sl)); display: flex; align-items: flex-end; gap: 8px; pointer-events: none; }
 #ctl > * { pointer-events: auto; }
@@ -179,10 +210,16 @@ body.lesson-on #trim { display: none; } body.lesson-on.les-trim #trim { display:
 .rope .rt { position: relative; width: 20px; height: 118px; margin: 3px auto 3px; border-radius: 10px; overflow: hidden; background: #d9d4c5;
   background-image: repeating-linear-gradient(58deg, rgba(0,0,0,0.20) 0 3px, transparent 3px 7px), repeating-linear-gradient(-58deg, var(--rc, rgba(30,60,140,0.55)) 0 3px, transparent 3px 14px); background-size: 100% 28px; }
 .rope .rm { position: absolute; left: -9px; right: -9px; height: 3px; background: var(--paper); border-radius: 2px; top: 0; will-change: transform; box-shadow: 0 0 0 1px rgba(0,0,0,0.5); pointer-events: none; }
+.rope .re { position: absolute; left: -11px; right: -11px; height: 0; border-top: 3px dashed rgba(255, 255, 255, 0.95); top: 0; will-change: transform; display: none; pointer-events: none; filter: drop-shadow(0 0 2px #000); } .rope.emir .re { display: block; } .rope.gid .rv { font-size: 10.5px; line-height: 17px; color: var(--signal); animation: gidp 0.8s ease-in-out infinite; } @keyframes gidp { 50% { opacity: 0.45; } }
 .rope .ri { position: absolute; left: -9px; right: -9px; height: 2px; background: var(--stbd); top: 0; opacity: 0.9; will-change: transform; display: none; pointer-events: none; }
 .rope .rtw { position: relative; width: 20px; margin: 0 auto; }
 .rope .rv { display: block; font-family: var(--inst); font-size: 13px; font-weight: 600; font-variant-numeric: tabular-nums; color: var(--dim); }
 .rope.load { border-color: var(--signal); } .rope.load .rv { color: var(--signal); }
+/* halatın durumu: laçka olan dalgalı ve soluk; sırası gelmeyen kilitli; önce el atılacak halat oklu */
+.rope.lacka .rt { -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='20' height='44'%3E%3Cpath d='M10 -4C10 2 15.5 5 15.5 11S4.5 27 4.5 33S10 42 10 48' fill='none' stroke='%23000' stroke-width='8.5'/%3E%3C/svg%3E") center top / 20px 44px repeat-y; mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='20' height='44'%3E%3Cpath d='M10 -4C10 2 15.5 5 15.5 11S4.5 27 4.5 33S10 42 10 48' fill='none' stroke='%23000' stroke-width='8.5'/%3E%3C/svg%3E") center top / 20px 44px repeat-y; filter: brightness(0.86); }
+.rope.lacka:not(.load) .rv { color: var(--dim); font-weight: 500; }
+.rope.kilit .rt { opacity: 0.38; } .rope.kilit .rtw::after { content: ''; position: absolute; left: 50%; top: 50%; width: 24px; height: 24px; margin: -12px 0 0 -12px; pointer-events: none; background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M7 11V8a5 5 0 0 1 10 0v3' fill='none' stroke='%23f3efe5' stroke-width='2.6'/%3E%3Crect x='4.5' y='10.5' width='15' height='10' rx='2.4' fill='%23f3efe5' stroke='%2306111a' stroke-width='1'/%3E%3C/svg%3E") center / contain no-repeat; filter: drop-shadow(0 0 3px rgba(0, 0, 0, 0.9)); }
+.rope.once, #b-lines.once { box-shadow: 0 0 0 2px var(--signal), 0 0 18px rgba(255, 106, 42, 0.65); animation: oncep 0.9s ease-in-out infinite; } @keyframes oncep { 50% { box-shadow: 0 0 0 3px var(--signal), 0 0 26px rgba(255, 106, 42, 0.95); } }
 .rope.hl { box-shadow: 0 0 0 2px var(--signal), 0 0 18px rgba(255, 106, 42, 0.6); }
 .rope.auto .rt { opacity: 0.55; }
 /* eğitim: hedef çizgisi, yön okları, kilitli halatlar */
@@ -212,7 +249,7 @@ body.guide .rope:not(.hl) { opacity: 0.3; } body.guide .rope:not(.hl) .rt { filt
 @keyframes trr { 0% { left: 56%; opacity: 0; } 20% { opacity: 1; } 80% { opacity: 1; } 100% { left: 90%; opacity: 0; } }
 @keyframes tll { 0% { left: 40%; opacity: 0; } 20% { opacity: 1; } 80% { opacity: 1; } 100% { left: 6%; opacity: 0; } }
 #action.hl { animation: pulse 1.1s ease-in-out infinite; }
-#dialwrap.spot #dial { border-radius: 50%; animation: pulse 1.1s ease-in-out infinite; }
+#dialwrap.spot #dial { border-radius: 50%; animation: pulse 1.1s ease-in-out infinite; } #inst.spot #spd { border-radius: 14px; animation: pulse 1.1s ease-in-out infinite; }
 @keyframes pulse { 0%, 100% { box-shadow: 0 0 0 0 rgba(255, 106, 42, 0.85); } 50% { box-shadow: 0 0 0 9px rgba(255, 106, 42, 0); } }
 #swipe { position: absolute; left: 50%; top: 52%; width: 46px; height: 46px; margin: -23px 0 0 -23px; border-radius: 50%; border: 3px solid var(--paper); background: rgba(243, 239, 229, 0.22); box-shadow: 0 0 0 2px rgba(0, 0, 0, 0.35); pointer-events: none; display: none; animation: swipe 1.9s ease-in-out infinite; }
 body.cam-hint #swipe { display: block; }
@@ -231,6 +268,7 @@ body.cam-hint #swipe { display: block; }
 </style>
 <div id="trim" class="sh"><span>ANA</span><b id="tr-m">—</b><span>FLOK</span><b id="tr-j">—</b><span>TORBA</span><b id="tr-d">—</b><span>BURK.</span><b id="tr-t">—</b></div>
 <button class="tb" id="b-lines" aria-expanded="false">Halatlar</button>
+<div id="motor"><div id="mt-kol" role="slider" aria-label="Gaz kolu" aria-orientation="vertical" aria-valuemin="-100" aria-valuemax="100" aria-valuenow="0" tabindex="0"><span>İLERİ</span><span>GERİ</span><i id="mt-top"></i></div><div class="mt-yan sh"><b id="mt-d">Boşta</b><small id="mt-rpm"></small><button class="tb" id="mt-dur">Durdur</button></div></div>
 <div id="drawer"><div class="scr" id="drawer-scr"></div></div>
 <div id="ctl">
   <div id="tiller" role="slider" aria-label="Dümen" aria-valuemin="-100" aria-valuemax="100" aria-valuenow="0" tabindex="0"><span class="cap">İSKELE</span><span class="cap r">SANCAK</span><span id="t-crew"><i>DÜMEN</i><i>EKİPTE</i></span><div id="t-arr"></div><div id="t-rud"></div><div id="t-knob"></div></div>
@@ -281,7 +319,7 @@ body.cam-hint #swipe { display: block; }
 #start .go button { text-align: left; padding: 10px 13px; border-radius: 10px; border: 1px solid var(--line); background: rgba(243, 239, 229, 0.07); }
 #start .go button b { display: block; font-family: var(--inst); font-size: 20px; font-weight: 600; letter-spacing: 0.5px; } #start .go button small { display: block; font-size: 13px; line-height: 1.25; color: var(--dim); margin-top: 1px; }
 #start .go button.pri { background: var(--signal); border-color: var(--signal); color: #1b0d05; } #start .go button.pri small { color: rgba(27, 13, 5, 0.75); }
-#start .go button:disabled { opacity: 0.45; } #st-resume { grid-column: 1 / -1; border-color: var(--signal) !important; }
+#start .go button:disabled { opacity: 0.45; } #st-resume, #st-gorev { grid-column: 1 / -1; } #st-resume { border-color: var(--signal) !important; }
 #start .opts { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; margin-top: 10px; font-family: var(--inst); font-size: 15px; color: var(--dim); letter-spacing: 0.6px; }
 #load-step { font-family: var(--inst); font-size: 15px; letter-spacing: 0.8px; color: var(--dim); min-height: 20px; margin-top: 8px; } body.ready #load-step { display: none; }
 #load-step.err { color: #ffb38f; }
@@ -297,7 +335,8 @@ body.photo #photo-exit { display: block; }
   /* yatay: yeke solda, ana şeritler sağda, çekmece ikisinin arasında aynı sırada */
   #spd { font-size: 46px; } #dial { width: 92px; height: 92px; } #lesson { top: calc(8px + var(--st)); left: calc(276px + var(--sl)); right: calc(62px + var(--sr)); max-width: none; margin: 0; }
   body.lesson-on #dialwrap { left: calc(172px + var(--sl)); transform: none; }
-  #l-do { font-size: 18px; margin-top: 4px; } #lesson p { font-size: 13.5px; line-height: 1.28; margin-top: 2px; } #lesson .lrow { margin-top: 3px; min-height: 0; } #lesson .lbar { margin-top: 4px; }
+  #l-do { font-size: 18px; margin-top: 4px; } #lesson p { font-size: 14px; line-height: 1.28; margin-top: 2px; } #l-fig svg { max-height: 132px; } #lesson .lrow { margin-top: 3px; min-height: 0; } #lesson .lbar { margin-top: 4px; }
+  #gorev { top: calc(8px + var(--st)); right: calc(168px + var(--sr)); width: 250px; } #motor { bottom: calc(80px + var(--sb)); } #mt-kol { height: 112px; }
   .rope .rt { height: 84px; } #tiller { height: 64px; max-width: 236px; } #strips { margin-left: auto; }
   #b-lines { bottom: calc(160px + var(--sb)); right: calc(62px + var(--sr)); } #action { bottom: calc(160px + var(--sb)); }
   #lab-cap { left: calc(50% - 150px); top: calc(12px + var(--st)); }
@@ -325,6 +364,7 @@ body.photo #photo-exit { display: block; }
   <div id="d-list"></div>
   <div class="lrow" style="margin-top:12px"><button class="tb pri" data-close="dersler">Derse dön</button><button class="tb" id="l-skip">Eğitimi kapat</button></div>
 </div>
+<div class="sheet" id="g-defter" role="dialog" aria-label="Seyir defteri"><h3>Seyir defteri</h3><div></div><button class="tb" id="g-kapat">Kapat</button></div>
 <div class="sheet" id="crew" role="dialog" aria-label="Mürettebat">
   <h3>Mürettebat</h3>
   <dl class="ekipd" id="cr-ekip"></dl>
@@ -334,7 +374,7 @@ body.photo #photo-exit { display: block; }
   <button class="tg" id="cr-tune"><span class="sw"></span><span><b>İnce ayar mürettebatta</b><small>Pupa palangası, kıç ıstralya, alt yaka, kaningam ve arabayı rüzgâra göre ayarlar.</small></span></button>
   <button class="tg" id="cr-main"><span class="sw"></span><span><b>Ana ıskotalar mürettebatta</b><small>İskele ve sancak ana ıskotayı birlikte kullanır, yelkeni en iyi açıda tutar, kavançada bumbayı ortaya alır.</small></span></button>
   <h4>Komutlar</h4>
-  <div class="chips"><button class="chip" data-crew="hoist">Yelkenleri bas</button><button class="chip" data-crew="balon" id="cr-bas">Balonu bas</button><button class="chip" data-crew="balonKavanca" id="cr-kav">Balonla kavança</button><button class="chip" data-crew="balonDonat" id="cr-hazir">Balonu donat</button><button class="chip" data-crew="ayi" id="cr-ayi">Ayı bacağı yap</button><button class="chip" data-crew="gonder" id="cr-gonder">Gönderi tak</button><button class="chip" data-crew="onleyici" id="cr-on">Bumba önleyici bağla</button><button class="chip" data-crew="eglen" id="cr-eglen">Eğlen (tekneyi durdur)</button><button class="chip" data-crew="reef1">1. camadan vur</button><button class="chip" data-crew="reef2">2. camadan vur</button><button class="chip" data-crew="shake">Camadanı çöz</button><button class="chip" data-crew="douse">Yelkenleri indir</button></div>
+  <div class="chips"><button class="chip" id="cr-motor">Motoru çalıştır</button><button class="chip" data-crew="hoist">Yelkenleri bas</button><button class="chip" data-crew="balon" id="cr-bas">Balonu bas</button><button class="chip" data-crew="balonKavanca" id="cr-kav">Balonla kavança</button><button class="chip" data-crew="balonDonat" id="cr-hazir">Balonu donat</button><button class="chip" data-crew="ayi" id="cr-ayi">Ayı bacağı yap</button><button class="chip" data-crew="gonder" id="cr-gonder">Gönderi tak</button><button class="chip" data-crew="onleyici" id="cr-on">Bumba önleyici bağla</button><button class="chip" data-crew="eglen" id="cr-eglen">Eğlen (tekneyi durdur)</button><button class="chip" data-crew="reef1">1. camadan vur</button><button class="chip" data-crew="reef2">2. camadan vur</button><button class="chip" data-crew="shake">Camadanı çöz</button><button class="chip" data-crew="douse">Yelkenleri indir</button></div>
   <p class="note">Bir halatı elle çektiğinde o iş mürettebattan sana geçer; buradan geri verebilirsin.</p>
   <div class="lrow" style="margin-top:12px"><button class="tb pri" data-close="crew">Tamam</button></div>
 </div>
@@ -365,29 +405,20 @@ body.photo #photo-exit { display: block; }
     <p class="note" id="s-best"></p>
   </div>
   <div class="pane" id="p-sozluk">
-    <dl class="gl">
-      <dt>Mandar</dt><dd>Yelkeni direğe çeken halat. Çek: yelken basılır. Laşka: iner.</dd>
-      <dt>Iskota</dt><dd>Yelkenin açısını tutan halat. Kas: yelken içeri gelir. Laşka: açılır.</dd>
-      <dt>Sarma halatı</dt><dd>Floku baş ıstralyaya sarar. Laşka edip ıskotayı alınca flok açılır.</dd>
-      <dt>Bumba baskısı</dt><dd>Bumbayı aşağı tutar; ıskota laşkayken güngörmezin burkulmasını o belirler.</dd>
-      <dt>Kıç ıstralya</dt><dd>Gerilince direk eğilir, ana yelken düzleşir, baş ıstralya gerilir. Sert havada kas.</dd>
-      <dt>Altabaşo gergisi</dt><dd>Yelkenin alt torbasını ayarlar. Hafif havada bol, sert havada gergin.</dd>
-      <dt>Kaningam</dt><dd>Orsa yakasını gerer, torbayı öne çeker.</dd>
-      <dt>Iskota arabası</dt><dd>Bumbanın çekildiği noktayı bordaya kaydırır. Sağanakta rüzgâraltına indir.</dd>
-      <dt>Camadan</dt><dd>Yelken küçültme. Iskota ve baskı laşka, mandar işarete, camadan halatı kas, mandar sık.</dd>
-      <dt>Kurdele</dt><dd>Yelkendeki iplikler. İkisi de düz akıyorsa trim doğru. Rüzgârüstündeki kalkıyorsa kas, rüzgâraltındaki düşüyorsa laşka.</dd>
-      <dt>Faça</dt><dd>Yelkenin ters taraftan dolması. Şamandıradan ayrılırken flok bilerek faça tutulur.</dd>
-    </dl>
+    <p class="note" style="margin-top:2px">Bir halatın ne işe yaradığını görmek için seyirde şeridinin adına dokun.</p>
+    <dl class="gl" id="sz-liste"></dl>
   </div>
   <p class="note" id="m-ver" hidden></p>
   <div class="lrow" style="margin-top:14px"><button class="tb pri" data-close="menu">Kapat</button></div>
 </div>
+<div class="sheet" id="halatk" role="dialog" aria-label="Halat kartı"><h3 id="hk-ad"></h3><div class="hkf" id="hk-fig"></div><dl class="hk" id="hk-dl"></dl><div class="lrow" style="margin-top:14px"><button class="tb pri" data-close="halatk">Kapat</button><button class="tb" id="hk-ders">Dersini aç</button></div></div>
+<div id="sozcuk" role="dialog" aria-live="polite"><b></b><p></p><small>Kapatmak için dokun</small></div>
 <div id="chart" role="dialog" aria-label="Harita" hidden>
   <canvas id="chart-cv" aria-label="Saronik Körfezi haritası"></canvas>
   <div id="chart-top"><div id="chart-pos" class="sh"></div><button class="tb pri" id="chart-x">Kapat</button></div>
   <div id="chart-zoom"><button class="ib" id="chart-in" aria-label="Yakınlaş">+</button><button class="ib" id="chart-out" aria-label="Uzaklaş">−</button></div>
   <div id="chart-bot">
-    <div id="chart-nav"></div>
+    <div id="chart-nav"></div><button class="tb pri" id="g-kes" hidden>Güverteye dön</button>
     <div class="chips" id="chart-dest"></div>
     <div class="lrow"><button class="tb" id="chart-me">Tekneyi ortala</button><button class="tb" id="chart-all">Tüm körfez</button></div>
     <p id="chart-src"></p>
@@ -408,6 +439,7 @@ body.photo #photo-exit { display: block; }
         <button data-start="devam" id="st-resume" hidden disabled><b>Seyre devam et</b><small id="st-resume-txt"></small></button>
         <button class="pri" data-start="egitim" disabled><b>Eğitimle başla</b><small id="st-egitim-txt">20 kısa ders: her halat için ayrı, her adımda tek iş.</small></button>
         <button data-start="seyir" disabled><b>Seyre başla</b><small>Yelkenler basılı, ince ayar mürettebatta.</small></button>
+        <button data-start="gorev" id="st-gorev" disabled hidden><b>Görev: Pire'den Hydra'ya</b><small>37 mil. Motorla Zea'dan çık, yelken bas, Tselevinia geçidi, Hydra limanı.</small></button>
         <button data-start="tam" disabled><b>Tam elle</b><small>Şamandıradan, bütün halatlar sende.</small></button>
       </div>
       <div class="opts"><span>Dümen</span><span class="chips" id="st-tiller"><button class="chip" data-v="simit">Simit</button><button class="chip" data-v="yeke">Yeke</button></span></div>

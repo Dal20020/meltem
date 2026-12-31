@@ -62,13 +62,17 @@ export function createLandmarks(geo, scene) {
     const tgt = Math.max(2, L.odak - L.boy), p = seat(L.x, L.z, tgt, L.sinif === 'liman' ? 0 : clamp(tgt * 5, 150, 700)); L.x = p[0]; L.z = p[1];      // yüksekteki fener burnun gerisindeki tepededir
     const g = ground(L.x, L.z) - 0.6, wide = clamp(L.boy * 0.32, 2.2, 4.4), hT = L.boy - 2.3, parts = L.krenk.split('-');
     const wall = COL[parts[0]], flag = parts[0] === 'taş' ? 3 : 2, band = parts[1] ? COL[parts[1]] : null;
-    if (L.kule === 'kare') box(L.x, g, L.z, wide, hT + 0.6, wide, 0.4, wall, flag);
+    if (L.kule === 'kafes') {      // çelik kafes kule: dört ayak, üç kuşak, güneş paneli
+      const w2 = 1.05; for (const [i, j] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) box(L.x + i * w2, g, L.z + j * w2, 0.13, hT + 0.6, 0.13, 0, wall, 2);
+      for (let k = 0; k < 4; k++) { const y = g + 0.7 + k * (hT - 0.4) / 3; for (const [i, j, a, b] of [[0, -1, 2.1, 0.09], [0, 1, 2.1, 0.09], [-1, 0, 0.09, 2.1], [1, 0, 0.09, 2.1]]) box(L.x + i * w2, y, L.z + j * w2, a, 0.09, b, 0, wall, 2); }
+      box(L.x, g - 0.5, L.z, 3.4, 0.9, 3.4, 0, [0.52, 0.5, 0.46], 2); box(L.x + 0.9, g + hT * 0.55, L.z + 1.2, 1.2, 0.9, 0.08, 0, [0.03, 0.04, 0.08], 2);
+    } else if (L.kule === 'kare') box(L.x, g, L.z, wide, hT + 0.6, wide, 0.4, wall, flag);
     else if (band) { cyl(L.x, g, L.z, wide, hT * 0.42 + 0.6, wall, flag); cyl(L.x, g + hT * 0.42 + 0.6, L.z, wide, hT * 0.2, band, 2); cyl(L.x, g + hT * 0.62 + 0.6, L.z, wide, hT * 0.38, wall, flag); }
     else cyl(L.x, g, L.z, wide, hT + 0.6, wall, flag);
-    cyl(L.x, g + hT + 0.6, L.z, wide * 1.38, 0.3, COL.koyu, 2);                                            // gezinti balkonu
+    if (L.kule !== 'kafes') cyl(L.x, g + hT + 0.6, L.z, wide * 1.38, 0.3, COL.koyu, 2);                                            // gezinti balkonu
     cyl(L.x, g + hT + 0.9, L.z, wide * 0.66, 1.6, COL.koyu, 5, -wide * 0.36, COL[L.kubbe] || COL.beyaz);   // fener odası (cam) ve kubbe
     if (L.ev) { const a = hash1(L.x) * 6.28, ex = L.x + Math.sin(a) * 7.5, ez = L.z + Math.cos(a) * 7.5; box(ex, Math.min(g, ground(ex, ez) - 0.8), ez, 11, 4.6 + Math.max(0, g - ground(ex, ez) + 0.8), 7, a, wall, flag === 3 ? 3 : 0, 1.3); }
-    const range = L.sinif === 'liman' ? 6 * NM : Math.min(24, 2.08 * (Math.sqrt(L.odak) + Math.sqrt(2.5))) * NM;       // coğrafi görünürlük (göz 2,5 m)
+    const range = L.menzil ? L.menzil * NM : L.sinif === 'liman' ? 6 * NM : Math.min(24, 2.08 * (Math.sqrt(L.odak) + Math.sqrt(2.5))) * NM;       // coğrafi görünürlük (göz 2,5 m)
     lamps.push({ L, x: L.x, y: g + hT + 1.7, z: L.z, rgb: LIGHT_RGB[L.renk] || LIGHT_RGB.W, range, phase: hash1(L.x + L.z) * L.per, power: L.sinif === 'liman' ? 0.35 : 1 });
     L.y = g + hT + 1.7;
   }

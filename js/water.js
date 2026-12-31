@@ -5,6 +5,7 @@ import { THREE, U, uni, pick, FS_VERT } from './lib.js';
 import { OCEAN_VERT_GLSL, OCEAN_FRAG_GLSL, OCEAN_COMP_GLSL, OC_UNIS } from './waves.js';
 import { RT_GLSL, RT_UNIS } from './rt.js';
 import { SHORE_GLSL, REL_L } from './relief.js';
+import { GEMI_GLSL } from './gemiler.js';
 
 const NA = 176, NR = 448, R0 = 4.0, RK = 8.41;
 
@@ -36,6 +37,7 @@ uniform vec2 uGustOff, uWindVec, uWakeOrigin, uCloudWind;
 uniform sampler2D uEnvTex, uNoiseTex, uFoamTex, uGustTex, uWakeTex, uGeoTex, uGeoNrm;
 uniform vec4 uGeoUV; uniform vec2 uPA[9];
 ${SHORE_GLSL}
+${GEMI_GLSL}
 uniform vec4 uPLPos[6]; uniform vec3 uPLCol[6];
 varying vec3 vP0; varying vec3 vWorld;
 const float PI = 3.14159265;
@@ -121,7 +123,7 @@ void main() {
   // Dalgalar: dört ölçekteki dalga alanlarından eğim, sıkışma ve pikselin altında kalan dalgaların eğim varyansı.
   // Uzaklaştıkça dokular kendiliğinden süzülür: seçilemeyen dalgalar eğim olmaktan çıkar, yüzeyin pürüzüne (parlamanın genişliğine) döner.
   vec4 oc = ocWaves(p, gk * calm * uNormalOn, att);
-  vec2 slope = oc.xy;
+  vec2 slope = oc.xy; vec3 gi = gemiIzi(p, texture(uNoiseTex, p * 0.031 + uPA[5]).g); slope += gi.yz * (1.0 - smoothstep(0.8, 3.5, fp)) * uNormalOn;      // geçen gemilerin izi (js/gemiler.js)
   float pinch = oc.z, h = vWorld.y;
   float mss = oc.w + uCapMss * gk * gk * calm * calm + wk * wk * 0.03 + (1.0 - uNormalOn) * 0.02;
 
@@ -181,9 +183,16 @@ void main() {
     float band = smoothstep(0.55, 0.95, sin(sdw * 0.9 - uTime * 1.1 + sn * 7.0) * 0.5 + 0.5);
     shore = exp(-max(sdw, 0.0) / (3.0 + 7.0 * clamp(uHs, 0.1, 1.6))) * (0.35 + 0.65 * band) * clamp(0.35 + uHs, 0.0, 1.0) + smoothstep(2.5, 0.0, sdw);
   }
+  // Sığda kırılan dalga: dalga, yüksekliği su derinliğine yaklaşınca dikleşip kırılır (kırılma ölçütü H ≈ 0,8 d). Resif ve batık kaya
+  // bununla belli olur: üstünde beyaz su yanıp söner. Kırılan suyun içi hava kabarcıklıdır.
+  float kir = 0.0;
+  if (depth < 8.0 && dist < 2500.0) {
+    float Hy = uHs * mix(0.22, 1.0, smoothstep(8.0, 260.0, textureLod(uGeoTex, p * uGeoUV.z + uGeoUV.xy, 0.0).g)), q = depth / max(Hy * 1.15, 0.05), tep = smoothstep(-0.05, 0.75, h / max(Hy, 0.08));      // koyda ve kıyı ardında dalga küçülür
+    kir = smoothstep(2.3, 0.8, q) * (0.12 + 0.88 * tep) * smoothstep(0.05, 0.22, Hy); shore = max(shore, kir * 0.96);
+  }
   vec3 Ein = uKeyColor * max(uKeyDir.y, 0.0) * shBody + uSkyAmb * PI * 0.62 * ao;
   vec3 alb = mix(uWaterAlb, uShallowAlb, shallow * shallow * 0.35);
-  alb = mix(alb, vec3(0.030, 0.150, 0.155), clamp(wk * 0.75 + dCap * 0.5, 0.0, 1.0));          // dümen suyu ve kırılan tepe: hava kabarcıklı su açık turkuaz
+  alb = mix(alb, vec3(0.030, 0.150, 0.155), clamp(wk * 0.75 + dCap * 0.5 + kir * 0.55 + gi.x * 0.5, 0.0, 1.0));          // dümen suyu ve kırılan tepe: hava kabarcıklı su açık turkuaz
   vec3 body = alb * Ein * 0.3183;
   // Sığda dip görünür: kum, taş ve deniz çayırı. Işık suya iner ve göze döner; su önce kırmızıyı yutar, kum üstü turkuaz olur.
   // Dalgalar mercek gibidir: dipte ışık ağı dolaşır.
@@ -246,7 +255,7 @@ void main() {
   // dantel dokusunun türevleri dalın dışında alınır (dalın içinde tanımsızdır: köpük kenarında yanlış kademe seçilir)
   vec2 fuvA = pw * vec2(0.13, 0.30) + uPA[7], fuvB = pw * vec2(0.55, 0.95) + 0.3 + uPA[8];
   vec4 fdA = vec4(dFdx(fuvA), dFdy(fuvA)), fdB = vec4(dFdx(fuvB), dFdy(fuvB));
-  float dens = 1.0 - (1.0 - dCap) * (1.0 - dWake) * (1.0 - min(hullFoam, 0.85)) * (1.0 - min(shore * 0.9, 0.9)) * (1.0 - streak);
+  float dens = 1.0 - (1.0 - dCap) * (1.0 - dWake) * (1.0 - min(hullFoam, 0.85)) * (1.0 - min(shore * 0.9, 0.9)) * (1.0 - streak) * (1.0 - gi.x * 0.88);
   if (dens > 0.01) {
     // dantel dokusu: iki ölçek, rüzgâr boyunca uzamış (köpük rüzgârla şeritlenir)
     float ft = textureGrad(uFoamTex, fuvA, fdA.xy, fdA.zw).r * 0.6 + textureGrad(uFoamTex, fuvB, fdB.xy, fdB.zw).g * 0.4;
@@ -329,7 +338,7 @@ export function createWater(renderer) {
   const mat = new THREE.ShaderMaterial({
     uniforms: pick('uGridOrigin', 'uGridYaw', 'uGridHalf', 'uGridSpace', 'uTime', ...OC_UNIS, 'uNight', 'uHs', 'uCapMss', 'uFoamJ',
       'uGustScale', 'uGustOff', 'uWindVec', 'uWindKn', 'uWakeOrigin', 'uWakeSize', 'uBoatSpeed', 'uReflOn', 'uNormalOn', 'uPBROn', 'uTexOn', 'uCloud', 'uCloudK', 'uCloudWind',
-      'uKeyDir', 'uKeyColor', 'uSkyAmb', 'uWaterAlb', 'uShallowAlb', 'uEnvTex', 'uNoiseTex', 'uFoamTex', 'uGustTex', 'uWakeTex', 'uGeoTex', 'uGeoNrm', 'uGeoUV', 'uRelTex', 'uRelO', 'uPA', 'uPLPos', 'uPLCol', 'uOccTex', 'uOccUV', 'uEkran', 'uEkranVP', 'uEkranOn', ...RT_UNIS),
+      'uKeyDir', 'uKeyColor', 'uSkyAmb', 'uWaterAlb', 'uShallowAlb', 'uEnvTex', 'uNoiseTex', 'uFoamTex', 'uGustTex', 'uWakeTex', 'uGeoTex', 'uGeoNrm', 'uGeoUV', 'uRelTex', 'uRelO', 'uGmA', 'uGmB', 'uPA', 'uPLPos', 'uPLCol', 'uOccTex', 'uOccUV', 'uEkran', 'uEkranVP', 'uEkranOn', ...RT_UNIS),
     vertexShader: VERT, fragmentShader: FRAG, side: THREE.DoubleSide,
   });
   const mesh = new THREE.Mesh(geo, mat);

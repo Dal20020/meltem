@@ -63,7 +63,7 @@ export function createShore(geo, scene, shapes) {
   let cx = 1e12, cz = 1e12, ox = 0, oz = 0, job = null, total = 0; const o = [0, 0, 0], cell = geo.cell, SUB = 22, st = cell / SUB;
   function start(x, z) {
     cx = x; cz = z; const q = [], i0 = Math.floor((x - R - geo.x0) / cell), i1 = Math.floor((x + R - geo.x0) / cell), j0 = Math.floor((z - R - geo.z0) / cell), j1 = Math.floor((z + R - geo.z0) / cell);
-    for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) { const X = geo.x0 + (i + 0.5) * cell, Z = geo.z0 + (j + 0.5) * cell; if (Math.hypot(X - x, Z - z) < R + 40 && geo.sd(X, Z) < 105 && (geo.sd(X, Z) > -105 || Math.hypot(X - x, Z - z) < 430)) q.push([i, j]); }
+    for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) { const X = geo.x0 + (i + 0.5) * cell, Z = geo.z0 + (j + 0.5) * cell; if (Math.hypot(X - x, Z - z) < R + 40 && geo.tehlike(X, Z) < 105 && (geo.sd(X, Z) > -105 || Math.hypot(X - x, Z - z) < 430)) q.push([i, j]); }
     for (const l of L) l.n = 0; job = { q, k: 0, ox: Math.round(x / 64) * 64, oz: Math.round(z / 64) * 64 };
   }
   const kt = [0, 0, 0, 0];

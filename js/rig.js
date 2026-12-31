@@ -167,6 +167,7 @@ export function createRig(model, scene) {
     back: [new Rope(root, M.rope.back, 0.005, 2), new Rope(root, M.rope.back, 0.005, 2)],
     balP: new Rope(root, M.rope.balP, 0.006, 24), balS: new Rope(root, M.rope.balS, 0.006, 24), balH: new Rope(root, M.rope.halyard, 0.005, 2), tackR: new Rope(root, M.rope.back, 0.005, 3),
     dirMandar: new Rope(root, M.rope.halyard, 0.005, 5),      // mandarın direkten çıkıp direk dibine inen dış parçası: ekip burada asılır
+    balanc: new Rope(root, M.rope.back, 0.0035, 12),      // balançina: direk tepesinden bumba cundasına
     furl: new Rope(root, M.rope.furl, 0.004, 12), trav: new Rope(root, M.rope.trav, 0.004, 4),
     moor: new Rope(scene, M.rope.plain, 0.009, 12),
   };
@@ -209,6 +210,7 @@ export function createRig(model, scene) {
       for (let i = 0; i < SEG; i++) { const a = (k * (SEG + 1) + i) * 2; idx.push(a, a + 1, a + 2, a + 1, a + 3, a + 2); } });
     ttGeo.setAttribute('color', new THREE.BufferAttribute(col, 3)); ttGeo.setIndex(idx); }
   const ttMat = new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.DoubleSide });
+  // ince kumaş: ışığı iki yandan alır, kendisi ışımaz (gece ay ve güverte ışığı kadar görünür)
   ttMat.onBeforeCompile = (sh) => { sh.uniforms.uSkyAmb = U.uSkyAmb; sh.uniforms.uKeyColor = U.uKeyColor; sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nuniform vec3 uSkyAmb, uKeyColor;').replace('#include <opaque_fragment>', '#include <opaque_fragment>\n  gl_FragColor.rgb *= (uSkyAmb * 2.8 + uKeyColor * 0.55) * 0.26; gl_FragColor.a = 1.0;'); };
   const tt = new THREE.Mesh(ttGeo, ttMat); tt.frustumCulled = false; root.add(tt);
 
@@ -285,6 +287,9 @@ export function createRig(model, scene) {
       // bumba önleyicisi: bumba cundasından başa, oradan küpeşte boyunca havuzluğa
       R.prev.mesh.visible = Ln.preventer > 0.05 && mainUp;
       if (R.prev.mesh.visible) { const y = Ln.preventer > 0.5 ? s.prevYan : lee, e = boomPt(RIG.boomLen * 0.86, -0.06, tmp), q = (u) => [y * (halfBeam(u) - 0.10), sheerY(u) + 0.05, zOfS(u)], gv = (1 - Ln.preventer) * 0.6; let n = R.prev.sag(0, 7, [e[0], e[1], e[2]], q(0.86), 0.04 + gv, deckFloor); if (tut.preventer) { const w = [y * (halfBeam(0.66) - 0.10), sheerY(0.66) + 0.05, zOfS(0.66)]; n = R.prev.sag(n - 1, 4, q(0.86), w, 0.01, deckFloor); for (const e of tut.preventer) R.prev.setP(n++, e); } else { n = R.prev.sag(n - 1, 4, q(0.86), q(0.55), 0.01, deckFloor); n = R.prev.sag(n - 1, 4, q(0.55), q(0.26), 0.01, deckFloor); } R.prev.commit(n); }
+      // balançina: yelken inikken bumbayı taşır (gergin); yelken basılıyken laçkadır, güngörmezin arkasında rüzgâraltına sarkar
+      R.balanc.mesh.visible = !!BOAT.balanc;
+      if (BOAT.balanc) { const e = boomPt(RIG.boomLen - 0.03, 0.05, tmp), top = [RIG.mastTop[0], RIG.mastTop[1] - 0.03, RIG.mastTop[2] + 0.07], bos = clamp(1 - Ln.balanc * 1.5, 0, 1), sag = 0.02 + bos * 0.55, yel = mainUp ? clamp(s.aws / 9, 0, 1) * bos : 0, yy = lee, B2 = R.balanc; for (let k = 0; k < 12; k++) { const u = k / 11, q = 4 * u * (1 - u); B2.set(k, lerp(top[0], e[0], u) + yy * q * (0.10 + 0.34 * yel) * bos + Math.sin(t * 5.1 + u * 7) * 0.03 * q * yel, lerp(top[1], e[1], u) - q * sag * 0.35, lerp(top[2], e[2], u) + q * sag * (0.75 + 0.2 * yel)); } B2.commit(12); const m = L('balanc'); m[0] = B2.pts[7][0]; m[1] = B2.pts[7][1]; m[2] = B2.pts[7][2]; }
       // bumba baskısı
       const vb = boomPt(RIG.vangBoom, -0.07, L('vangBoom')), vm = cp(L('vangMast'), [0, RIG.mastFoot[1] + 0.14, RIG.mastFoot[2] + 0.09]);
       for (let k = 0; k < 2; k++) { const o = (k - 0.5) * 0.03; R.vang[k].set(0, vb[0] + o, vb[1], vb[2]); R.vang[k].set(1, vm[0] + o, vm[1], vm[2]); R.vang[k].commit(2); }
@@ -407,11 +412,11 @@ export function createRig(model, scene) {
     },
   };
   const HL = { mainSheet: [...R.anaP, R.anaKP, ...R.anaS, R.anaKS], mainP: [...R.anaP, R.anaKP], mainS: [...R.anaS, R.anaKS], preventer: [R.prev], balMandar: [R.balH], balP: [R.balP], balS: [R.balS], gonUst: [R.gUst], gonAlt: [R.gAlt], tack: [R.tackR], vang: R.vang, jibP: [R.jibP], jibS: [R.jibS], halyard: [R.halUp, R.halDeck], reef1: [R.reef1], reef2: [R.reef2],
-    cunningham: [R.cunn], outhaul: [R.out], backstay: R.back, furl: [R.furl], traveler: [R.trav], moor: [R.moor] };
+    cunningham: [R.cunn], outhaul: [R.out], backstay: R.back, furl: [R.furl], traveler: [R.trav], moor: [R.moor], balanc: [R.balanc] };
   let hlSig = '';
   const STATIC = {
     mast: RIG.mp(0.6), spreader: [0.5, RIG.mp(0.47)[1], RIG.mp(0.47)[2] + 0.1], forestay: RIG.fs(0.5), backstay: [0, 6.2, 1.6], shroud: [0.95, 3.4, -0.6],
-    winch: [RIG.winch[0], RIG.winch[1] + 0.12, RIG.winch[2]], clutch: [-RIG.clutch[0], RIG.clutch[1] + 0.08, RIG.clutch[2]], traveler: [0.3, RIG.travY, RIG.travZ], tiller: [0, 1.12, 2.2], keel: [0, -0.9, -0.2], rudder: [0, -0.5, 3.0],
+    winch: [RIG.winch[0], RIG.winch[1] + 0.12, RIG.winch[2]], clutch: [-RIG.clutch[0], RIG.clutch[1] + 0.08, RIG.clutch[2]], traveler: [0.3, RIG.travY, RIG.travZ], tiller: [0, 1.12, 2.2], havuz: [0, 0.72, 1.25], keel: [0, -0.9, -0.2], rudder: [0, -0.5, 3.0],
     pulpit: [0, 1.6, -3.9], stanchion: [1.1, 1.25, 0.2], jibCar: [RIG.jibCar[0], RIG.jibCar[1] + 0.06, RIG.jibCar[2]], halyardDeck: [0.3, deckFloor(0.3, -0.4) + 0.05, -0.4], furlDrum: [0, RIG.jibTack[1] - 0.08, RIG.jibTack[2] - 0.02],
     boomMid: [0, RIG.goose[1], RIG.goose[2] + 1.6], mainMid: [0.2, 5.5, 0.2], jibMid: [0.2, 4.2, -2.6], windex: [0, RIG.mastTop[1] + 0.25, RIG.mastTop[2] - 0.3], backTackle: [0, 1.5, 3.44],
   };

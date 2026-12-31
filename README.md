@@ -4,6 +4,18 @@ Boreas, Yunancada poyraz demek. Depo ve site adresi eski adıyla (`meltem`) kal�
 
 Telefonda oynanan üç boyutlu yelkenli simülatörü. Saronik Körfezi'nde, Pire açığından başlar; Egina, Poros, Hydra, Spetses gerçek yerlerinde. 5,5 m'den 15,2 m'ye on yelkenli: mandar, iki ana ıskota, iki flok ıskotası, pupa palangası, kıç ıstralya, camadan… her halat parmakla çekilir. Başında adım adım yelken eğitimi var (7,6 m'lik eğitim teknesiyle).
 
+## Değişmez istekler
+
+Her sürümde önce bunlara bakılır; sahibi bir daha söylemek zorunda kalmamalı.
+
+- Görüntü canlı çekilmiş video gibi olacak: en yüksek grafik, optik, ışık. iPhone'da hazır bulunmayan teknik (DLSS, ışın ve yol izleme) taklit edilerek kurulur, güncel tutulur. Her sürümde o an en yapay duran şey bulunup düzeltilir.
+- Her şey gerçek hayattaki gibi ve mantıklı: halatların işlevi, sırası, yükü; rüzgâr, deniz, tekne fiziği; adaların kayası, bitkisi, evi, sokağı; kayalıklar ve hava.
+- Ekip gerçek insandır: emri alınca kalkar, halatın başına gider, insan hızında çalışır; sayısı teknenin boyuna göredir ve iş yükü buna göre paylaşılır. Hareketleri insan hareketi olacak.
+- Bir halat çekilince karşısındaki laçka olur; sırası gelmeyen halat gelmez, nedeni yazar.
+- Eğitim, yelkeni hiç bilmeyen birinin anlayacağı ayrıntıda olacak.
+- Tekneler, gemiler, binalar özgün tasarım; gerçek marka ve birebir kopya yok.
+- Güncelleme telefona kendiliğinden gelir. iPhone 14'te akıcı çalışır.
+
 ## Telefona ekleme (iPhone)
 
 Sitenin adresini Safari'de aç → Paylaş → Ana Ekrana Ekle → Ekle. Simgeden tam ekran açılır; bir kez açıldıktan sonra internetsiz de çalışır. Yeni sürüm her açılışta sorulur ve kendiliğinden iner; açılış ekranında kaç MB indiği görünür. Yalnız değişen dosyalar iner, bağlantı koparsa inenler durur ve kaldığı yerden sürer. İnince açılış ekranındaysa oyun kendisi yenilenir, seyirdeyse "Güncelle" düğmesi çıkar.
@@ -126,6 +138,8 @@ On tekne, on ayrı tasarım (`js/boats.js`): gövde yapımı, güverte planı, k
 - Denizde seyreden dokuz tekne ve rıhtıma bağlı yelkenliler aynı on tasarımın hafif ağlarıdır (`js/yelkenliler.js`, `assets/tekneler.json`, `tekneler.webp`). Üretimi: `tools/assets/tekne_disari.py` ağları görüntüleyiciden alır, `tools/assets/tekne_lod.py` (Blender) seyreltir. Denizdekiler gece doğru dilimde doğru feneri gösterir, sert havada yelken küçültür, dalgada baş kıç vurur.
 
 ## Ekibin işi (`js/gemici.js`)
+- Sayı teknenin boyuna göredir (`kisi`, `boats.js`): 5,5 ve 6,5 m'de iki, 7,6 ve 8,6 m'de üç kişi; daha büyüklerde dört-yedi kişilik ekibin dördü çizilir. İş yükü boş ellere dağılır; öncelik koyverilecek halatta, sonra emirde, sonra komuttadır.
+- Hareket: güvertede 0,8 m/s, havuzlukta 0,95 m/s yürür, basamakta yavaşlar; oturan kişi önce öne eğilip kalkar. Ayakta çalışırken bel ve diz yükün altına girer. Boştayken gözlük, şapka düzeltir, elini siper eder, bir yeri gösterir; ötekiler gösterilen yere bakar.
 - Roller: dümenci; trimci (flok ve balon ıskotaları); başüstü (direkte mandar, gönder, balon torbası, camadan yakası, baş halatı); ana yelkenci (ana ıskotalar, araba, kıç ıstralya). Kamara üstündeki halatları o an boşta olan alır. İki kişilik teknede dümencinin dışındaki herkesin işini tek kişi yapar, ana ıskota dümencinin elindedir.
 - İş listesi her karede halatların kıpırtısından çıkar (`izle`): bir halat elle ya da ekipçe oynatılınca onun yanına biri gider. Halatın yük oranı 0,34'ü geçince kuyruk elle değil vinç koluyla alınır. Ekibin sürekli ince ayarı (`INCE`) kimseyi yerinden kaldırmaz.
 - Duruş: ellerin çalışacağı yer bellidir, gövde ona göre eğilir, çömelir ya da diz çöker (`govde`); durulacak nokta tekne kurulurken aranır (`durak`): erişim, oturak, simit, masa ve dümenci hesaba katılır. İş değişince eski duruşla yenisinin farkı eriyerek kapanır, el sıçramaz.
@@ -163,12 +177,26 @@ On tekne, on ayrı tasarım (`js/boats.js`): gövde yapımı, güverte planı, k
 - Ekip komutları: balonu bas / indir, balonla kavança, balonu donat. Elle kullanım için bütün halatları çekmecededir; balon basılıyken ana sırada flok yerine balon ıskotaları durur.
 - Sınama: `python3 tools/tests/t_balon.py ETİKET görünüşler` (`TEKNE=b104`, `ARAYUZ=1`).
 
+## Halatların mantığı (`js/halat.js`)
+
+- Karşı halat: aynı parçayı ters yöne çeken iki halattan yalnız biri yük taşır. Çekilen halat boşunu alıp gerilince öbürü koyverilir ve laçka olur. Çiftler: iki flok ıskotası, iki ana ıskota, bastonlu balonun iki ıskotası, pupa palangası ile balançina, gönderin üst ve alt baskısı, sarma halatı ile flok ıskotaları, ana ıskota ile bumba önleyici. Boşta duran ıskotanın boşunu almak karşıya dokunmaz.
+- Sıra: bir halat, başka bir halat boşlanmadan ya da kasılmadan gelmiyorsa `kisit()` nereye kadar geleceğini, nedenini ve önce ne yapılacağını (`coz`) döndürür. Örnek: ana ıskota ya da palanga kasılıyken mandar yelkeni tepeye çıkaramaz; balançina boşken yelken indirilmez; camadan halatı, mandar işarete inmeden gelmez. Şeritte kilit görünür, önce el atılacak halat parlar.
+- Yük: yelken kuvvetinden kilogram olarak hesaplanır (`yukKg`), bildirim satırında yazar. Yüklü halat vinçle ağır ağır gelir; sınırın üstünde hiç gelmez, önce yelken boşaltılır.
+- Emir: şeridi kaydırmak emirdir (`emirVer`); hedef kesik çizgiyle durur. Biri halatın başına gider (`s.elde(key)`), kilidi açar, halatı insan hızıyla çeker ya da boşlar. Bir kişi aynı anda tek halatla uğraşır; eli boş olan yoksa emir sırada bekler. `s.moral` (0-1) düşükse ekip geç kalkar, ağır çeker.
+- Süreler gerçek teknelerden: 10 m'lik teknede ana yelkeni elle basmak 15 saniye kadar, son karışlarla birlikte 25; floku açmak 3-5 saniye; camadan alışkın ekiple 45-90 saniye. Boş halat elle 1-1,5 m/s, vinçte yüke göre 0,17-0,05 m/s gelir.
+- Camadan sırası: ıskota ve palanga boş, balançina kas, mandar işaretin biraz altına, ön köşe boyunduruğa (`s.kanca`), mandar gergin, camadan halatı, balançina boş, ıskota, palanga.
+- Rüzgârda kalan tekneyi ekip kurtarır (`rkAdim`, main.js): flok faça, dümen geri giden tekneye göre ters, pruva açılınca flok yeni yanda.
+- Sınama: `node tools/tests/t_halat.mjs` (tarayıcısız; on teknede rastgele hareket, her engelin çözümü), `python3 tools/tests/t_emir.py b55,b76,…` (emir, ekip komutları, süreler).
+
 ## Eğitim
 
-Yirmi yedi kısa ders (`js/tutorial.js`); her biri tek bir halatı ya da tek bir manevrayı öğretir: ekran, mandar, sarma halatı, flok ıskotaları ve ayrılış, dümen, ana ıskota, iki ana ıskota, flok trimi, tramola, kavança, pupa ve ayı bacağı, balon (basmak, trim, kavança, indirmek, bastonlu balon), ıskota arabası, kıç ıstralya, alt yaka, kaningam, bumba baskısı, camadan vurmak, floku küçültmek, ikinci camadan, camadanı çözmek, şamandırayı almak, yelkeni indirmek.
+Otuz iki kısa ders (`js/tutorial.js`). İlk dördü hiç yelken bilmeyen içindir: teknenin parçaları, ekran, rüzgâr ve yönler, halatların nasıl çalıştığı. Sonra her ders tek bir halatı ya da tek bir manevrayı öğretir: mandar, sarma halatı, flok ıskotaları ve ayrılış, dümen, ana ıskota, iki ana ıskota, flok trimi, tramola, kavança, pupa ve ayı bacağı, balon (basmak, trim, kavança, indirmek, bastonlu balon), ıskota arabası, kıç ıstralya, alt yaka, kaningam, pupa palangası, camadan vurmak, floku küçültmek, ikinci camadan, camadanı çözmek, şamandırayı almak, yelkeni indirmek.
 
+- Bir halatın dersi hep aynı sırayla gider: şekil (ne işe yarar, `js/sekil.js`), halat kartı (işi, ne zaman kasılır, ne zaman boşlanır, yanlışsa ne olur, hangi halata bağlı; `HALAT`, `js/sozluk.js`), sonra elle yapılır.
+- Kartta geçen denizci kelimeleri altı çizilidir; dokununca sade açıklaması çıkar (`SOZLUK`). Liste Ayarlar › Sözlük'te de durur. Seyirde şeridin adına dokununca o halatın kartı açılır.
+- Soru kartları: yanlış seçilince açıklama çıkar, doğrusu seçilince ileri gidilir. Bilgi ve soru kartlarında geri dönülebilir. Hoparlör düğmesi kartı telefonun kendi Türkçe sesiyle okur.
 - Her adım tek bir iş ister ve tamamlandığını teknenin durumundan anlar. Kartta ne yapılacağı, altında neden yapıldığı ve o anki değer yazar.
-- Yönlendirme: yalnız gösterilen halatın şeridi yanar, üstünde yön oku (aşağı: kas, yukarı: laşka) ve hedef çizgisi durur; öbür halatlar ve dümen kilitlidir. Teknede o halat turuncu parlar, kamera ona bakar, adı yanında yazar.
+- Yönlendirme: yalnız gösterilen halatın şeridi yanar, üstünde yön oku (aşağı: kas, yukarı: boşla) ve hedef çizgisi durur; öbür halatlar ve dümen kilitlidir. Teknede o halat turuncu parlar, kamera ona bakar, adı yanında yazar.
 - Dümen derslerinin dışında dümeni mürettebat tutar (`G.pilot`); öbür halatlar da mürettebattadır. Öğrenci her adımda yalnız bir halatla uğraşır.
 - "Göster" adımı teknenin kendisine yaptırır. Dersler listesinden istenen derse geçilir; tekne o ders için hazır gelir (`G.place`). Bitirilen dersler telefonda saklanır.
 - Dersler sırayla yapılırsa tekne bir dersten ötekine yürüyerek geçer: mürettebat rotayı değiştirirken kart bekler. Kıyı yaklaşırsa tekne açık suya alınır; tekne durursa yeniden yol aldırılır.
@@ -189,8 +217,9 @@ Yirmi yedi kısa ders (`js/tutorial.js`); her biri tek bir halatı ya da tek bir
 ```
 ln -s "$(pwd)/tools/tests" /home/claude/sailtest
 MELTEM_ROOT="$(pwd)" python3 tools/tests/t_pwa.py      # kurulum, çevrimdışı, güncelleme
-MELTEM_ROOT="$(pwd)" python3 tools/tests/t_flow.py     # eğitim: yirmi dersin bütün adımları "Göster" işleviyle oynatılır (tek ders için: t_flow.py 7)
-MELTEM_ROOT="$(pwd)" python3 tools/tests/t_tut_touch.py  # eğitim: gerçek dokunuşla kilitler, oklar, Göster, Dersler listesi
+MELTEM_ROOT="$(pwd)" python3 tools/tests/t_flow.py     # eğitim: bütün derslerin bütün adımları "Göster" işleviyle oynatılır (tek ders için: t_flow.py 7)
+MELTEM_ROOT="$(pwd)" python3 tools/tests/t_tut_touch.py  # eğitim: gerçek dokunuşla kelimeler, sorular, halat kartı, kilitler, oklar, Göster, Dersler listesi
+MELTEM_ROOT="$(pwd)" python3 tools/tests/t_ders.py ETİKET parca:2 mandar:1   # ders kartlarının görüntüsü (ders kimliği:adım) ve taşma ölçüsü
 MELTEM_ROOT="$(pwd)" python3 tools/tests/t_tutshot.py "1:4,5:2"   # eğitim ekranlarının görüntüleri (ders:adım; kamera açıları için t_camshot.py)
 MELTEM_ROOT="$(pwd)" python3 tools/tests/t_ui.py       # dokunma ve menü etkileşimleri
 MELTEM_ROOT="$(pwd)" python3 tools/tests/t_touch.py    # ham dokunma hareketleri

@@ -263,15 +263,36 @@ def sapka(V, bas):
 
 
 def gozluk(V):
-    e = [V[14598:14670].mean(0), V[14670:14742].mean(0)]; v, f = [], []
+    """güneş gözlüğü: yüze göre kavisli iki cam, kalınlığı olan çerçeve, köprü, şakağa yaslanıp kulağın arkasına inen ince saplar"""
+    e = [V[14598:14670].mean(0), V[14670:14742].mean(0)]; v, f = [], []; y0, z0 = e[0][1], e[0][2]; G = V[:13380]
+    def sak(y, z):      # başın yan yüzü (kulak dışında)
+        s = G[(abs(G[:, 1] - y) < 0.10) & (abs(G[:, 2] - z) < 0.10) & (G[:, 0] > 0.3) & (G[:, 0] < 0.79)]; return s[:, 0].max() if len(s) else 0.70
+    on = lambda X, Y: z0 + 0.275 - 0.46 * max(0, abs(X) - 0.20) ** 1.45 - 0.16 * (Y - y0) ** 2      # camların oturduğu kavis
+    se = lambda b, w, h: (w * np.sign(np.cos(b)) * abs(np.cos(b)) ** 0.72, h * np.sign(np.sin(b)) * abs(np.sin(b)) ** 0.80)
     for c in e:
-        sg = np.sign(c[0]); k = len(v); m = 14; v.append([c[0] + sg * 0.05, c[1] + 0.0, c[2] + 0.36])
-        for i in range(m): b = i / m * 2 * np.pi; dx, dy = 0.31 * np.sign(np.cos(b)) * abs(np.cos(b)) ** 0.75, 0.205 * np.sign(np.sin(b)) * abs(np.sin(b)) ** 0.75; X = c[0] + sg * 0.05 + dx; v.append([X, c[1] + dy, c[2] + 0.33 - 0.42 * max(0, abs(X) - 0.22) ** 1.5 - 0.10 * dy * dy])
-        for i in range(m): f.append([k, k + 1 + i, k + 1 + (i + 1) % m])
-        a = [c[0] + sg * 0.34, c[1] + 0.06, c[2] + 0.14]; b = [sg * 0.86, c[1] + 0.02, 0.45]; k = len(v)
-        for q in (a, b): v += [[q[0] + sg * 0.012, q[1] + 0.045, q[2]], [q[0] + sg * 0.012, q[1] - 0.045, q[2]]]
-        f += [[k, k + 1, k + 2], [k + 1, k + 3, k + 2], [k, k + 2, k + 1], [k + 1, k + 2, k + 3]]
-    k = len(v); y, z = e[0][1] + 0.05, e[0][2] + 0.35; v += [[-0.08, y + 0.03, z], [-0.08, y - 0.03, z], [0.08, y + 0.03, z], [0.08, y - 0.03, z]]; f += [[k, k + 1, k + 2], [k + 1, k + 3, k + 2]]; return tek(v, f, 'bas', 7)
+        sg = np.sign(c[0]); m = 18; cx = c[0] + sg * 0.035; cy = y0 - 0.015; k = len(v); v.append([cx, cy, on(cx, cy) + 0.035]); R = []
+        for w, h, dz in ((0.275, 0.175, 0.0), (0.300, 0.200, 0.016), (0.308, 0.208, -0.045)):      # cam kenarı, çerçevenin önü, arkası
+            r = []
+            for i in range(m):
+                b_ = i / m * 2 * np.pi; dx, dy = se(b_, w, h); dy *= 1.0 - 0.10 * (sg * dx < 0) * (dy < 0); r.append(len(v)); X, Y = cx + dx, cy + dy; v.append([X, Y, on(X, Y) + dz])
+            R.append(r)
+        for i in range(m):
+            j = (i + 1) % m; f.append([k, R[0][i], R[0][j]])
+            for q in (0, 1): f += [[R[q][i], R[q + 1][i], R[q][j]], [R[q][j], R[q + 1][i], R[q + 1][j]]]
+        # sap: menteşeden şakağa, kulağın üstünden arkasına
+        xk = cx + sg * 0.30; Y = [(y0 + 0.060, on(xk, y0) - 0.02, abs(xk) + 0.004, 0.040), (y0 + 0.062, 1.12, None, 0.034), (y0 + 0.066, 0.80, None, 0.027), (y0 + 0.080, 0.50, None, 0.023), (y0 + 0.045, 0.30, None, 0.022), (y0 - 0.110, 0.17, None, 0.017)]; P = []
+        for y, z, x, h in Y: P.append((np.array([sg * (x if x else max(sak(y, z) + 0.016, 0.66)), y, z]), h))
+        B = []
+        for q, h in P: B.append([len(v) + i for i in range(4)]); v += [[q[0] - sg * 0.013, q[1] + h, q[2]], [q[0] + sg * 0.013, q[1] + h * 0.8, q[2]], [q[0] + sg * 0.013, q[1] - h * 0.8, q[2]], [q[0] - sg * 0.013, q[1] - h, q[2]]]
+        for s in range(len(B) - 1):
+            for i in range(4): a0, a1, b0, b1 = B[s][i], B[s][(i + 1) % 4], B[s + 1][i], B[s + 1][(i + 1) % 4]; f += [[a0, a1, b0], [a1, b1, b0]] if sg > 0 else [[a0, b0, a1], [a1, b0, b1]]
+        f += [[B[-1][0], B[-1][1], B[-1][2]], [B[-1][0], B[-1][2], B[-1][3]]] if sg > 0 else [[B[-1][0], B[-1][2], B[-1][1]], [B[-1][0], B[-1][3], B[-1][2]]]
+    # köprü: burnun üstünde ince kemer
+    K = [(-0.066, 0.030), (-0.03, 0.062), (0.03, 0.062), (0.066, 0.030)]; B = []
+    for x, dy in K: B.append([len(v) + i for i in range(4)]); z = on(0, y0) + 0.012; v += [[x, y0 + dy + 0.022, z], [x, y0 + dy - 0.022, z], [x, y0 + dy - 0.022, z - 0.05], [x, y0 + dy + 0.022, z - 0.05]]
+    for s in range(3):
+        for i in range(4): a0, a1, b0, b1 = B[s][i], B[s][(i + 1) % 4], B[s + 1][i], B[s + 1][(i + 1) % 4]; f += [[a0, a1, b0], [a1, b1, b0]]
+    return tek(v, f, 'bas', 7)
 
 
 def yaka(V, F, G, E, yuk, dis, p):

@@ -55,6 +55,9 @@ export function createAudio() {
     update(G, dt) {
       if (!ctx || !N) return;
       const s = G.s, aws = s.aws, kn = aws / 0.5144, sp = Math.abs(s.u);
+      // yardımcı dizel: ateşleme sıklığında testere dişi (gövdede boğuk), üstünde egzoz ve su fışırtısı
+      const mo = s.motor, dev = Math.abs(mo.n); if (mo.on && !N.mot) { const o = ctx.createOscillator(), o2 = ctx.createOscillator(), f = ctx.createBiquadFilter(), g = ctx.createGain(); o.type = 'sawtooth'; o2.type = 'square'; f.type = 'lowpass'; f.Q.value = 1.2; g.gain.value = 0; const g2 = ctx.createGain(); g2.gain.value = 0.35; o.connect(f); o2.connect(g2); g2.connect(f); f.connect(g); g.connect(master); o.start(); o2.start(); N.mot = { o, o2, f, g }; N.egz = loop(N.pink, 'bandpass', 240, 0.8); }
+      if (N.mot) { const f0 = (850 + 2150 * dev) / 60 * 1.5, tit = 1 + 0.012 * Math.sin(G.simT * 23) + 0.01 * Math.sin(G.simT * 7.3); tgt(N.mot.o.frequency, f0 * tit, 0.08); tgt(N.mot.o2.frequency, f0 * 0.5 * tit, 0.08); tgt(N.mot.f.frequency, 130 + 260 * dev, 0.1); tgt(N.mot.g.gain, mo.on ? 0.075 + 0.075 * dev : 0, 0.12); tgt(N.egz.g.gain, mo.on ? 0.03 + 0.09 * dev : 0, 0.15); tgt(N.egz.fl.frequency, 200 + 260 * dev); }
       tgt(N.wind.g.gain, Math.min(0.5, 0.03 + aws * 0.028)); tgt(N.wind.fl.frequency, 260 + aws * 38);
       tgt(N.whistle.g.gain, Math.max(0, kn - 17) * 0.004); tgt(N.whistle.fl.frequency, 1700 + kn * 28);
       tgt(N.water.g.gain, Math.min(0.55, sp * sp * 0.035)); tgt(N.water.fl.frequency, 260 + sp * 230);
@@ -74,7 +77,9 @@ export function createAudio() {
       else if (type === 'bell') { blip(1318, 1310, 1.4, 0.12); blip(1975, 1960, 0.9, 0.05); }
       else if (type === 'splash') burst(0.5, 0.2, 700, 0.4);
       else if (type === 'thud') { blip(80, 30, 0.4, 0.6); }
+      else if (type === 'mars') { for (let k = 0; k < 5; k++) setTimeout(() => { burst(0.09, 0.16, 330, 1.5); blip(120, 85, 0.10, 0.10, 'sawtooth'); }, k * 130); setTimeout(() => burst(0.35, 0.22, 150, 0.8), 680); }      // marş
       else if (type === 'carp') { blip(95, 34, 0.45, 0.35 + 0.45 * power); burst(0.28, 0.10 + 0.35 * power, 260, 0.5); if (power > 0.5) burst(0.6, 0.18 * power, 1500, 0.8); }      // gövde darbesi: tok ses, sertse çatırtı
+      else if (type === 'kos') { for (let k = 0; k < 5; k++) setTimeout(() => burst(0.07, 0.055 - 0.007 * k, 2300 - k * 180, 0.9), k * 55); }      // koyverilen halat vinçten akıyor
       else if (type === 'tok') blip(210, 90, 0.16, 0.25);
       else if (type === 'duduk') { blip(415, 410, 0.7, 0.10, 'sawtooth'); }
     },

@@ -54,10 +54,18 @@ vec4 kisiRenk() {
     else { c = mix(c, uKR[5], uKO.w * smoothstep(gz - 0.42, gz - 0.62, y) * smoothstep(0.35, 0.65, P.z) * smoothstep(0.95, 1.05, P.z + 0.6)); c = mix(c, c * vec3(1.06, 0.80, 0.76), 0.5 * exp(-dot(vec2(ax - 0.42, y - gz + 0.36), vec2(ax - 0.42, y - gz + 0.36)) * 14.0));
       float dk = (y - (gz - 0.735)) / (0.060 * (1.0 - pow(ax / 0.25, 2.0)) + 1e-3); if (ax < 0.25 && abs(dk) < 1.0 && P.z > 1.4) c = mix(c, vec3(0.42, 0.13, 0.12), uKO.z > 0.5 ? 0.75 : 0.42); if (abs(y - (gz + 0.27 - 0.25 * pow(ax - 0.28, 2.0))) < 0.035 && ax > 0.12 && ax < 0.50 && P.z > 1.1) c = uKR[5]; }
   } else if (vTur < 2.5) { c = uKR[0]; r = 0.5; if (uKO.y < 0.5 && ax < 4.78) c = siyah; }
-  else if (vTur < 3.5) { c = vec3(0.012, 0.014, 0.018); r = 0.08; }
+  else if (vTur < 3.5) { float lx = (ax - 0.343) / 0.275, ly = (y - 8.205) / 0.175; bool cam = P.z > 1.2 && pow(abs(lx), 2.6) + pow(abs(ly), 2.4) < 1.02;      // koyu cam: üstü göğü, altı denizi yansıtır; çerçeve ve sap mat siyah
+    if (cam) { c = mix(vec3(0.016, 0.022, 0.030), vec3(0.075, 0.115, 0.155), smoothstep(-0.25, 0.95, ly + 0.25 * lx)); r = 0.07; } else { c = vec3(0.020, 0.019, 0.018); r = 0.34; } }
   else if (vTur < 4.5) c = uKO.y < 0.5 ? uKR[2] : uKR[1];
   else if (vTur < 5.5) { c = uKR[7]; r = 0.72; }
   else { c = uKR[5]; r = 0.65; }
+  // ten: gözenek ve damar lekeleri, güneşte kızaran burun, elmacık ve kulak; göz çukuru ve boyun gölgesi; burun ve alın yağlı
+  bool ten = (vTur > 0.5 && vTur < 2.5 && r < 0.6 && r > 0.4) || (vTur < 0.5 && r == 0.5);
+  if (ten) {
+    float l1 = kN(P * 5.0), l2 = kN(P * 19.0), l3 = kN(P * 47.0); c *= 0.90 + 0.13 * l1 + 0.09 * l2 + 0.07 * l3; c = mix(c, c * vec3(1.10, 0.84, 0.80), 0.45 * smoothstep(0.45, 0.8, l1));
+    if (vTur > 0.5 && vTur < 1.5) { float gz = 8.22, bu = exp(-dot(vec2(ax * 2.2, (y - gz + 0.30) * 1.6), vec2(ax * 2.2, (y - gz + 0.30) * 1.6)) * 7.0) * step(1.2, P.z), ku = smoothstep(0.66, 0.80, ax) * smoothstep(0.55, 0.2, abs(y - gz + 0.10)); c = mix(c, c * vec3(1.16, 0.76, 0.70), 0.55 * bu + 0.5 * ku); c *= 1.0 - 0.30 * exp(-dot(vec2(ax - 0.31, (y - gz) * 1.5), vec2(ax - 0.31, (y - gz) * 1.5)) * 26.0) * step(0.9, P.z); c *= 0.80 + 0.20 * smoothstep(gz - 1.25, gz - 0.85, y); r = mix(0.52, 0.36, max(bu, smoothstep(gz + 0.12, gz + 0.32, y) * smoothstep(0.6, 0.2, ax))) + 0.06 * l2; }
+    else r = 0.50 + 0.08 * l2;
+  } else if (vTur < 0.5 && r > 0.6) { float d1 = kN(P * vec3(34.0, 9.0, 34.0)), d2 = kN(P * vec3(3.1, 2.3, 3.1)); c *= 0.93 + 0.10 * d1 + 0.05 * d2; }      // kumaş dokusu ve solukluk
   return vec4(c, r);
 }`;
 

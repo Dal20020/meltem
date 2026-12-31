@@ -61,6 +61,8 @@ export function createCatisma(o) {
       bildir('tekne', h, { ad: boatById(b.id).ad, i: ai.indexOf(b) });
     }
   }
+  // gemiler: kütlesi sonsuz sayılır, kendi hızıyla sürükler
+  let gemT = -9, gemi = []; function gemilerle(ax, az) { if (!o.gemiler) return; if (o.zaman() - gemT > 0.5 || gemT > o.zaman()) { gemT = o.zaman(); gemi = o.gemiler(ax, az, 60); } for (const g of gemi) { const T = { x: g.x - o.org.x, z: g.z - o.org.z, psi: g.psi, L: g.L, en: g.en }; if (Math.hypot(T.x - s.x, T.z - s.z) > (T.L + L) / 2 + 1) continue; const R = govdeler(T); if (R) bildir('gemi', temas(R.a, R.b, R.nx, R.nz, R.g, { vx: Math.sin(g.psi) * g.v, vz: -Math.cos(g.psi) * g.v, ters: 0 }, 0.15, 0.3, 0.4 * K), { ad: g.T.ad }); } }
   // bağlı tekneler ve rıhtım: yerinden oynamaz; usturmaça varmış gibi yumuşak
   const SABIT = { vx: 0, vz: 0, ters: 0 };
   function baglilar(ax, az) { if (o.zaman() - bagT > 0.2 || bagT > o.zaman()) { bagT = o.zaman(); bagli = o.tekneler(ax, az, L / 2 + 38); } for (const t of bagli) { if (Math.hypot(t[0] - ax, t[1] - az) > (t[3] + L) / 2 + 0.5) continue; const R = govdeler({ x: t[0] - o.org.x, z: t[1] - o.org.z, psi: Math.PI - t[4], L: t[3], en: t[2] }); if (R) bildir('bagli', temas(R.a, R.b, R.nx, R.nz, R.g, SABIT, 0.10, 0.25, 0.35 * K)); } }
@@ -85,7 +87,7 @@ export function createCatisma(o) {
     st, kur, govdeler,
     // her fizik adımından sonra (1/120 s)
     adim(dt, ai, marks) {
-      if (!B) return; const ax = s.x + o.org.x, az = s.z + o.org.z; if (ai) denizdekiler(ai);
+      if (!B) return; const ax = s.x + o.org.x, az = s.z + o.org.z; if (ai) denizdekiler(ai); gemilerle(ax, az);
       // şamandıralar: 60 kg'lık yüzen top, tonozuna yaylı
       if (marks) for (const q of marks) { const dx = s.x - q[0] - (q.ox || 0), dz = s.z - q[1] - (q.oz || 0); if (Math.hypot(dx, dz) > L / 2 + 1) continue; const S = Math.sin(s.psi), C = Math.cos(s.psi), a = -(dx * S - dz * C), b = -(dx * C + dz * S), h = hb(a), r = 0.45; if (h <= 0 && a < L / 2 && a > -L / 2) continue; const uc = a > 0 ? Math.max(0, a - L / 2 + 0.2) : 0; if (Math.abs(b) > h + r || uc > r) continue; const sg = Math.sign(b) || 1, nx = -sg * C, nz = -sg * S; bildir('samandira', temas(clamp(a, -L / 2, L / 2), sg * h, nx, nz, 0, { vx: q.vx || 0, vz: q.vz || 0, ters: 1 / 60, uygula(Jx, Jz) { q.vx = clamp((q.vx || 0) + Jx / 60, -4, 4); q.vz = clamp((q.vz || 0) + Jz / 60, -4, 4); } }, 0.3, 0.15, 0.1)); q.ox = (q.ox || 0) - nx * (h + r - Math.abs(b)); q.oz = (q.oz || 0) - nz * (h + r - Math.abs(b)); }
       if (s.moored) { st.karada = 0; return; } kiyiT -= dt; if (kiyiT <= 0) { kiyi = o.geo.shore(ax, az); kiyiT = clamp((kiyi - L) / 12, 0.05, 4); st.kiyi = kiyi; } if (kiyi > 420) { st.karada = 0; return; }
@@ -101,7 +103,7 @@ export function createCatisma(o) {
 export function yolHakki(A, B) {
   const vx = Math.sin(A.psi) * A.v - Math.sin(B.psi) * B.v, vz = -Math.cos(A.psi) * A.v + Math.cos(B.psi) * B.v, dx = B.x - A.x, dz = B.z - A.z, vv = vx * vx + vz * vz, t = vv > 1e-4 ? (dx * vx + dz * vz) / vv : -1, u = Math.max(0, t), d = Math.hypot(dx - vx * u, dz - vz * u), uz = Math.hypot(dx, dz);
   const kB = Math.abs(sarA(Math.atan2(dx, -dz) - A.psi)), kA = Math.abs(sarA(Math.atan2(-dx, dz) - B.psi));      // B'nin A'dan kerterizi, A'nın B'den kerterizi
-  let veren, kural; if (kA > 1.963 && A.v > B.v * 1.04) { veren = 'A'; kural = 'yetisen'; } else if (kB > 1.963 && B.v > A.v * 1.04) { veren = 'B'; kural = 'yetisen'; } else if (A.r !== B.r) { veren = A.r < 0 ? 'A' : 'B'; kural = 'kontra'; } else { const w = dx * Math.sin(A.wdir) - dz * Math.cos(A.wdir); veren = w > 0 ? 'B' : 'A'; kural = 'ruzgarustu'; }
+  let veren, kural; if (!!A.mot !== !!B.mot && !(kA > 1.963 && A.v > B.v * 1.04) && !(kB > 1.963 && B.v > A.v * 1.04)) { veren = A.mot ? 'A' : 'B'; kural = 'motor'; } else if (kA > 1.963 && A.v > B.v * 1.04) { veren = 'A'; kural = 'yetisen'; } else if (kB > 1.963 && B.v > A.v * 1.04) { veren = 'B'; kural = 'yetisen'; } else if (A.r !== B.r) { veren = A.r < 0 ? 'A' : 'B'; kural = 'kontra'; } else { const w = dx * Math.sin(A.wdir) - dz * Math.cos(A.wdir); veren = w > 0 ? 'B' : 'A'; kural = 'ruzgarustu'; }
   return { t, d, uz, veren, kural, kB: sarA(Math.atan2(dx, -dz) - A.psi) };
 }
 // A'nın B'ye yol vermek için kıracağı rota: önce küçük sapma, B'nin pruvasından geçmek pahalı, orsaya 42 dereceden fazla girilmez

@@ -444,7 +444,6 @@ export function createBoatModel(renderer, d, prev) {
   }
   rod(root, RIG.F0, RIG.F1, 0.005, M.wire, cyl6);                                   // baş ıstralya
   { const bj = RIG.backstayJoin; rod(root, RIG.mastTop, bj, 0.004, M.wire, cyl6); }                    // kıç ıstralya
-  rod(root, RIG.mastTop, [0, RIG.goose[1] + 0.12, RIG.goose[2] + RIG.boomLen - 0.05], 0.003, M.wire, cyl6).name = 'balancina';
   // cıvadra: baş bodoslamadan öne uzanan seren; su hattına inen zincir ıstralya, iki yanda bıyıklar
   if (RIG.baston) {
     const e = RIG.baston, y1 = RIG.F0[1] - 0.012, a = [0, deckY(0.93, 0) + ry(0.06), zOfS(0.93)], b = [0, y1, RIG.F0[2] - rz(0.05)], w = look.platform ? 0.17 : 0.065;

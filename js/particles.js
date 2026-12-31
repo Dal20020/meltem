@@ -161,6 +161,16 @@ export function createParticles(sprite) {
       aPos.needsUpdate = aVel.needsUpdate = aDat.needsUpdate = aCol.needsUpdate = true;
     },
     // dışarıdan patlama (ör. kavança, dalga çarpması)
+    // Kayaya çarpan dalga: su kenarındaki noktalarda yüzey hızla yükselirken kaya önünde su yukarı fırlar. guc: çarpma hızı (m/s)
+    kayaSerpinti(p, y, guc, wv) {
+      const m = Math.min(26, Math.round(4 + guc * 7)); if (n > MAX - 200) return; const g = Math.min(2.6, guc);
+      for (let k = 0; k < m; k++) {
+        const w = (rng() - 0.5) * 3.2, px = p.x - p.nz * w + p.nx * (0.2 + rng() * 0.7), pz = p.z + p.nx * w + p.nz * (0.2 + rng() * 0.7), up = (1.2 + 2.6 * rng() * rng()) * (0.55 + 0.75 * g), d = (rng() - 0.25) * 1.5 * g, q = rng();
+        if (q < 0.62) emit(px, y, pz, p.nx * d + wv.x * 0.12, up, p.nz * d + wv.z * 0.12, (0.16 + 0.34 * rng()) * (0.6 + 0.3 * g), 0.6 + 0.7 * rng(), 1, 1, 1, 0.42 + 0.30 * rng(), 0.05, rng() < 0.6 ? 0.1 : 0.2, 9.8, 1.0);
+        else if (q < 0.86) emit(px, y, pz, p.nx * d * 1.5 + wv.x * 0.10, up * 1.25, p.nz * d * 1.5 + wv.z * 0.10, 0.02 + 0.04 * rng(), 0.7 + 0.9 * rng(), 1, 1, 1, 0.8, 0.05, 0, 9.8, 0.5);
+        else emit(px, y + 0.3, pz, wv.x * 0.35, up * 0.7, wv.z * 0.35, 0.5 + 0.8 * rng(), 1.0 + 1.2 * rng(), 1, 1, 1, 0.06 + 0.06 * g, 0.02, 0.3, 2.2, 2.2);
+      }
+    },
     burst(x, y, z, count, power) { for (let k = 0; k < count; k++) emit(x, y, z, (rng() - 0.5) * power, rng() * power, (rng() - 0.5) * power, 0.06 + rng() * 0.16, 0.5 + rng() * 0.6, 1, 1, 1, 0.55, 0.05, rng() < 0.6 ? 0.1 : 0.2, 9.8, 0.8); },
   };
 }

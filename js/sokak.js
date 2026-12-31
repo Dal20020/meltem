@@ -9,7 +9,7 @@ import { BOATS } from './boats.js';
 
 const h2 = (i, j, k) => { let h = Math.imul(i, 374761393) + Math.imul(j, 668265263) + Math.imul(k, 1442695041); h = Math.imul(h ^ (h >>> 13), 1274126177); h ^= h >>> 16; return (h >>> 0) / 4294967296; };
 // malzeme: 0 mat, 1 örnek rengi (boya), 2 cam, 3 lamba camı, 4 örnek rengi (kumaş), 5 metal, 6 ikinci örnek rengi (şerit)
-class Bicim {
+export class Bicim {
   constructor() { this.p = []; this.n = []; this.c = []; }
   uc(a, b, c, r, m) { const ux = b[0] - a[0], uy = b[1] - a[1], uz = b[2] - a[2], vx = c[0] - a[0], vy = c[1] - a[1], vz = c[2] - a[2]; let nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx; const l = Math.hypot(nx, ny, nz) || 1; for (const v of [a, b, c]) { this.p.push(v[0], v[1], v[2]); this.n.push(nx / l, ny / l, nz / l); this.c.push(r[0], r[1], r[2], m); } }
   dort(a, b, c, d, r, m = 0) { this.uc(a, b, c, r, m); this.uc(a, c, d, r, m); return this; }
@@ -42,7 +42,7 @@ function insan(otur) {      // ayakta (ya da oturan) kişi: gömlek örnek rengi
   b.boru(0, 0.82 + y, 0, 0, 1.18 + y, 0, 0.15, 0.17, 7, [1, 1, 1], 1); b.boru(0, 1.18 + y, 0, 0, 1.44 + y, 0, 0.175, 0.09, 7, [1, 1, 1], 1); b.boru(0, 1.42 + y, 0, 0, 1.52 + y, 0, 0.05, 0.05, 5, ten); b.boru(0, 1.50 + y, 0.01, 0, 1.62 + y, 0.01, 0.075, 0.10, 7, ten); b.boru(0, 1.62 + y, 0, 0, 1.75 + y, -0.01, 0.105, 0.05, 7, sac); for (const s of [-1, 1]) { b.boru(s * 0.19, 1.38 + y, 0, s * 0.24, 1.10 + y, 0.02 - s * 0.05, 0.05, 0.045, 5, [1, 1, 1], 1); b.boru(s * 0.24, 1.10 + y, 0.02 - s * 0.05, s * 0.22, 0.84 + y, 0.12 - s * 0.05, 0.04, 0.035, 5, ten); } return b.geo();
 }
 // tekne kesiti: genişlik, borda üstü, su hattı altı
-function tekneK(L, B, sheer, alt, n, uc) { const K = []; for (let i = 0; i <= n; i++) { const t = i / n, z = -L / 2 + L * t, w = B / 2 * uc(t), y = sheer(t); K.push([z, [[w, y], [w * 0.99, y * 0.72], [w * 0.93, y * 0.34], [w * 0.80, 0.02], [w * 0.42, -alt * 0.7], [0, -alt]]]); } return K; }
+export function tekneK(L, B, sheer, alt, n, uc) { const K = []; for (let i = 0; i <= n; i++) { const t = i / n, z = -L / 2 + L * t, w = B / 2 * uc(t), y = sheer(t); K.push([z, [[w, y], [w * 0.99, y * 0.72], [w * 0.93, y * 0.34], [w * 0.80, 0.02], [w * 0.42, -alt * 0.7], [0, -alt]]]); } return K; }
 function kayik(kam) {      // ahşap balıkçı kayığı: iki ucu sivri, yüksek bodoslama; boyalı şerit; kimi kamaralı. Kıç −z, baş +z; y = 0 su
   const b = new Bicim(), L = 5.8, B = 2.05, uc = (t) => Math.pow(Math.max(0, Math.sin(Math.PI * Math.pow(t, 0.92))), 0.55) * 0.98 + 0.02, sh = (t) => 0.52 + 0.75 * Math.pow(Math.abs(t - 0.42) * 1.72, 2.2), K = tekneK(L, B, sh, 0.34, 12, uc);
   b.govde(K, (j) => j === 0 ? [[1, 1, 1], 6] : j < 3 ? [[1, 1, 1], 1] : [[0.20, 0.035, 0.03], 0]); for (let i = 0; i < 12; i++) { const [za, A] = K[i], [zb, C] = K[i + 1], q = 0.88, y0 = A[0][1] - 0.22, y1 = C[0][1] - 0.22; b.dort([-A[0][0] * q, y0, za], [A[0][0] * q, y0, za], [C[0][0] * q, y1, zb], [-C[0][0] * q, y1, zb], AHSAP); for (const s of [1, -1]) { const e = [[s * A[0][0] * q, y0, za], [s * A[0][0], A[0][1], za], [s * C[0][0], C[0][1], zb], [s * C[0][0] * q, y1, zb]]; if (s < 0) e.reverse(); b.dort(...e, [0.62, 0.60, 0.55]); } }
@@ -67,7 +67,7 @@ function yelkenliU() {      // uzaktaki yelkenli: gövde, kamara, direk, sarıl�
 }
 function kayikU() { const b = new Bicim(), L = 5.8, B = 2.05, uc = (t) => Math.pow(Math.max(0, Math.sin(Math.PI * Math.pow(t, 0.92))), 0.55) * 0.98 + 0.02, sh = (t) => 0.52 + 0.75 * Math.pow(Math.abs(t - 0.42) * 1.72, 2.2), K = tekneK(L, B, sh, 0.3, 5, uc).map(([z, A]) => [z, [A[0], A[1], A[3]]]); b.govde(K, (j) => j === 0 ? [[1, 1, 1], 6] : [[1, 1, 1], 1]); for (let i = 0; i < 5; i++) { const [za, A] = K[i], [zb, C] = K[i + 1]; b.dort([-A[0][0], A[0][1] - 0.1, za], [A[0][0], A[0][1] - 0.1, za], [C[0][0], C[0][1] - 0.1, zb], [-C[0][0], C[0][1] - 0.1, zb], [0.40, 0.30, 0.20]); } b.kutu(0, 0.45, 0.4, 0.95, 1.1, 1.1, BEYAZ); return b.geo(); }
 // feribot: açık güverteli araba vapuru (adalar arası), beyaz üst yapı, mavi gövde. Uzunluk 62 m; kıç −z rıhtımda
-function feribot() {
+export function feribot() {
   const b = new Bicim(), L = 62, B = 13, m = [0.045, 0.10, 0.24], w = [0.74, 0.74, 0.72], uc = (t) => t < 0.72 ? 1 : Math.pow(Math.max(0, Math.cos((t - 0.72) / 0.28 * 1.5708)), 0.7) + 0.01, K = tekneK(L, B, (t) => 3.6 + 1.5 * Math.pow(Math.max(0, t - 0.7) / 0.3, 2), 1.6, 12, uc); b.govde(K, (j) => j < 3 ? [m, 0] : [[0.24, 0.04, 0.035], 0]); { const A = K[0][1], z = K[0][0]; b.dort([A[0][0], A[0][1], z], [A[3][0], A[3][1], z], [-A[3][0], A[3][1], z], [-A[0][0], A[0][1], z], m); } for (let i = 0; i < 12; i++) { const [za, A] = K[i], [zb, C] = K[i + 1]; b.dort([-A[0][0], A[0][1] - 0.5, za], [A[0][0], A[0][1] - 0.5, za], [C[0][0], C[0][1] - 0.5, zb], [-C[0][0], C[0][1] - 0.5, zb], [0.16, 0.26, 0.20]); }
   b.kutu(0, 3.4, 4, 12.6, 3.4, 34, w); b.kutu(0, 6.8, 6, 12.2, 2.8, 28, w); b.kutu(0, 9.6, 12, 11.4, 2.6, 9, w); b.kutu(0, 9.6, -2, 8, 0.2, 12, [0.10, 0.20, 0.36]); b.kutu(0, 10.4, 16.52, 10.6, 1.1, 0.12, SIYAH, 2); for (const s of [-1, 1]) { for (let k = 0; k < 12; k++) b.kutu(s * 6.12, 7.7, -6 + k * 2.1, 0.10, 0.95, 1.4, SIYAH, 2); for (let k = 0; k < 10; k++) b.kutu(s * 6.32, 4.6, -10 + k * 3, 0.10, 0.8, 1.0, SIYAH, 2); b.kutu(s * 5.75, 10.4, 12, 0.10, 1.0, 7, SIYAH, 2); b.kutu(s * 5.2, 9.8, 2, 0.7, 0.9, 6.5, [0.62, 0.20, 0.05], 0, 0.8); } b.kutu(0, 9.6, 0.5, 3.0, 5.4, 4.2, m, 0, 0.8); b.kutu(0, 13.2, 0.5, 3.1, 0.6, 4.3, [0.72, 0.60, 0.08]); b.boru(0, 12.2, 13, 0, 18, 12.6, 0.16, 0.08, 5, w); b.kutu(0, 15.2, 12.8, 3.0, 0.2, 0.35, w); b.kutu(0, 0.6, -L / 2 - 2.2, 6.5, 0.35, 5.5, [0.30, 0.31, 0.31]); return b.geo();
 }
@@ -126,6 +126,7 @@ void main() {
   else if (m == 2) col = alb * E * 0.3 + texture(uEnvTex, equirectUV(R)).rgb * (0.06 + 0.94 * F) + uKeyColor * sh * pow(max(dot(n, H), 0.0), 400.0) * 3.0 + vec3(1.0, 0.7, 0.4) * uNight * 0.05;
   else if (m == 5) col = alb * (E * 0.12 + texture(uEnvTex, equirectUV(R)).rgb * 0.9) + uKeyColor * sh * pow(max(dot(n, H), 0.0), 90.0) * 0.6;
   else if (m == 3) col = mix(alb * E * 0.3183, vec3(1.0, 0.74, 0.40) * 3.4, uNight);
+  else if (m == 7) col = mix(alb * E * 0.3183, vC.rgb * 6.0, uNight);      // seyir feneri: kendi renginde
   gl_FragColor = vec4(col, 0.0);
 }`;
 
@@ -133,6 +134,9 @@ void main() {
 const LIMAN = ['b95', 'b116', 'b104', 'b76', 'b152', 'b95', 'b86', 'b125', 'b104', 'b137', 'b65', 'b95', 'b116', 'b76', 'b55'], BRENK = { b55: [0.42, 0.02, 0.02], b65: [0.34, 0.52, 0.55], b76: [0.70, 0.69, 0.65], b86: [0.012, 0.06, 0.035], b95: [0.70, 0.70, 0.68], b104: [0.70, 0.70, 0.68], b116: [0.012, 0.03, 0.11], b125: [0.60, 0.56, 0.44], b137: [0.36, 0.37, 0.38], b152: [0.02, 0.022, 0.03] };
 const ACIK = { b76: 1, b95: 1, b104: 1, b137: 1 }, TINT = [[1, 1, 1], [1, 1, 1], [1, 1, 1], [1, 1, 1], [0.045, 0.075, 0.19], [0.50, 0.52, 0.55], [0.045, 0.14, 0.09], [0.32, 0.035, 0.045], [0.94, 0.86, 0.66], [0.05, 0.05, 0.055]];
 const TB = Object.fromEntries(BOATS.map((b) => [b.id, [b.boy, b.en]]));
+
+// aynı gölgelendiriciyle başka biçimler (js/gemiler.js)
+export const sokakMalzeme = () => new THREE.ShaderMaterial({ uniforms: Object.assign({ uOff: { value: new THREE.Vector3() }, uHs: { value: 0.3 } }, pick('uKeyDir', 'uKeyColor', 'uSkyAmb', 'uCloudWind', 'uNoiseTex', 'uEnvTex', 'uTime', 'uCloud', 'uCloudK', 'uNight', 'uFrame', 'uOccTex', 'uOccUV')), vertexShader: VERT, fragmentShader: FRAG, side: THREE.DoubleSide });
 
 // tk: teknelerin ağları (yelkenliler.js); yüklenemediyse eski yalın yelkenli çizilir
 export function createStreet(geo, scene, plan, tk) {
