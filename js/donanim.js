@@ -100,7 +100,7 @@ export function takim(c) {
       ag(new THREE.TorusGeometry(R, tip === 'ahsap' ? 0.017 : 0.015, 8, 44), tip === 'ahsap' ? M.wood : tip === 'karbon' ? M.black : M.steel); if (tip === 'celik') { const g = new THREE.TorusGeometry(R, 0.0185, 8, 44); ag(g, M.deri); }
       const nk = tip === 'karbon' ? 3 : tip === 'ahsap' ? 8 : 5, kg = new THREE.CylinderGeometry(tip === 'karbon' ? 0.016 : 0.009, tip === 'karbon' ? 0.026 : 0.010, R, 6); kg.translate(0, R / 2, 0); if (tip === 'karbon') kg.scale(1.5, 1, 0.5);
       for (let i = 0; i < nk; i++) { const m = ag(kg, tip === 'ahsap' ? M.wood : mr); m.rotation.z = i * Math.PI * 2 / nk; if (tip === 'ahsap') { const t = new THREE.CapsuleGeometry(0.016, 0.09, 3, 8); t.translate(0, R + 0.075, 0); ag(t, M.wood).rotation.z = i * Math.PI * 2 / nk; } }
-      const hubG = new THREE.CylinderGeometry(0.05, 0.05, 0.10, 14); hubG.rotateX(Math.PI / 2); ag(hubG, tip === 'ahsap' ? M.bronz : mr); c.wheels.push(w); return hub;
+      const hubG = new THREE.CylinderGeometry(0.05, 0.05, 0.10, 14); hubG.rotateX(Math.PI / 2); ag(hubG, tip === 'ahsap' ? M.bronz : mr); w.userData.R = R; c.wheels.push(w); return hub;
     },
     // havuzluk masası: orta gövde, iki yana sarkan kanat, çelik tutamak
     masa(z, l = 0.95, mat = M.wood, w = 0.24) { const y = deckY(sOfZ(z), 0), h = 0.66; T.kutu([0, y + ry(h * 0.48), z], [w, h * 0.80, l * 0.9], M.gel); T.kutu([0, y + ry(h), z], [w + 0.05, 0.035, l], mat); for (const sg of [1, -1]) T.kutu([sg * rx(w / 2 + 0.035), y + ry(h - 0.17), z], [0.024, 0.32, l * 0.97], mat); const zb = z - rz(l / 2 + 0.03); T.boru([[-rx(w / 2), y + ry(0.02), zb], [-rx(w / 2), y + ry(h + 0.10), zb], [0, y + ry(h + 0.15), zb], [rx(w / 2), y + ry(h + 0.10), zb], [rx(w / 2), y + ry(0.02), zb]], rx(0.0135), M.steel, 26); },
@@ -238,8 +238,8 @@ export const DONAT = {
     for (const [a, b] of [[-0.96, -0.36], [-0.32, 0.32], [0.36, 0.96]]) T.levha(M.glass, 0.624, 0.668, (s) => featureAt(s).hw * a * 0.94, (s) => featureAt(s).hw * b * 0.94, 0.010, 6);      // ön camlar
     for (const s of [0.712, 0.752]) T.lumboz(s, 0.55, 0.15, 0.065, M.steel); T.giris({ w: 0.64, l: 0.56, mat: M.gel, kapi: M.wood });
     for (const sg of [1, -1]) T.kaporta(0.505, sg * 0.40, 0.44, 0.44); T.kaporta(0.735, 0, 0.44, 0.44); T.kaporta(0.862, 0, 0.60, 0.60); T.tutamak(0.42, 0.60, (s) => featureAt(s).hw - 0.10, M.steel, 5);
-    T.koruk({ on: 0.446, arka: 0.350, w0: 0.58, w1: 0.70, h: 0.52 }); T.simit(0, 2.40, 0.50, 'celik', 'sutun'); T.masa(1.45, 1.1); T.minder(0.200, 0.360, PLAN.ic + 0.03, 0.555);
-    { const y = deckY(0.13, 0); T.kutu([0, y + ry(0.24), zOfS(0.137)], [0.70, 0.44, 0.34], M.gel); T.kutu([0, y + ry(0.485), zOfS(0.137)], [0.74, 0.045, 0.38], M.wood); }      // dümenci oturağı
+    T.koruk({ on: 0.446, arka: 0.350, w0: 0.58, w1: 0.70, h: 0.52 }); T.simit(0, 2.24, 0.50, 'celik', 'sutun'); T.masa(1.38, 1.0); T.minder(0.200, 0.360, PLAN.ic + 0.03, 0.555);
+    { const y = deckY(0.13, 0); T.kutu([0, y + ry(0.24), zOfS(0.122)], [0.70, 0.44, 0.26], M.gel); T.kutu([0, y + ry(0.485), zOfS(0.122)], [0.74, 0.045, 0.30], M.wood); }      // dümenci oturağı
     for (const sg of [1, -1]) T.davlumbaz(0.690, sg * 0.36, 1, M.steel, M.gel);
     // direk dibinde tutunma kemerleri
     for (const sg of [1, -1]) { const x = sg * rx(0.42), z = RIG.mastFoot[2], y = deckY(0.565, 0.3); T.boru([[x, y, z + rz(0.30)], [x, y + ry(0.72), z + rz(0.26)], [x, y + ry(0.86), z], [x, y + ry(0.72), z - rz(0.26)], [x, y, z - rz(0.30)]], rx(0.015), M.steel, 26); }

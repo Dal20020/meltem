@@ -3,7 +3,8 @@
 // Konumlar görüntü eksenindedir (kayan merkez): shift() hepsini birlikte kaydırır.
 import { THREE, U, mulberry32, clamp } from './lib.js';
 import { patchMaterial } from './boatmodel.js';
-import { sectionPoint, zOfS, sheerY, halfBeam } from './hull.js';
+import { createFilo, FILO } from './yelkenliler.js';
+import { BOATS } from './boats.js';
 import * as TX from './textures.js';
 
 // Bağlama şamandırası Pire açığında (Zea önü); rota şamandıraları ona göre güneyde, açık suda.
@@ -14,16 +15,16 @@ export const WORLD = {
 };
 
 // landDist(x, z): kıyıya uzaklık (m, denizde +), görüntü ekseninde
-export function createWorld(scene, renderer, landDist) {
+// tk: öteki yelkenlilerin ağları (yelkenliler.js, loadTekneler); yüklenemediyse denizde başka tekne görünmez
+export function createWorld(scene, renderer, landDist, tk) {
   const rng = mulberry32(77);
   const Wm = (p, o) => patchMaterial(new THREE.MeshStandardMaterial(p), Object.assign({ mask: 0 }, o || {}));
   const M = {
     mark: Wm({ color: 0xff5a10, roughness: 0.55 }), buoy: Wm({ color: 0xf2f2f0, roughness: 0.45 }), buoyBand: Wm({ color: 0x1b4fa0, roughness: 0.5 }), steel: Wm({ color: 0xc8ccd0, roughness: 0.25, metalness: 1 }),
-    aiHull: Wm({ color: 0xffffff, roughness: 0.4 }), aiSail: Wm({ color: 0xf1eee4, roughness: 0.8, side: THREE.DoubleSide }),
   };
   const glow = new THREE.MeshBasicMaterial({ color: 0xffffff });      // HDR renk: örnek rengiyle ışıma
   glow.onBeforeCompile = (sh) => { sh.fragmentShader = sh.fragmentShader.replace('#include <opaque_fragment>', '#include <opaque_fragment>\n  gl_FragColor.a = 0.0;'); };
-  const dm = new THREE.Object3D(), col = new THREE.Color();
+  const dm = new THREE.Object3D();
   // --- bağlama şamandırası ---
   const moor = new THREE.Group(); scene.add(moor);
   { const b = new THREE.Mesh(new THREE.SphereGeometry(0.42, 18, 12), M.buoy); b.scale.y = 0.8; moor.add(b);
@@ -34,51 +35,15 @@ export function createWorld(scene, renderer, landDist) {
   // --- rota şamandıraları (instancing) + tepe ışıkları ---
   const markGeo = new THREE.LatheGeometry([[0, -0.5], [0.5, -0.5], [0.62, -0.2], [0.62, 0.7], [0.45, 1.25], [0.12, 1.5], [0, 1.5]].map((p) => new THREE.Vector2(p[0], p[1])), 16);
   const NM = WORLD.marks.length, marks = new THREE.InstancedMesh(markGeo, M.mark, NM); marks.frustumCulled = false; scene.add(marks);
-  const markLights = new THREE.InstancedMesh(new THREE.SphereGeometry(0.09, 8, 6), glow, NM + 1); markLights.frustumCulled = false; scene.add(markLights);
-  markLights.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array((NM + 1) * 3), 3);
+  const markLights = new THREE.InstancedMesh(new THREE.SphereGeometry(0.09, 8, 6), glow, NM + 1 + 9); markLights.frustumCulled = false; scene.add(markLights);
+  markLights.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array((NM + 1 + 9) * 3), 3);
 
-  // --- başka yelkenliler (instancing) ---
-  const aiHullGeo = (() => {
-    const NS = 14, NT = 8, pos = [], idx = [], pt = [0, 0];
-    for (const sg of [1, -1]) {
-      const base = pos.length / 3;
-      for (let i = 0; i <= NS; i++) { const s = Math.min(i / NS, 0.999); for (let j = 0; j <= NT; j++) { sectionPoint(s, j / NT, pt); pos.push(sg * pt[0], pt[1], zOfS(s)); } }
-      for (let i = 0; i < NS; i++) for (let j = 0; j < NT; j++) { const a = base + i * (NT + 1) + j, b = a + NT + 1, c = a + 1, d = b + 1; if (sg > 0) idx.push(a, b, c, c, b, d); else idx.push(a, c, b, b, c, d); }
-    }
-    const db = pos.length / 3;       // güverte
-    for (let i = 0; i <= NS; i++) { const s = Math.min(i / NS, 0.999); pos.push(halfBeam(s), sheerY(s), zOfS(s), -halfBeam(s), sheerY(s), zOfS(s)); }
-    for (let i = 0; i < NS; i++) { const a = db + i * 2; idx.push(a, a + 1, a + 2, a + 1, a + 3, a + 2); }
-    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setIndex(idx); g.computeVertexNormals(); return g;
-  })();
-  const aiSailGeo = (() => {
-    const pos = [], idx = [];
-    const patch = (tack, head, foot, ang, depth) => {
-      const base = pos.length / 3, NU = 5, NV = 8;
-      for (let j = 0; j <= NV; j++) for (let i = 0; i <= NU; i++) {
-        const u = i / NU, v = j / NV, c = foot * (1 - v) + 0.25 * Math.sin(Math.PI * v), a = ang * (1 + 0.5 * v);
-        const d = depth * c * 4 * u * (1 - u);
-        pos.push(tack[0] + (head[0] - tack[0]) * v - Math.sin(a) * c * u - Math.cos(a) * d, tack[1] + (head[1] - tack[1]) * v, tack[2] + (head[2] - tack[2]) * v + Math.cos(a) * c * u - Math.sin(a) * d);
-      }
-      for (let j = 0; j < NV; j++) for (let i = 0; i < NU; i++) { const a = base + j * (NU + 1) + i, b = a + 1, c = a + NU + 1, d = c + 1; idx.push(a, b, c, b, d, c); }
-    };
-    patch([0, 2.1, -0.66], [0, 10.3, -0.5], 3.15, 0.5, 0.1); patch([0, 1.3, -3.85], [0, 8.8, -0.85], 3.0, 0.55, 0.12);
-    // direk
-    const mb = pos.length / 3; for (let k = 0; k < 2; k++) for (const [dx, dz] of [[0.05, 0], [-0.025, 0.045], [-0.025, -0.045]]) pos.push(dx, k ? 10.6 : 1.2, -0.74 + dz);
-    for (let i = 0; i < 3; i++) { const a = mb + i, b = mb + (i + 1) % 3; idx.push(a, b, a + 3, b, b + 3, a + 3); }
-    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setIndex(idx); g.computeVertexNormals(); return g;
-  })();
-  const NAI = 9, aiH = new THREE.InstancedMesh(aiHullGeo, M.aiHull, NAI), aiS = new THREE.InstancedMesh(aiSailGeo, M.aiSail, NAI);
-  aiH.frustumCulled = aiS.frustumCulled = false; scene.add(aiH, aiS);
-  const hullCols = [0xf4f4f0, 0x14294a, 0xb3202a, 0xf4f4f0, 0x1c6b4a, 0xf0e6c8, 0x202428, 0xf4f4f0, 0x2b62a8];
-  const ai = [];
+  // --- başka yelkenliler: on tasarımdan dokuzu, üstlerinde ekipleriyle ---
+  const NAI = 9, filo = tk ? createFilo(tk, scene, NAI) : null, BOY = Object.fromEntries(BOATS.map((b) => [b.id, b.boy])), ai = []; if (filo) Object.assign(M, filo.M);
   for (let i = 0; i < NAI; i++) {
-    const a = rng() * 6.283, r = 260 + rng() * 900;
-    // başka yelkenliler de farklı boyda: 5,5 m'den 13,7 m'ye (hız boyun kareköküyle artar)
-    const k = [1, 1.37, 0.72, 1.8, 1, 0.72, 1.37, 1, 1.8][i];
-    ai.push({ x: Math.cos(a) * r, z: Math.sin(a) * r, psi: 0, tack: rng() < 0.5 ? 1 : -1, leg: 200 + rng() * 500, sp: (2.2 + rng() * 1.3) * Math.sqrt(k), k, heel: 0, turn: 0, y: 0, ph: rng() * 6 });
-    aiH.setColorAt(i, col.setHex(hullCols[i]));
+    const a = rng() * 6.283, r = 260 + rng() * 900, id = FILO[i], k = BOY[id] / 7.6;      // hız boyun kareköküyle artar
+    ai.push({ id, x: Math.cos(a) * r, z: Math.sin(a) * r, psi: 0, tack: rng() < 0.5 ? 1 : -1, leg: 200 + rng() * 500, sp: (2.2 + rng() * 1.3) * Math.sqrt(k), k, heel: 0, turn: 0, y: 0, yan: 0, bas: 0, ph: rng() * 6 }); if (filo) filo.sec(i, id);
   }
-  aiH.instanceColor.needsUpdate = true;
 
   // --- martılar (instancing, kanat çırpma köşe gölgelendiricisinde) ---
   const gullGeo = (() => {
@@ -105,8 +70,10 @@ export function createWorld(scene, renderer, landDist) {
   U.uBeam.value.w = 0;
   const Wd = {
     M, moor, ai, lampPos: new THREE.Vector3(0, -100, 0), lampGlow: 0,
-    counts: { marks: NM, boats: NAI * 2, gulls: NGULL },
-    setVisible(inst) { for (const m of [marks, markLights, aiH, aiS, gulls]) m.visible = inst; },
+    counts: { marks: NM, boats: NAI, gulls: NGULL }, filo,
+    setVisible(inst) { for (const m of [marks, markLights, gulls]) m.visible = inst; if (filo) filo.grup.visible = inst; },
+    // oyuncunun teknesinin eşi denizde dolaşmaz
+    oyuncu(id) { const i = ai.findIndex((b) => b.id === id); if (i < 0) return; const y = FILO.find((q) => q !== id && !ai.some((b) => b.id === q)); if (!y) return; ai[i].id = y; ai[i].sp *= Math.sqrt(BOY[y] / 7.6 / ai[i].k); ai[i].k = BOY[y] / 7.6; if (filo) filo.sec(i, y); },
     // bağlama yerini (görüntü ekseninde) ayarla; rota şamandıraları ona göre dizilir
     place(mx, mz) {
       WORLD.mooring[0] = mx; WORLD.mooring[1] = mz;
@@ -143,6 +110,8 @@ export function createWorld(scene, renderer, landDist) {
       const wdir = wind.dir;
       for (let i = 0; i < NAI; i++) {
         const b = ai[i];
+        // sert havada denize çıkan azdır: uzaktaki teknelerin çoğu limana döner, hava yumuşayınca yine çıkar
+        { const u = Math.hypot(b.x - cam.position.x, b.z - cam.position.z), sert = wind.speed > 12.5 && i >= 4; if (u > 420 || !b.ilk) b.gizli = sert; if (filo) filo.L[i].g.visible = !b.gizli; if (b.gizli) { dm.scale.setScalar(0); dm.updateMatrix(); markLights.setMatrixAt(NM + 1 + i, dm.matrix); continue; } }
         const want = wdir + b.tack * (1.75 + 0.25 * Math.sin(i * 1.7)) ;
         let d = want - b.psi; d = Math.atan2(Math.sin(d), Math.cos(d));
         b.psi += clamp(d, -0.35 * dt, 0.35 * dt);
@@ -163,12 +132,16 @@ export function createWorld(scene, renderer, landDist) {
         let rel = wdir - b.psi; rel = Math.atan2(Math.sin(rel), Math.cos(rel));
         const side = rel >= 0 ? 1 : -1;                       // rüzgâr sancaktan: iskeleye yatar
         b.heel += (-side * 0.2 / Math.sqrt(b.k) * clamp(wind.speed / 6, 0.3, 1.5) * (turning ? 0.3 : 1) - b.heel) * Math.min(1, dt * 1.5);
-        b.y = waves.height(b.x, b.z, t);
-        dm.position.set(b.x, b.y, b.z); dm.rotation.set(Math.sin(t * 0.9 / Math.sqrt(b.k) + b.ph) * 0.03 / b.k, -b.psi, -b.heel, 'YXZ'); dm.scale.set(b.k, b.k, b.k); dm.updateMatrix(); aiH.setMatrixAt(i, dm.matrix);
-        dm.scale.set(side * b.k, b.k, b.k); dm.updateMatrix(); aiS.setMatrixAt(i, dm.matrix);
+        // baş kıç vurma: pruvadaki ve kıçtaki su yüksekliğinden; tekne boyu kadar süzülür
+        { const L = 3.0 * b.k, sx = Math.sin(b.psi) * L, sz = -Math.cos(b.psi) * L, h1 = waves.height(b.x + sx, b.z + sz, t), h2 = waves.height(b.x - sx, b.z - sz, t), e = Math.min(1, dt * 3.2 / Math.sqrt(b.k)); b.y += ((h1 + h2) / 2 - b.y) * (b.ilk ? e : 1); b.bas += (Math.atan2(h1 - h2, 2 * L) - b.bas) * (b.ilk ? e : 1); }
+        b.yan = b.ilk ? b.yan + clamp(-side - b.yan, -dt * 0.8, dt * 0.8) : -side; b.ilk = true;      // yelken ve ekip öbür yana iki üç saniyede geçer
+        const uz = Math.hypot(b.x - cam.position.x, b.z - cam.position.z); if (filo) filo.yaz(i, b, b.bas + Math.sin(t * 0.9 / Math.sqrt(b.k) + b.ph) * 0.012 / b.k, b.yan, uz, wind.speed > 13.5 ? 0.62 : wind.speed > 9.8 ? 0.80 : 1);
+        // seyir fenerleri: bakanın bulunduğu dilimde yalnız biri görünür (iskele kırmızı, sancak yeşil, arkadan beyaz)
+        const j = NM + 1 + i; if (night > 0.02 && filo) { let br = Math.atan2(cam.position.x - b.x, -(cam.position.z - b.z)) - b.psi; br = Math.atan2(Math.sin(br), Math.cos(br)); const ar = Math.abs(br) > 1.963, on = 3.35 * b.k; dm.position.set(b.x + Math.sin(b.psi) * (ar ? -on : on), b.y + 1.5 * Math.sqrt(b.k), b.z - Math.cos(b.psi) * (ar ? -on : on)); dm.scale.setScalar(0.7 + uz * 0.004); dm.rotation.set(0, 0, 0); dm.updateMatrix(); markLights.setMatrixAt(j, dm.matrix); const g = night * 0.5; if (ar) markLights.instanceColor.setXYZ(j, g, 0.94 * g, 0.8 * g); else if (br < 0) markLights.instanceColor.setXYZ(j, g, 0.05 * g, 0.02 * g); else markLights.instanceColor.setXYZ(j, 0.03 * g, g, 0.22 * g); }
+        else { dm.scale.setScalar(0); dm.updateMatrix(); markLights.setMatrixAt(j, dm.matrix); }
       }
       dm.scale.set(1, 1, 1); dm.rotation.order = 'XYZ';
-      aiH.instanceMatrix.needsUpdate = true; aiS.instanceMatrix.needsUpdate = true;
+      markLights.instanceMatrix.needsUpdate = true; markLights.instanceColor.needsUpdate = true;
       // martılar
       for (let i = 0; i < NGULL; i++) {
         const g = gull[i];

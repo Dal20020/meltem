@@ -7,7 +7,7 @@
 <meta name="claude:search" content="Üç boyutlu gerçekçi yelkenli simülatörü. Şamandıradan ayrılır, mandarla yelken basar, ıskota, bumba baskısı, kıç ıstralya gibi her halatı parmağınla çekerek tekneyi rüzgârda yürütürsün; başında adım adım yelken eğitimi var. Okyanus, gökyüzü, sis ve ışın izlemeli yansımalarla sinematik görünür. Yelken oyunu, sailing simulator, tekne simülasyonu.">
 <!-- pwa:start  Bu blok yalnızca bağımsız sitede vardır; Claude içindeki sürüm için tools/artifact.py çıkarır. -->
 <meta name="description" content="Üç boyutlu gerçekçi yelkenli simülatörü: her halat elinde, başında adım adım yelken eğitimi var.">
-<meta name="meltem-version" content="31.12.2026 11:53" data-build="1b10baaec57412d1-311220261153">
+<meta name="meltem-version" content="31.12.2026 14:00" data-build="7437aa82c4f6707e-311220261400">
 <meta name="theme-color" content="#06121c">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -480,7 +480,7 @@ body.photo #photo-exit { display: block; }
   });
   function check() { const now = Date.now(); if (reg && now - lastCheck > 30000) { lastCheck = now; reg.update().catch(() => {}); } }
   window.addEventListener('load', () => {
-    sw.register('sw.js').then((r) => { reg = r; lastCheck = Date.now(); watch(r); }).catch(() => {});
+    sw.register('sw.js').then((r) => { reg = r; lastCheck = Date.now(); watch(r); if (sw.controller) r.update().catch(() => {}); }).catch(() => {});      // her açılışta yeni sürüm sorulur
   });
   document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') check(); });
   window.__meltemPwa = { check: () => { lastCheck = 0; check(); } };

@@ -9,6 +9,9 @@ zemin_*.webp               Katman 0: Rock023, ambientCG (CC0 1.0), https://ambie
 yapi_*.webp                Katman 0 (kiremit) ve 1 (moloz taş duvar): bu depo için Blender'da üretildi (tools/assets/tiles.py, pack.py).
                            Katman 2: white_plaster_02 ve clay_plaster (normal), Poly Haven (CC0 1.0), https://polyhaven.com/a/white_plaster_02, https://polyhaven.com/a/clay_plaster
                            Katman 3: marble_01, Poly Haven (CC0 1.0), https://polyhaven.com/a/marble_01
+insan.json                 Mürettebatın gövdeleri: MakeHuman temel ağı, biçim hedefleri ve kemik ağırlıkları (CC0 1.0, MakeHuman Community),
+                           https://github.com/makehumancommunity/makehuman (LICENSE.md, C bölümü). Giysi, şapka, gözlük, yaka ve can yeleği
+                           bu depo için üretildi (tools/assets/insan.py). MakeHuman'ın program kodu kullanılmadı.
 kasaba.json                Bu depo için üretilen kasaba planı (tools/geo/kasaba.js); gerçek sokak haritası içermez.
 
 CC0 1.0: https://creativecommons.org/publicdomain/zero/1.0/

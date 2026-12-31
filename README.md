@@ -118,6 +118,10 @@ On tekne, on ayrı tasarım (`js/boats.js`): gövde yapımı, güverte planı, k
 - Varsayımlar: ağırlık merkezi ve safra dağılımı tahmindir; planya (kayma) modellenmez; çift dümen ve çift salmanın etkisi katsayılarla verilir.
 - Dalgadaki hareket (`js/physics.js`): gövde boyunca on iki kesit; her kesitte suya batan gerçek alan, dalganın basıncı ve suyun hızı ayrı hesaplanır. Dalıp çıkma, baş kıç vurma, savrulma, pruva çarpması ve güverteye su alma buradan doğar; serpinti (`js/particles.js`) pruvanın suya giriş hızından gelir.
 
+## Mürettebat ve öteki tekneler
+- Teknede dümenci ve ekip vardır (`js/murettebat.js`). Gövdeler MakeHuman temel ağından üretilir (CC0; `tools/assets/insan.py` giydirir, 20 kemiğe bağlar, seyreltir). Duruş her karede ters kinematikle bulunur: eller simidi, yekeyi, uyluğu tutar, ayaklar tabana basar; ekip rüzgârüstünde oturur, tramolada karşıya geçer. Dümenci gözü bu modelin başındadır.
+- Denizde seyreden dokuz tekne ve rıhtıma bağlı yelkenliler aynı on tasarımın hafif ağlarıdır (`js/yelkenliler.js`, `assets/tekneler.json`, `tekneler.webp`). Üretimi: `tools/assets/tekne_disari.py` ağları görüntüleyiciden alır, `tools/assets/tekne_lod.py` (Blender) seyreltir. Denizdekiler gece doğru dilimde doğru feneri gösterir, sert havada yelken küçültür, dalgada baş kıç vurur.
+
 ## Eğitim
 
 Yirmi kısa ders (`js/tutorial.js`); her biri tek bir halatı ya da tek bir manevrayı öğretir: ekran, mandar, sarma halatı, flok ıskotaları ve ayrılış, dümen, ana ıskota, flok trimi, tramola, kavança, ıskota arabası, kıç ıstralya, altabaşo, kaningam, bumba baskısı, camadan vurmak, floku küçültmek, ikinci camadan, camadanı çözmek, şamandırayı almak, yelkeni indirmek.

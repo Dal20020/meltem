@@ -126,9 +126,21 @@ float gvGolge(vec3 wp, vec3 L, vec2 px) {
   }
   return smoothstep(0.0, 1.0, s);
 }`;
+// güvertedeki insanların gölgesi: leğenden başa uzanan kapsül; yumuşaklık uzaklıkla artar
+const KISI_GLSL = /* glsl */`
+uniform vec4 uKisiA[4]; uniform vec3 uKisiB[4];
+float kisiGolge(vec3 p, vec3 L) {
+  float s = 1.0;
+  for (int i = 0; i < 4; i++) {
+    vec4 A = uKisiA[i]; if (A.w < 0.01) continue; vec3 ba = uKisiB[i] - A.xyz, oa = p - A.xyz; float oad = dot(L, oa), dba = dot(L, ba), bb = dot(ba, ba), oab = dot(oa, ba);
+    vec2 h = vec2(-oad * bb + dba * oab, oab - oad * dba) / max(bb - dba * dba, 1e-4); h.x = max(h.x, 1e-3); h.y = clamp(h.y, 0.0, 1.0); float d = length(A.xyz + ba * h.y - p - L * h.x) - A.w;
+    s = min(s, clamp(0.5 + d / (0.05 + 0.10 * h.x), 0.0, 1.0));
+  }
+  return s * s * (3.0 - 2.0 * s);
+}`;
 const GX = 192, GZ = 528, gvY = new Float32Array(GX * GZ);
 function haritaKur() {
-  if (U.uGvH) return; const t = new THREE.DataTexture(new Uint16Array(GX * GZ), GX, GZ, THREE.RedFormat, THREE.HalfFloatType); t.minFilter = t.magFilter = THREE.LinearFilter; t.wrapS = t.wrapT = THREE.ClampToEdgeWrapping; t.needsUpdate = true; uni('uGvH', t); uni('uGvMax', 1.4);
+  if (U.uGvH) return; uni('uKisiA', Array.from({ length: 4 }, () => new THREE.Vector4())); uni('uKisiB', Array.from({ length: 4 }, () => new THREE.Vector3())); const t = new THREE.DataTexture(new Uint16Array(GX * GZ), GX, GZ, THREE.RedFormat, THREE.HalfFloatType); t.minFilter = t.magFilter = THREE.LinearFilter; t.wrapS = t.wrapT = THREE.ClampToEdgeWrapping; t.needsUpdate = true; uni('uGvH', t); uni('uGvMax', 1.4);
 }
 function haritaCiz(root, M) {
   for (let j = 0; j < GZ; j++) { const z = (j + 0.5) / GZ * 7.7 - 4.1, q = sOfZ(z), b = q > 0.001 && q < 0.999 ? halfBeam(q) : 0; for (let i = 0; i < GX; i++) { const x = ((i + 0.5) / GX - 0.5) * 2.8; gvY[j * GX + i] = Math.abs(x) < b ? deckY(q, x) : -1; } }
@@ -163,14 +175,14 @@ export function patchMaterial(mat, o = {}) {
     }
     if (o.rt) {
       if (!LIGHTS_CHUNK) LIGHTS_CHUNK = THREE.ShaderChunk.lights_fragment_begin.replace('getDirectionalLightInfo( directionalLight, directLight );', 'getDirectionalLightInfo( directionalLight, directLight );\n\t\tdirectLight.color *= rtVis;');
-      Object.assign(sh.uniforms, pick(...RT_UNIS, 'uKeyDir', 'uKeyColor', 'uSkyAmb', 'uTime', 'uPTOn', 'uNoiseTex')); if (o.gv) Object.assign(sh.uniforms, pick('uGvH', 'uGvMax'));
+      Object.assign(sh.uniforms, pick(...RT_UNIS, 'uKeyDir', 'uKeyColor', 'uSkyAmb', 'uTime', 'uPTOn', 'uNoiseTex')); if (o.gv) Object.assign(sh.uniforms, pick('uGvH', 'uGvMax')); if (o.gv === true) Object.assign(sh.uniforms, pick('uKisiA', 'uKisiB'));
       vs = vs.replace('#include <common>', '#include <common>\nvarying vec3 vRTWorld;')
         .replace('#include <project_vertex>', '#include <project_vertex>\n  vRTWorld = (modelMatrix * vec4(transformed, 1.0)).xyz;');
       fs = fs.replace('#include <common>', `#include <common>
 varying vec3 vRTWorld;
 uniform vec3 uKeyDir, uKeyColor, uSkyAmb; uniform float uTime; uniform sampler2D uNoiseTex;
-${RT_GLSL}${PT_GLSL}${o.gv ? GV_GLSL : ''}`)
-        .replace('#include <lights_fragment_begin>', `float rtVis = rtShadow(vRTWorld + uKeyDir * 0.035, uKeyDir, gl_FragCoord.xy, ${o.shadowMask | 0});\n${o.gv ? 'if (uRTOn > 0.5 && rtVis > 0.004) rtVis *= gvGolge(vRTWorld + (vec4(normal, 0.0) * viewMatrix).xyz * 0.03, uKeyDir, gl_FragCoord.xy);\n' : ''}${LIGHTS_CHUNK}`);
+${RT_GLSL}${PT_GLSL}${o.gv ? GV_GLSL : ''}${o.gv === true ? KISI_GLSL : ''}`)
+        .replace('#include <lights_fragment_begin>', `float rtVis = rtShadow(vRTWorld + uKeyDir * 0.035, uKeyDir, gl_FragCoord.xy, ${o.shadowMask | 0});\n${o.gv ? 'if (uRTOn > 0.5 && rtVis > 0.004) rtVis *= gvGolge(vRTWorld + (vec4(normal, 0.0) * viewMatrix).xyz * 0.03, uKeyDir, gl_FragCoord.xy)' + (o.gv === true ? ' * kisiGolge(vRTWorld, uKeyDir)' : '') + ';\n' : ''}${LIGHTS_CHUNK}`);
       let extra = '';
       if (o.sail) extra += `
   #if NUM_DIR_LIGHTS > 0
@@ -400,10 +412,11 @@ export function createBoatModel(renderer, d, prev) {
   }
   // skeg: dümenin önündeki sabit yüzgeç (klasik ve açık deniz teknelerinde dümeni korur)
   if (look.skeg) { const sk = addTo(root, foilGeo(0.62, 0.30, rudSpan * 0.82, 0.10, 0.30), M.keel, 'skeg'); sk.position.set(0, -0.02, (asma ? zAsma + 0.05 : RIG.rudderZ) - 0.40); }
+  let yeke = null;
   if (look.steer === 'yeke') {
-    const L = look.yekeBoy || 1.15, y = yT0;
+    const L = look.yekeBoy || 1.15, y = yT0; yeke = { L, y, z: rudder.position.z, uc: y + (look.yeke === 'kavisli' ? 0.02 + 0.30 * Math.sin(1.35) : 0.13), uzatma: null };
     if (look.yeke === 'kavisli') { const pts = []; for (let i = 0; i <= 12; i++) { const t = i / 12; pts.push([0, y + 0.02 + 0.30 * Math.sin(t * 1.35) * t, -L * t]); } const g = new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts.map(V3)), 24, 0.026, 8, false); addTo(rudder, g, M.wood); bx(rudder, [0, y + 0.012, -0.05], [0.055, 0.075, 0.16], HRD); }
-    else { rod(rudder, [0, y, 0.03], [0, y + 0.13, -L], look.yeke === 'karbon' ? 0.019 : 0.021, look.yeke === 'karbon' ? M.black : M.wood); rod(rudder, [0, y + 0.135, -L + 0.03], [0.42, y + 0.27, -L + 0.60], 0.011, M.black); }
+    else { rod(rudder, [0, y, 0.03], [0, y + 0.13, -L], look.yeke === 'karbon' ? 0.019 : 0.021, look.yeke === 'karbon' ? M.black : M.wood); { const g = new THREE.Group(), u = new THREE.Mesh(cyl, M.black); g.add(u); root.add(g); yeke.uzatma = { mesh: u, uc: [0, y + 0.135, yeke.z - L], el: [0.42, y + 0.27, yeke.z - L + 0.55] }; } }      // uzatma: ucu yekede, öbür ucu dümencinin elinde (murettebat.js)
   }
 
   // direk, gurcatalar, sabit arma
@@ -536,5 +549,5 @@ export function createBoatModel(renderer, d, prev) {
 
   // dümencinin gözü: yekede rüzgârüstünde oturur, simitte simidin arkasında ayakta durur
   const w0 = wheels.length ? wheels[0].parent.position : null, dz = w0 ? w0.z + 0.55 / kz : look.steer === 'yeke' ? (asma ? 2.35 : 2.45) : 2.6, dum = { x: wheels.length > 1 ? Math.abs(w0.x) : 0.55 * (wheels.length ? 0.6 : 1), y: deckY(sOfZ(Math.min(dz, 3.4)), 0) + (w0 ? 1.62 : 1.46) / ky, z: dz };
-  return { root, M, T, rudder, rudders, wheels, dum, geo: { cyl, cyl6, box, sph }, rod, bx, tube, takim: P, navLights: [M.navR, M.navG, M.navW, M.navA], sternLight: [sx, sternY, zOfS(0) + 0.02], flagTop, featureAt, d, k: d.k };
+  return { root, M, T, rudder, rudders, wheels, yeke, dum, geo: { cyl, cyl6, box, sph }, rod, bx, tube, takim: P, navLights: [M.navR, M.navG, M.navW, M.navA], sternLight: [sx, sternY, zOfS(0) + 0.02], flagTop, featureAt, d, k: d.k };
 }

@@ -174,7 +174,7 @@ void main() {
 const TAA_FRAG = /* glsl */`
 uniform sampler2D uLit, uDepth, uHist;
 uniform vec2 uJitter, uLitTexel, uOutTexel;
-uniform mat4 uInvViewProjJ, uPrevViewProj, uBoatReproj;
+uniform mat4 uInvViewProjJ, uPrevViewProj, uBoatReproj, uDigR[4]; uniform vec2 uDigK[4];
 uniform float uBlend, uReset, uPhoto;
 varying vec2 vUv;
 vec3 tm(vec3 c) { return c / (1.0 + max(c.r, max(c.g, c.b))); }
@@ -199,10 +199,16 @@ void main() {
     float z = textureLod(uDepth, c * uLitTexel, 0.0).r; if (z < dn) { dn = z; tn = c; } if (w > wm) { wm = w; cl = s4.a; }
   }
   vec3 cur = sum / ws, mu = m1 / 9.0, sg = sqrt(max(m2 / 9.0 - mu * mu, vec3(0.0)));
-  float cls = textureLod(uLit, tn * uLitTexel, 0.0).a;                                       // en yakın yüzeyin sınıfı: 1 tekne, 0,5 su, 0 dünya
+  float cls = textureLod(uLit, tn * uLitTexel, 0.0).a;                                       // en yakın yüzeyin sınıfı: 1 tekne, 0,5 su, 0,2 öteki tekneler, 0 dünya
   // hareket: 3×3 komşuluktaki en yakın yüzeyin önceki karedeki yeri (ince halat ve teller arka plana karışmaz)
   vec2 t = tn * uLitTexel; vec4 wp = uInvViewProjJ * vec4(t * 2.0 - 1.0, dn * 2.0 - 1.0, 1.0); wp /= wp.w;
-  vec4 pc = uPrevViewProj * (cls > 0.75 ? uBoatReproj * vec4(wp.xyz, 1.0) : vec4(wp.xyz, 1.0)); vec2 puv = vUv + (pc.xy / pc.w * 0.5 + 0.5) - (t - uJitter);
+  vec4 wq = vec4(wp.xyz, 1.0);
+  if (cls > 0.75) wq = uBoatReproj * wq;
+  else if (cls > 0.12 && cls < 0.25) {      // başka tekne: en yakın dördünden hangisiyse onun hareketi
+    vec4 D = vec4(distance(wp.xz, uDigK[0]), distance(wp.xz, uDigK[1]), distance(wp.xz, uDigK[2]), distance(wp.xz, uDigK[3])); float m = min(min(D.x, D.y), min(D.z, D.w));
+    if (m < 14.0) wq = (m == D.x ? uDigR[0] : m == D.y ? uDigR[1] : m == D.z ? uDigR[2] : uDigR[3]) * wq;
+  }
+  vec4 pc = uPrevViewProj * wq; vec2 puv = vUv + (pc.xy / pc.w * 0.5 + 0.5) - (t - uJitter);
   bool su = cl > 0.25 && cl < 0.75; float conf = clamp(wm * 1.15, 0.0, 1.0), blend = uBlend * mix(0.35, 1.25, conf); if (su) blend = max(blend, 0.15);
   vec3 o = cur;
   if (uPhoto > 0.5) { if (uReset < 0.5) o = mix(toY(tm(textureLod(uHist, vUv, 0.0).rgb)), cur, uBlend); }
@@ -289,14 +295,14 @@ export function createPost(renderer) {
   let sceneRT = null, litRT = null, histA = null, histB = null, bloom = [], bloomUp = [];
   let frame = 0, reset = 1, photoN = 0;
   const prevVP = new THREE.Matrix4(), curVP = new THREE.Matrix4(), unjProj = new THREE.Matrix4(), tmp = new THREE.Matrix4();
-  const boatPrev = new THREE.Matrix4(), boatReproj = new THREE.Matrix4();
+  const boatPrev = new THREE.Matrix4(), boatReproj = new THREE.Matrix4(), yakin = [];
   const mk = (frag, uniforms) => new THREE.ShaderMaterial({ uniforms, vertexShader: FS_VERT, fragmentShader: frag, depthTest: false, depthWrite: false });
 
   const litMat = mk(LIT_FRAG, { uScene: { value: null }, uDepth: { value: null }, uVP: { value: new THREE.Vector4() }, uKeyV: { value: new THREE.Vector3() }, uInTexel: { value: new THREE.Vector2() }, uAOOn: { value: 1 },
     ...pick('uEnvTex', 'uNoise3D', 'uInvViewProjJ', 'uCamPos', 'uKeyDir', 'uKeyColor', 'uSkyAmb', 'uFogWind', 'uFogOrg', 'uBeamDir', 'uBeamCol', 'uFog', 'uFog2', 'uBeam', 'uTime', 'uVolSteps', 'uNight', 'uPLPos', 'uPLCol', ...RT_UNIS) });
   uni('uEkran', null); uni('uEkranVP', new THREE.Matrix4()); uni('uEkranOn', 0);
   const taaMat = mk(TAA_FRAG, { uLit: { value: null }, uDepth: { value: null }, uHist: { value: null }, uJitter: { value: new THREE.Vector2() }, uLitTexel: { value: new THREE.Vector2() }, uOutTexel: { value: new THREE.Vector2() },
-    uInvViewProjJ: U.uInvViewProjJ, uPrevViewProj: { value: prevVP }, uBoatReproj: { value: boatReproj }, uBlend: { value: 0.1 }, uReset: { value: 1 }, uPhoto: { value: 0 } });
+    uInvViewProjJ: U.uInvViewProjJ, uPrevViewProj: { value: prevVP }, uBoatReproj: { value: boatReproj }, uDigR: { value: [0, 1, 2, 3].map(() => new THREE.Matrix4()) }, uDigK: { value: [0, 1, 2, 3].map(() => new THREE.Vector2(1e6, 1e6)) }, uBlend: { value: 0.1 }, uReset: { value: 1 }, uPhoto: { value: 0 } });
   const copyMat = mk(COPY_FRAG, { uLit: { value: null } });
   const preMat = mk(BLOOM_PRE, { uSrc: { value: null }, uTexel: { value: new THREE.Vector2() }, uExposure: U.uExposure });
   const downMat = mk(BLOOM_DOWN, { uSrc: { value: null }, uTexel: { value: new THREE.Vector2() } });
@@ -329,7 +335,7 @@ export function createPost(renderer) {
     },
     resetHistory() { reset = 1; photoN = 0; },
     // görüntü başlangıcı (dx, dz) kadar kaydı: önceki karenin matrisleri yeni eksene taşınır, zamansal birikim bozulmaz
-    shift(dx, dz) { tmp.makeTranslation(dx, 0, dz); prevVP.multiply(tmp); tmp.makeTranslation(-dx, 0, -dz); boatPrev.premultiply(tmp); },
+    shift(dx, dz) { tmp.makeTranslation(dx, 0, dz); prevVP.multiply(tmp); tmp.makeTranslation(-dx, 0, -dz); boatPrev.premultiply(tmp); if (P.filo) for (const o of P.filo) o.once.premultiply(tmp); },
     // kameraya alt-piksel kaydırma uygula ve bu karenin matrislerini hazırla
     begin(camera) {
       frame++;
@@ -366,6 +372,10 @@ export function createPost(renderer) {
       let src;
       if (P.taa) {
         boatReproj.copy(boatMatrix).invert().premultiply(boatPrev);
+        if (P.filo) {      // denizdeki öteki tekneler (world.js): kameraya en yakın dördünün önceki karedeki yeri
+          const cp = camera.position, F = P.filo; for (const o of F) o.uz = Math.hypot(o.g.position.x - cp.x, o.g.position.z - cp.z); yakin.length = 0; for (const o of F) yakin.push(o); yakin.sort((a, b) => a.uz - b.uz);
+          for (let i = 0; i < 4 && i < yakin.length; i++) { const o = yakin[i]; taaMat.uniforms.uDigR.value[i].copy(o.g.matrixWorld).invert().premultiply(o.once); taaMat.uniforms.uDigK.value[i].set(o.g.position.x, o.g.position.z); }
+        }
         const u = taaMat.uniforms;
         u.uLit.value = litRT.texture; u.uDepth.value = sceneRT.depthTexture; u.uHist.value = histA.texture;
         u.uLitTexel.value.set(1 / iw, 1 / ih); u.uOutTexel.value.set(1 / ow, 1 / oh); u.uReset.value = reset;
@@ -379,7 +389,7 @@ export function createPost(renderer) {
         pass.render(renderer, copyMat, histA);
         src = histA.texture;
       }
-      prevVP.copy(curVP); boatPrev.copy(boatMatrix);
+      prevVP.copy(curVP); boatPrev.copy(boatMatrix); if (P.filo) for (const o of P.filo) o.once.copy(o.g.matrixWorld);
       // bloom
       let bloomTex = null;
       if (P.bloomOn && bloom.length) {

@@ -355,7 +355,7 @@ export function initUI(G) {
     if (nav) { c.strokeStyle = '#ff6a2a'; c.lineWidth = 2.5; c.setLineDash([7, 6]); c.beginPath(); c.moveTo(cx, cy); c.lineTo(cx + Math.sin(nav.brg) * S, cy - Math.cos(nav.brg) * S); c.stroke(); c.setLineDash([]); }
     G.WORLD.marks.forEach((m, i) => { const next = G.course.idx === i; c.fillStyle = '#ff6a2a'; c.beginPath(); c.arc(X(m[0]), Y(m[1]), next ? 6 : 4, 0, 6.2832); c.fill(); if (next) { c.strokeStyle = '#f3efe5'; c.lineWidth = 2; c.beginPath(); c.arc(X(m[0]), Y(m[1]), 10, 0, 6.2832); c.stroke(); } });
     c.fillStyle = '#f3efe5'; c.beginPath(); c.arc(X(G.WORLD.mooring[0]), Y(G.WORLD.mooring[1]), 4, 0, 6.2832); c.fill();
-    c.fillStyle = 'rgba(243,239,229,0.55)'; for (const b of G.world.ai) c.fillRect(X(b.x) - 2, Y(b.z) - 2, 4, 4);
+    c.fillStyle = 'rgba(243,239,229,0.55)'; for (const b of G.world.ai) if (!b.gizli) c.fillRect(X(b.x) - 2, Y(b.z) - 2, 4, 4);
     c.save(); c.translate(cx, cy); c.rotate(s.psi); c.fillStyle = '#f3efe5'; c.beginPath(); c.moveTo(0, -11); c.lineTo(6, 8); c.lineTo(-6, 8); c.fill(); c.restore();
     // rüzgâr oku (estiği yöne doğru)
     c.save(); c.translate(24, 24); c.rotate(s.twd + Math.PI); c.strokeStyle = '#ff6a2a'; c.fillStyle = '#ff6a2a'; c.lineWidth = 3; c.beginPath(); c.moveTo(0, 13); c.lineTo(0, -8); c.stroke(); c.beginPath(); c.moveTo(0, -15); c.lineTo(6, -5); c.lineTo(-6, -5); c.fill(); c.restore();

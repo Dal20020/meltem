@@ -10,16 +10,62 @@ uni('uKeyDir', kd); uni('uKeyColor', new THREE.Vector3(3, 2.85, 2.6)); uni('uSky
 const scene = new THREE.Scene(), dl = new THREE.DirectionalLight(0xfff1dc, 3.0); dl.position.copy(kd).multiplyScalar(50); scene.add(dl);
 { const s2 = new THREE.Scene(), g = new THREE.SphereGeometry(10, 32, 24), m = new THREE.ShaderMaterial({ side: THREE.BackSide, vertexShader: 'varying vec3 v; void main(){ v = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.); }', fragmentShader: 'varying vec3 v; void main(){ float y = normalize(v).y; vec3 c = y > 0. ? mix(vec3(.78,.86,.95), vec3(.20,.38,.72), pow(y,.55)) : mix(vec3(.30,.40,.48), vec3(.03,.10,.16), pow(-y,.5)); gl_FragColor = vec4(c*1.1,1.); }' }); s2.add(new THREE.Mesh(g, m)); const pm = new THREE.PMREMGenerator(renderer); scene.environment = pm.fromScene(s2).texture; scene.background = new THREE.Color(0x9fb4c4); }
 const su = new THREE.Mesh(new THREE.PlaneGeometry(200, 200), new THREE.MeshStandardMaterial({ color: 0x24506a, roughness: 0.35 })); su.rotation.x = -Math.PI / 2; su.position.y = -0.02; scene.add(su);
+const MR = await import('../js/murettebat.js'); let ekip = null; try { ekip = await MR.loadCrew(); } catch (e) { console.error('ekip ' + (e.stack || e)); }
+let lodG = null; const lodK = new THREE.Group(); scene.add(lodK); try { const Y = await import('../js/yelkenliler.js'); const L = await Y.loadTekneler(); lodG = L.tekne; lodG.m = Y.tekneMalzeme(L.doku, false, { mask: 1 }); lodG.y = Y.tekneMalzeme(L.doku, true, { mask: 1 }); } catch (e) { console.warn('lod ' + e); }
 const cam = new THREE.PerspectiveCamera(35, W / H, 0.05, 300); let model = null, rig = null, cur = null;
 const PH = await import('../js/physics.js'); const s = PH.createBoatState(); PH.presetSailing(s);
 Object.assign(s, { boom: 0.40, camber: 1, twist: 11, depthMain: 0.12, depthLow: 0.12, depthUp: 0.12, draft: 0.44, luffMain: 0, wrinkle: 0.2, boomLift: 0.01, jib: 0.34, jibCamber: 1, depthJib: 0.13, luffJib: 0, aws: 7, awa: -0.75, tackSide: 1, moored: false }); Object.assign(s.load, { jibS: 0.8, jibP: 0 });
 window.goster = (id, o = {}) => {
-  const t0 = performance.now(); if (cur !== id) { const d = B.derive(B.boatById(id)); if (model) { scene.remove(model.root); if (rig) rig.dispose(); } model = BM.createBoatModel(renderer, d, model || undefined); scene.add(model.root); rig = null; try { rig = RG.createRig(model, scene); } catch (e) { console.error('rig ' + e); } cur = id; }
+  if (o.s) Object.assign(s, o.s);
+  const t0 = performance.now(); if (cur !== id) { const d = B.derive(B.boatById(id)); if (ekip) ekip.detach(); if (model) { scene.remove(model.root); if (rig) rig.dispose(); } model = BM.createBoatModel(renderer, d, model || undefined); scene.add(model.root); rig = null; try { const on = new Set(model.root.children); rig = RG.createRig(model, scene); for (const c of model.root.children) if (!on.has(c)) c.userData.arma = true; } catch (e) { console.error('rig ' + e); } if (ekip) ekip.attach(model); cur = id; }
+  if (ekip) { ekip.acik = o.ekip !== false; s.crew = o.crew === undefined ? -1 : o.crew; s.rudder = o.dumen || 0; for (let i = 0; i < 90; i++) ekip.update(s, 0.04, i * 0.04 + (o.t0 || 0), model.root.matrixWorld, { benim: o.gizle }); }
   const t1 = performance.now(), K = B.boatById(id).boy / 7.6; model.root.updateMatrixWorld(true); U.uBoatMat.value.copy(model.root.matrixWorld); U.uBoatInv.value.copy(model.root.matrixWorld).invert(); if (U.uBoatSphere) U.uBoatSphere.value.set(0, 0.43 * BM.RIG.mastTop[1] * model.k[1], -0.3, 9 * K);
   if (rig && !o.armasiz) try { s.L.halyard = o.yelken === false ? 0 : 1; s.L.furl = o.yelken === false ? 1 : 0; for (let i = 0; i < 40; i++) rig.update(s, 0.05, i * 0.05, model.root.matrixWorld); } catch (e) { console.error('rig.update ' + (e.stack || e)); }
+  lodK.clear(); model.root.visible = !o.lod; if (o.lod) for (const a of o.lod.split('+')) if (lodG[id][a]) lodK.add(new THREE.Mesh(lodG[id][a], a === 'seyir' || a === 'bagli' ? lodG.y : lodG.m));
   su.visible = o.su !== false; cam.fov = o.fov || 35; const p = o.p || [9, 5, 12], t = o.t || [0, 1, 0], k = o.olcek === false ? 1 : K; cam.position.set(p[0] * k, p[1] * k, p[2] * k); cam.lookAt(t[0] * k, t[1] * k, t[2] * k); cam.updateProjectionMatrix(); renderer.render(scene, cam);
   let v = 0, n = 0; model.root.traverse((m) => { if (m.isMesh) { n++; v += m.geometry.attributes.position.count; } });
   return { ms: Math.round(t1 - t0), ag: n, kose: v, cizim: renderer.info.render.calls, ucgen: renderer.info.render.triangles };
+};
+// Uzak tekneler için dışa aktarım (tools/assets/tekne_lod.py): ağlar gerçek metrede, renk köşede (doku küçültülüp örneklenir)
+const b64 = (a) => { const u = new Uint8Array(a.buffer, a.byteOffset, a.byteLength); let r = ''; for (let i = 0; i < u.length; i += 0x8000) r += String.fromCharCode.apply(null, u.subarray(i, i + 0x8000)); return btoa(r); };
+const dokular = new Map();
+function doku(map) {
+  if (!map || !map.image || !map.image.width) return null; if (dokular.has(map)) return dokular.get(map); const w = 128, h = 128, c = document.createElement('canvas'); c.width = w; c.height = h; const x = c.getContext('2d', { willReadFrequently: true }); x.imageSmoothingQuality = 'high';
+  let r = null; try { let im = map.image; if (im.data) { const q = document.createElement('canvas'); q.width = im.width; q.height = im.height; q.getContext('2d').putImageData(new ImageData(new Uint8ClampedArray(im.data), im.width, im.height), 0, 0); im = q; } x.drawImage(im, 0, 0, w, h); r = { w, h, d: x.getImageData(0, 0, w, h).data, f: map.flipY }; } catch (e) { console.warn('doku ' + e); } dokular.set(map, r); return r;
+}
+window.disari = (id, o = {}) => {
+  goster(id, { ...o, ekip: false }); const resim = {}; const R = [], tmp = new THREE.Vector3(), nm = new THREE.Matrix3(), im = new THREE.Matrix4(), wm = new THREE.Matrix4(), col = new THREE.Color(), ad = (m) => { for (const k in model.M) if (model.M[k] === m) return k; return m.name || '?'; }, lin = (v) => { v /= 255; return v <= 0.04045 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4); };
+  model.root.updateMatrixWorld(true); dokular.clear();
+  model.root.traverseVisible((m) => {
+    if (!m.isMesh || m.name === 'murettebat') return; const g = m.geometry, P = g.attributes.position, N = g.attributes.normal, UV = g.attributes.uv, C = g.attributes.color, I = g.index, n = P.count, K = m.isInstancedMesh ? m.count : 1, kat = { hull: [1024, 64], ayna: [100, 64], deck: [100, 256], sailMain: [160, 160], sailJib: [160, 160] }[ad(m.material)], T = kat ? null : doku(m.material.map), uv = kat && UV ? new Float32Array(n * 2) : null, p = new Float32Array(n * K * 3), q = new Float32Array(n * K * 3), c = new Uint8Array(n * K * 3), dr = g.drawRange, i0 = dr.start || 0, i1 = Math.min(dr.count === Infinity ? 1e9 : i0 + dr.count, I ? I.count : n), ix = new Uint32Array((i1 - i0) * K);
+    for (let k = 0; k < K; k++) {
+      wm.copy(m.matrixWorld); if (m.isInstancedMesh) { m.getMatrixAt(k, im); wm.multiply(im); } nm.getNormalMatrix(wm); const ters = wm.determinant() < 0;
+      for (let i = 0; i < n; i++) {
+        const j = (k * n + i) * 3; tmp.fromBufferAttribute(P, i).applyMatrix4(wm); p[j] = tmp.x; p[j + 1] = tmp.y; p[j + 2] = tmp.z; if (N) { tmp.fromBufferAttribute(N, i).applyMatrix3(nm).normalize(); q[j] = tmp.x; q[j + 1] = tmp.y; q[j + 2] = tmp.z; }
+        let r = m.material.color.r, gg = m.material.color.g, b = m.material.color.b; if (C && m.material.vertexColors) { r *= C.getX(i); gg *= C.getY(i); b *= C.getZ(i); }
+        if (T && UV) { const u = UV.getX(i) * m.material.map.repeat.x + m.material.map.offset.x, v = UV.getY(i) * m.material.map.repeat.y + m.material.map.offset.y, fx = ((u % 1) + 1) % 1, fy = ((v % 1) + 1) % 1, a = (Math.min(T.h - 1, Math.floor((T.f ? 1 - fy : fy) * T.h)) * T.w + Math.min(T.w - 1, Math.floor(fx * T.w))) * 4; r *= lin(T.d[a]); gg *= lin(T.d[a + 1]); b *= lin(T.d[a + 2]); }
+        col.setRGB(Math.min(1, r), Math.min(1, gg), Math.min(1, b)).convertLinearToSRGB(); c[j] = col.r * 255; c[j + 1] = col.g * 255; c[j + 2] = col.b * 255;
+      }
+      for (let t = i0; t < i1; t += 3) { const f = (x) => k * n + (I ? I.getX(x) : x), a = (k * (i1 - i0)) + t - i0; ix[a] = f(t); ix[a + 1] = f(ters ? t + 2 : t + 1); ix[a + 2] = f(ters ? t + 1 : t + 2); }
+    }
+    if (uv) {      // büyük yüzeyler renklerini ortak dokudan alır: küçültülmüş dokusu da verilir
+      const mp = m.material.map; for (let i = 0; i < n; i++) { uv[i * 2] = UV.getX(i) * mp.repeat.x + mp.offset.x; uv[i * 2 + 1] = UV.getY(i) * mp.repeat.y + mp.offset.y; }
+      const [w, h] = kat, q = document.createElement('canvas'); q.width = w; q.height = h; const x = q.getContext('2d'); x.imageSmoothingQuality = 'high'; let im = mp.image, iw = im.width, ih = im.height; while (iw > w * 2 || ih > h * 2) { const y = document.createElement('canvas'); y.width = Math.max(w, iw >> 1); y.height = Math.max(h, ih >> 1); const z = y.getContext('2d'); z.imageSmoothingQuality = 'high'; z.drawImage(im, 0, 0, y.width, y.height); im = y; iw = y.width; ih = y.height; }
+      if (!mp.flipY) { x.translate(0, h); x.scale(1, -1); } x.drawImage(im, 0, 0, w, h); resim[ad(m.material)] = q.toDataURL('image/png');
+    }
+    let ata = m, arma = false; while (ata) { if (ata.userData.arma) arma = true; ata = ata.parent; }
+    R.push({ mat: ad(m.material), ad: m.name, arma, n: n * K, p: b64(p), q: b64(q), c: b64(c), i: b64(ix), uv: uv ? b64(uv) : null, rough: m.material.roughness, metal: m.material.metalness, tul: !!m.material.userData.tul });
+  });
+  { const h = TX.makeHullTex('', model.d.spec.look), im = h.map ? h.map.image : h.image, q = document.createElement('canvas'), y = document.createElement('canvas'); y.width = 2048; y.height = 128; const yy = y.getContext('2d'); yy.imageSmoothingQuality = 'high'; yy.drawImage(im, 0, 0, 2048, 128); q.width = 1024; q.height = 64; const x = q.getContext('2d'); x.imageSmoothingQuality = 'high'; x.drawImage(y, 0, 0, 1024, 64); resim.hullB = q.toDataURL('image/png'); }      // limandaki tekneler için adsız borda
+  return { ag: R, resim };
+};
+// ekibin o andaki duruşu: köşeler işlemcide kemiklere göre taşınır; durgun duruş da verilir (renk kuralı ona göre)
+window.ekipDisari = (id, o = {}) => {
+  goster(id, o); const L = [], a = new THREE.Vector3(), b = new THREE.Vector3(), m4 = new THREE.Matrix4(); ekip.kisiler.forEach((k, w) => {
+    if (w >= ekip.n) return; const g = k.mesh.geometry, P = g.attributes.position, S = g.attributes.skinIndex, W2 = g.attributes.skinWeight, n = P.count, p = new Float32Array(n * 3), r = new Float32Array(n * 3);
+    for (let i = 0; i < n; i++) { a.fromBufferAttribute(P, i); r.set([a.x, a.y, a.z], i * 3); b.set(0, 0, 0); for (let j = 0; j < 4; j++) { const y = W2.getComponent(i, j); if (y > 0) b.addScaledVector(a.clone().applyMatrix4(k.kemik[S.getComponent(i, j)].matrixWorld), y); } p.set([b.x, b.y, b.z], i * 3); }
+    L.push({ kisi: w, n, p: b64(p), r: b64(r), tur: b64(new Float32Array(g.attributes.tur.array)), i: b64(new Uint32Array(g.index.array)), renk: k.renk, ko: k.ko });
+  }); return L;
 };
 window.__ready = true;
 </script>

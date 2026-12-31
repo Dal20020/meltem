@@ -8,7 +8,9 @@ import { initWaterUniforms, createWater } from './water.js';
 import { initPostUniforms, createPost } from './post.js';
 import { createBoatModel, RIG } from './boatmodel.js';
 import { createRig } from './rig.js';
+import { loadCrew } from './murettebat.js';
 import { createWorld, WORLD } from './world.js';
+import { loadTekneler } from './yelkenliler.js';
 import { createGeo, fmtLatLon } from './geo.js';
 import { createTerrain } from './terrain.js';
 import { createRelief, initReliefUniforms, makeRelief } from './relief.js';
@@ -74,6 +76,7 @@ async function boot(saved) {
   initSkyUniforms(); initRTUniforms(); initWaterUniforms(); initPostUniforms();
   U.uP3.value = wideGamut ? 1 : 0; G.stats.p3 = wideGamut;
 
+  const tekneSoz = loadTekneler().catch((e) => { console.warn('öteki tekneler yüklenemedi', e); return null; });      // öteki teknelerin ağları arkada iner
   await step('Dokular üretiliyor…');
   const noise = TX.makeNoiseTex(); U.uNoiseTex.value = noise;
   const noiseR = (() => { const d = noise.image.data, a = new Float32Array(256 * 256); for (let i = 0; i < a.length; i++) a[i] = d[i * 4] / 255; return a; })();
@@ -96,7 +99,7 @@ async function boot(saved) {
   const sky = createSky(renderer); scene.add(sky.mesh); U.uEnvTex.value = sky.envRT.texture;
   const water = createWater(renderer); scene.add(water.mesh);
   const terrain = createTerrain(geo); scene.add(terrain.mesh);
-  const towns = createTowns(geo, scene, renderer, files[10]), flora = createFlora(geo, scene, files[6], atlasTextures(files[3], files[4], files[5]), towns), shore = createShore(geo, scene, files[7]); towns.flora = flora; towns.sokak = createStreet(geo, scene, towns.plan); files.length = 0;
+  const towns = createTowns(geo, scene, renderer, files[10]), flora = createFlora(geo, scene, files[6], atlasTextures(files[3], files[4], files[5]), towns), shore = createShore(geo, scene, files[7]); towns.flora = flora; towns.sokak = createStreet(geo, scene, towns.plan, await tekneSoz); files.length = 0;
   const landmarks = createLandmarks(geo, scene);
   const post = createPost(renderer);
   const sun = new THREE.DirectionalLight(0xffffff, 1); scene.add(sun, sun.target);
@@ -106,11 +109,11 @@ async function boot(saved) {
   // tekne: seçilen tekneye göre kurulur; tekne değişince model ve arma yeniden kurulur (applyBoat)
   let BD = derive(boatById('b76'));
   let model = createBoatModel(renderer, BD); scene.add(model.root);
-  let rig = createRig(model, scene);
+  let rig = createRig(model, scene), ekip = null; const ekipSoz = loadCrew().catch((e) => { console.warn('mürettebat yüklenemedi', e); return null; });
   await step('Dünya kuruluyor…');
   const org = G.org;
-  const world = createWorld(scene, renderer, (x, z) => geo.sd(x + org.x, z + org.z));
-  const particles = createParticles(TX.makeSpriteTex()); post.overlay = particles;
+  const world = createWorld(scene, renderer, (x, z) => geo.sd(x + org.x, z + org.z), await tekneSoz);
+  const particles = createParticles(TX.makeSpriteTex()); post.overlay = particles; post.filo = world.filo ? world.filo.L : null;
   rig.setMooring(world.moor.position);
   const audio = createAudio(); G.audioMute = (m) => audio.mute(m);
   document.addEventListener('visibilitychange', () => audio.hidden(document.hidden));
@@ -227,14 +230,14 @@ async function boot(saved) {
     const spec = boatById(id);
     if (BD.spec.id !== spec.id) {
       BD = derive(spec);
-      const old = model;
+      const old = model; if (ekip) ekip.detach();
       scene.remove(old.root); rig.dispose();
       old.root.traverse((o) => { if (o.geometry) o.geometry.dispose(); });
       model = createBoatModel(renderer, BD, old); scene.add(model.root);
-      rig = createRig(model, scene); rig.setMooring(world.moor.position);
+      rig = createRig(model, scene); rig.setMooring(world.moor.position); if (ekip) ekip.attach(model);
       G.model = model; G.rig = rig; applyFeatures();
     }
-    K = BD.K; setBoat(BD); s.K = K; G.boat = spec.id; G.BD = BD;
+    K = BD.K; setBoat(BD); s.K = K; G.boat = spec.id; G.BD = BD; world.oyuncu(spec.id);
   }
   G.BOATS = BOATS; G.boatSpec = (id) => derive(boatById(id)); G.boat = 'b76'; G.BD = BD; s.K = 1;
   // Tekne değiştir. Seyirde: konum, rota ve halat ayarları kalır, hız yeni boya göre ölçeklenir. Açılış ekranında: seçilen tekne şamandırada görünür.
@@ -533,7 +536,7 @@ async function boot(saved) {
     c.heading += wrapPi(s.psi - c.heading) * Math.min(1, dt * 1.4);
     if (c.mode === 'dumenci') {
       // göz: yekede rüzgârüstü oturakta, simitte simidin arkasında ayakta (çift simitte rüzgârüstündekinde). İnsan boyu tekneyle büyümez.
-      const dm = model.dum; v3.set(-(s.crew || 0) * dm.x, dm.y, dm.z).applyMatrix4(model.root.matrixWorld);
+      const dm = model.dum; if (ekip) v3.copy(ekip.goz); else v3.set((s.crew || 0) * dm.x, dm.y, dm.z); v3.applyMatrix4(model.root.matrixWorld);
       camPos.lerp(v3, Math.min(1, dt * 14));
       const az = s.psi + c.yaw, pt = clamp(c.pitch - 0.25, -1.1, 1.0);
       camera.position.copy(camPos);
@@ -561,6 +564,7 @@ async function boot(saved) {
   G.nextCam = () => { const m = ['takip', 'dumenci', 'kusbakisi']; G.cam.mode = m[(m.indexOf(G.cam.mode) + 1) % 3]; if (G.cam.mode === 'dumenci') { G.cam.yaw = 0; G.cam.pitch = 0.2; } else { G.cam.yaw = 0.35; G.cam.pitch = 0.2; } post.resetHistory(); say({ takip: 'Kamera: takip', dumenci: 'Kamera: dümenci gözü', kusbakisi: 'Kamera: kuşbakışı' }[G.cam.mode], 'info', 1.5); };
   G.setPhoto = (on) => { G.photo = on; post.photo = on; G.paused = on; if (U.uPTOn.value > 0) U.uPTOn.value = on ? 2 : 1; post.resetHistory(); };
 
+  const ekipOdak = new THREE.Vector3(), ekipG = { benim: false, odak: null, kam: null };
   function updateVisuals(dt) {
     const root = model.root;
     root.position.set(s.x, s.y, s.z); root.rotation.set(s.pitch, -s.psi, -s.phi, 'YXZ'); root.updateMatrixWorld(true);
@@ -568,6 +572,7 @@ async function boot(saved) {
     U.uBoatMat.value.copy(boatMat); U.uBoatInv.value.copy(boatMat).invert();
     v3.set(0, 0.434 * RIG.mastTop[1], -0.3).applyMatrix4(boatMat); U.uBoatSphere.value.set(v3.x, v3.y, v3.z, Math.max(7.4 * K, 0.62 * BD.spec.mastH + 0.9));
     U.uBoatSpeed.value = Math.abs(s.u);
+    if (ekip) { const od = G.cam.focus && !G.demo && G.cam.mode === 'takip' ? rig.anchor(G.cam.focus, ekipOdak) : null; ekipG.benim = !G.demo && !G.freeCam && G.cam.mode === 'dumenci'; ekipG.odak = od ? ekipOdak : null; ekipG.kam = camera.position; ekip.update(s, dt, G.simT, boatMat, ekipG); }
     rig.update(s, dt, G.simT, boatMat);
     world.update(dt, G.simT, waves, { dir: wind.dir + wind.shift, speed: wind.speed }, camera, G.L.night, s);
     landmarks.update(G.simT, dt, camera, org, G.L.night, G.env.haze, post.internal[1]);
@@ -607,7 +612,7 @@ async function boot(saved) {
     st[4].set(s.x + (fx * 3.7 - rx * 0.28) * K, s.z + (fz * 3.7 - rz * 0.28) * K, 0.42 * K, kB * 0.6);
     const kL = Math.max(smoothstep(0.24, 0.52, hl) * smoothstep(0.18, 0.36, Fn) * 0.55, clamp(Math.abs(s.v) / Math.sqrt(K) / 1.2, 0, 1) * 0.5);
     st[5].set(s.x + (fx * 0.4 + rx * lee * 1.05) * K, s.z + (fz * 0.4 + rz * lee * 1.05) * K, 0.9 * K, kL);     // rüzgâraltı borda (yatma, düşme)
-    const near = world.ai.map((b, i) => [Math.hypot(b.x - s.x, b.z - s.z), i]).sort((a, b) => a[0] - b[0]);
+    const near = world.ai.map((b, i) => [b.gizli ? 1e6 : Math.hypot(b.x - s.x, b.z - s.z), i]).sort((a, b) => a[0] - b[0]);
     for (let k = 0; k < 2; k++) { const b = world.ai[near[k][1]]; st[6 + k].set(b.x - Math.sin(b.psi) * 3.7 * b.k, b.z + Math.cos(b.psi) * 3.7 * b.k, 0.7 * b.k, near[k][0] < 110 ? 0.6 : 0); }
     audio.update(G, dt);
   }
@@ -621,7 +626,7 @@ async function boot(saved) {
     _wl.length = 0;
     _wl.push([s.x + org.x + fx * 0.25 * K, s.z + org.z + fz * 0.25 * K, fx, fz, BD.spec.dep * 1.35 / 1025 * WAKE_X, 0.12 * lwl, 0.22 * BD.spec.en, 0.28 * lwl, 0]);
     for (let i = 0; i < world.ai.length && _wl.length < 5; i++) {
-      const b = world.ai[i], d = Math.hypot(b.x - s.x, b.z - s.z); if (d > 0.38 * L) continue;
+      const b = world.ai[i], d = Math.hypot(b.x - s.x, b.z - s.z); if (b.gizli || d > 0.38 * L) continue;
       const w = 1 - smoothstep(0.30 * L, 0.38 * L, d);
       _wl.push([b.x + org.x, b.z + org.z, Math.sin(b.psi), -Math.cos(b.psi), 1.98 * b.k * b.k * b.k * w, 0.77 * b.k, 0.56 * b.k, 1.8 * b.k, 1 + i]);
     }
@@ -727,6 +732,7 @@ async function boot(saved) {
   jumpTo(HOME[0], HOME[1]);
   applyWeather(true); applyTime(true); applyWind(true); applyQuality(); applyFeatures();
   applyBoat(G.set.boat);                                             // açılışta seçili tekne
+  await step('Mürettebat tekneye biniyor…'); ekip = await ekipSoz; if (ekip) ekip.attach(model); G.ekip = ekip;
   placeSailing(); s.autoJib = s.autoTune = s.autoMain = true;       // açılış ekranının arkasında tekne seyirde görünür
   for (let i = 0; i < 240; i++) stepBoat(s, physEnv, H, 0);
   s.events.length = 0;

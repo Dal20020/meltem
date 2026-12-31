@@ -365,6 +365,7 @@ export function createRig(model, scene) {
       }
       flagGeo.attributes.position.needsUpdate = true; flagGeo.computeVertexNormals();
       for (const rd of model.rudders) rd.rotation.y = s.rudder * 0.6;
+      if (model.yeke && model.yeke.uzatma) { const q = model.yeke.uzatma; placeBetween(q.mesh, ...q.uc, ...q.el, 0.0105); }
       for (const wh of model.wheels) wh.rotation.z = -s.rudder * 2.4;          // simit: bir yandan öbür yana bir buçuk tur
     },
     // tekne değişirken: sahneye doğrudan eklenenleri ve bu armaya özgü malzemeyi bırak (gerisi tekne kökünün altında)
