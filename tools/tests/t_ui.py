@@ -44,7 +44,7 @@ with sync_playwright() as p:
     pg.click('#action'); pg.evaluate("__run(2)")
     for i in range(4): drag('#strips .rope[data-line=jibP]', 0, -70); pg.evaluate("__run(1)")
     for i in range(3): drag('#strips .rope[data-line=jibS]', 0, 60); pg.evaluate("__sim.ff(0.5); __run(1)")
-    for i in range(3): drag('#strips .rope[data-line=mainSheet]', 0, 50); pg.evaluate("__sim.ff(0.5); __run(1)")
+    for i in range(3): drag('#strips .rope[data-line=mainP]', 0, 50); pg.evaluate("__sim.ff(0.5); __run(1)")
     pg.evaluate("__sim.ff(10); __run(2)")
     out.append(('sailing', pg.evaluate("__st()")))
     # yeke

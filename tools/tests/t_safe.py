@@ -34,6 +34,7 @@ def run(tag, w, h, insets):
         pg.click('#b-lines'); pg.click('#b-menu'); pg.evaluate("__run(10)"); snap('5menu')
         pg.click('#m-tabs [data-pane=p-seyir]'); pg.evaluate("__run(6)"); snap('6menu_seyir')
         pg.click('[data-close=menu]'); pg.evaluate("__sim.say('Deneme mesajı: tramola', 'ok', 5); __run(30)"); snap('7seyir')
+        pg.click('#b-crew'); pg.evaluate("__run(8)"); snap('8ekip'); pg.click('[data-close=crew]')
         # taşma denetimi: görünür her arayüz öğesi güvenli alanın içinde mi?
         res = pg.evaluate("""(ins) => { const bad = []; const W = innerWidth, H = innerHeight;
           for (const el of document.querySelectorAll('#hud > *, #hud > * *')) { const r = el.getBoundingClientRect(); const cs = getComputedStyle(el);

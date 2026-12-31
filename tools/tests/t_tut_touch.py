@@ -35,7 +35,7 @@ with sync_playwright() as p:
     s0=st(); ok('eğitim ilk derste açıldı', s0['on'] and s0['ch']==0 and s0['st']==0, s0['do'])
     ok('bilgi kartında İleri var, Göster yok', s0['next'] and not s0['show'])
     # bilgi kartında halat kilitli
-    v0=ev("__sim.s.L.mainSheet"); drag('.rope[data-line=mainSheet]', -60); v1=ev("__sim.s.L.mainSheet")
+    v0=ev("__sim.s.L.mainSheet"); drag('.rope[data-line=mainP]', -60); v1=ev("__sim.s.L.mainSheet")
     ok('bilgi kartında halat oynamaz', abs(v1-v0)<1e-6, f'{v0:.2f}->{v1:.2f}')
     pg.click('#l-next'); run(4)
     s1=st(); ok('2. adım: ekranı sürükle', s1['st']==1 and not s1['next'] and s1['show'], s1['do'])
@@ -47,7 +47,9 @@ with sync_playwright() as p:
     s2=st(); ok('sürükleyince adım tamamlandı', s2['st']==2, s2)
     for i in range(3): pg.click('#l-next'); run(4)
     s3=st(); ok('6. adım: şeridi yukarı kaydır', s3['st']==5, s3['do'])
-    cls=ev("document.querySelector('.rope[data-line=mainSheet]').className"); ok('ana ıskota şeridi vurgulu, yukarı oklu, hedef çizgili', 'hl' in cls and 'up' in cls and 'goal' in cls, cls)
+    cls=ev("document.querySelector('.rope[data-line=mainP]').className"); ok('ana ıskota şeridi vurgulu, yukarı oklu, hedef çizgili', 'hl' in cls and 'up' in cls and 'goal' in cls, cls)
+    ok('iki ana ıskota birlikte vurgulu', 'hl' in ev("document.querySelector('.rope[data-line=mainS]').className"))
+    ok('ekranda dört ana halat', ev("[...document.querySelectorAll('#strips .rope')].filter((e) => e.offsetParent).map((e) => e.dataset.line).join()")=='mainP,mainS,jibP,jibS')
     ok('öbür şerit soluk', float(ev("getComputedStyle(document.querySelector('.rope[data-line=jibP]')).opacity"))<0.5)
     # kilitli şerit: flok
     j0=ev("__sim.s.L.jibP"); drag('.rope[data-line=jibP]', 60); j1=ev("__sim.s.L.jibP"); ok('kilitli halat (flok) çekilemez', abs(j1-j0)<1e-6)
@@ -56,12 +58,12 @@ with sync_playwright() as p:
     drag('#tiller', 0, dx=80); ok('dümen kilitli', abs(ev("__sim.s.rudderCmd"))<1e-6)
     # doğru şerit: yukarı kaydır (laşka)
     for k in range(8):
-        drag('.rope[data-line=mainSheet]', -70)
+        drag('.rope[data-line=mainP]', -70)
         if st()['st']!=5: break
-    run(30); s4=st(); ok('yukarı kaydırınca adım tamamlandı', s4['st']==6, s4); ok('ıskota laşka', ev("__sim.s.L.mainSheet")>0.9, ev("__sim.s.L.mainSheet"))
-    cls=ev("document.querySelector('.rope[data-line=mainSheet]').className"); ok('şimdi aşağı ok', 'dn' in cls, cls)
+    run(30); s4=st(); ok('yukarı kaydırınca adım tamamlandı', s4['st']==6, s4); ok('ıskotalar laşka (ikisi)', ev("__sim.s.L.mainP")>0.9 and ev("__sim.s.L.mainS")>0.9, ev("[__sim.s.L.mainP, __sim.s.L.mainS]"))
+    cls=ev("document.querySelector('.rope[data-line=mainP]').className"); ok('şimdi aşağı ok', 'dn' in cls, cls)
     for k in range(10):
-        drag('.rope[data-line=mainSheet]', 70)
+        drag('.rope[data-line=mainP]', 70)
         if st()['st']!=6: break
     run(30); s5=st(); ok('aşağı çekince adım tamamlandı', s5['st']==7, s5)
     # dümen adımı
@@ -83,7 +85,7 @@ with sync_playwright() as p:
     ev("__sim.s.L.halyard = 1"); run(8); ok('ayrılma düğmesi bu adımda görünmez', not ev("document.getElementById('action').classList.contains('show')"))
     # Dersler listesi
     pg.click('#l-menu'); run(3)
-    n=ev("document.querySelectorAll('#d-list .ders').length"); ok('Dersler listesi 20 ders', n==20, n)
+    n=ev("document.querySelectorAll('#d-list .ders').length"); ok('Dersler listesi en az 22 ders', n>=22, n)
     ok('1. ders tamam işaretli, 2. ders şimdiki', ev("document.querySelectorAll('#d-list .ders')[0].classList.contains('done') && document.querySelectorAll('#d-list .ders')[1].classList.contains('cur')"))
     ev("document.querySelectorAll('#d-list .ders')[5].click()"); run(8)
     s10=st(); ok('listeden 6. derse geçildi (Ana ıskota), tekne seyirde', s10['ch']==5 and s10['st']==0 and not ev("__sim.s.moored") and ev("__sim.s.sog")>2, s10['do'])
@@ -93,8 +95,11 @@ with sync_playwright() as p:
     pg.click('#l-menu'); run(3); pg.click('#l-skip'); run(8)
     s11=st(); ok('eğitim kapandı', not s11['on'] and not ev("document.getElementById('lesson').classList.contains('show')"))
     ok('kilitler kalktı, vurgular silindi', ev("__sim.lock")==None and not ev("document.body.classList.contains('guide')") and not ev("document.querySelector('.rope.hl')"))
-    m0=ev("__sim.s.L.mainSheet"); drag('.rope[data-line=mainSheet]', 60); ok('serbestte halat çekilir', abs(ev("__sim.s.L.mainSheet")-m0)>0.01)
-    drag('#tiller', 0, dx=80, steps=3); ok('serbestte dümen çalışır (bırakınca ortalanır)', abs(ev("__sim.s.rudderCmd"))<1e-6)
+    m0=ev("__sim.s.L.mainP"); m1=ev("__sim.s.L.mainS"); drag('.rope[data-line=mainP]', 60); ok('serbestte iskele ana ıskota tek başına çekilir', abs(ev("__sim.s.L.mainP")-m0)>0.01 and abs(ev("__sim.s.L.mainS")-m1)<1e-6, [m0, ev('__sim.s.L.mainP'), m1, ev('__sim.s.L.mainS')])
+    x,y,w,h,t,bm=box('#tiller'); pg.mouse.move(x,y); pg.mouse.down(); pg.mouse.move(x+80,y); run(3); r1=ev("__sim.s.rudderCmd"); pg.mouse.up(); run(2)
+    ok('serbestte dümen çalışır, bırakınca ekip rotayı tutar', r1>0.8 and ev("!!__sim.pilot && !__sim.tillerHeld"), [r1, ev('__sim.pilot')])
+    a0=ev('__sim.pilot.twa'); ev('__sim.ff(12)'); a1=abs(ev('__sim.s.twa'))*57.3; ok('ekip rüzgâr açısını koruyor', abs(a1-a0)<8, [a0, a1])
+    pg.click('#b-crew'); run(2); pg.click('#cr-dumen'); run(2); ok('mürettebat menüsünden kapanır', ev('__sim.pilot')==None and ev('__sim.s.autoDumen')==False); pg.click('[data-close=crew]')
     for r in res: print(r)
     print('SONUÇ:', 'hepsi geçti' if bad==0 else f'{bad} HATA')
     for l in dict.fromkeys(logs):

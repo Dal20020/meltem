@@ -7,7 +7,7 @@
 <meta name="claude:search" content="Üç boyutlu gerçekçi yelkenli simülatörü. Şamandıradan ayrılır, mandarla yelken basar, ıskota, bumba baskısı, kıç ıstralya gibi her halatı parmağınla çekerek tekneyi rüzgârda yürütürsün; başında adım adım yelken eğitimi var. Okyanus, gökyüzü, sis ve ışın izlemeli yansımalarla sinematik görünür. Yelken oyunu, sailing simulator, tekne simülasyonu.">
 <!-- pwa:start  Bu blok yalnızca bağımsız sitede vardır; Claude içindeki sürüm için tools/artifact.py çıkarır. -->
 <meta name="description" content="Üç boyutlu gerçekçi yelkenli simülatörü: her halat elinde, başında adım adım yelken eğitimi var.">
-<meta name="meltem-version" content="31.12.2026 14:00" data-build="7437aa82c4f6707e-311220261400">
+<meta name="meltem-version" content="31.12.2026 14:05" data-build="8a6682d35cf80ab7-311220261405">
 <meta name="theme-color" content="#06121c">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -172,6 +172,8 @@ body.lesson-on #trim { display: none; } body.lesson-on.les-trim #trim { display:
 #tiller .cap { position: absolute; left: 12px; top: 6px; font-family: var(--inst); font-size: 11.5px; letter-spacing: 1.4px; color: var(--dim); }
 #tiller .cap.r { left: auto; right: 12px; }
 #strips { display: flex; gap: 6px; align-items: flex-end; }
+.rope.yp { border-top: 3px solid #c8323c; } .rope.ys { border-top: 3px solid #1f9a55; }
+#strips { gap: 5px; } #strips .rope { width: 48px; } #strips .rope .rl { font-size: 11px; letter-spacing: 0; padding: 0; white-space: nowrap; font-stretch: condensed; } .rope .rl small { display: block; font-size: 10px; font-weight: 600; letter-spacing: -0.1px; }
 .rope { width: 54px; position: relative; border-radius: 12px; background: var(--panel); border: 1px solid var(--line); padding: 5px 0 4px; text-align: center; touch-action: none; flex: 0 0 auto; }
 .rope .rl { display: block; font-family: var(--inst); font-size: 12px; font-weight: 600; letter-spacing: 0.9px; line-height: 1.05; min-height: 25px; padding: 0 2px; }
 .rope .rt { position: relative; width: 20px; height: 118px; margin: 3px auto 3px; border-radius: 10px; overflow: hidden; background: #d9d4c5;
@@ -198,7 +200,7 @@ body.guide .rope:not(.hl) { opacity: 0.3; } body.guide .rope:not(.hl) .rt { filt
 @keyframes nope { 25% { transform: translateX(-4px); } 75% { transform: translateX(4px); } }
 #tiller.lock { opacity: 0.38; } #tiller.lock .cap { visibility: hidden; }
 #t-crew { position: absolute; left: 0; right: 0; top: 7px; text-align: center; font-family: var(--inst); font-size: 11.5px; font-weight: 600; letter-spacing: 1.3px; color: var(--paper); display: none; pointer-events: none; }
-#tiller.lock.crew #t-crew { display: block; }
+#tiller.lock.crew #t-crew, #tiller.tut #t-crew { display: block; } #tiller.tut .cap { visibility: hidden; }
 #tiller.hl { box-shadow: 0 0 0 2px var(--signal), 0 0 18px rgba(255, 106, 42, 0.6); }
 #t-arr { position: absolute; left: 0; right: 0; top: 50%; height: 0; pointer-events: none; display: none; }
 #t-arr::before, #t-arr::after { content: ''; position: absolute; top: -8px; width: 13px; height: 13px; border-right: 4px solid var(--signal); border-bottom: 4px solid var(--signal); filter: drop-shadow(0 0 2px rgba(0, 0, 0, 0.8)); }
@@ -319,11 +321,12 @@ body.photo #photo-exit { display: block; }
 </div>
 <div class="sheet" id="crew" role="dialog" aria-label="Mürettebat">
   <h3>Mürettebat</h3>
+  <button class="tg" id="cr-dumen"><span class="sw"></span><span><b>Dümen bırakılınca ekip tutar</b><small>Dümeni bıraktığın andaki rüzgâr açısı korunur. Sürgüye dokununca dümen yine sende.</small></span></button>
   <button class="tg" id="cr-jib"><span class="sw"></span><span><b>Flok mürettebatta</b><small>Tramolada eski ıskotayı laşka eder, yenisini alır, floku kurdelelere göre trim eder.</small></span></button>
-  <button class="tg" id="cr-tune"><span class="sw"></span><span><b>İnce ayar mürettebatta</b><small>Bumba baskısı, kıç ıstralya, altabaşo, kaningam ve arabayı rüzgâra göre ayarlar.</small></span></button>
-  <button class="tg" id="cr-main"><span class="sw"></span><span><b>Ana ıskota yardımı</b><small>Ana yelkeni en iyi açıda tutar; sen yalnızca dümen tutarsın.</small></span></button>
+  <button class="tg" id="cr-tune"><span class="sw"></span><span><b>İnce ayar mürettebatta</b><small>Pupa palangası, kıç ıstralya, alt yaka, kaningam ve arabayı rüzgâra göre ayarlar.</small></span></button>
+  <button class="tg" id="cr-main"><span class="sw"></span><span><b>Ana ıskotalar mürettebatta</b><small>İskele ve sancak ana ıskotayı birlikte kullanır, yelkeni en iyi açıda tutar, kavançada bumbayı ortaya alır.</small></span></button>
   <h4>Komutlar</h4>
-  <div class="chips"><button class="chip" data-crew="hoist">Yelkenleri bas</button><button class="chip" data-crew="reef1">1. camadan vur</button><button class="chip" data-crew="reef2">2. camadan vur</button><button class="chip" data-crew="shake">Camadanı çöz</button><button class="chip" data-crew="douse">Yelkenleri indir</button></div>
+  <div class="chips"><button class="chip" data-crew="hoist">Yelkenleri bas</button><button class="chip" data-crew="ayi" id="cr-ayi">Ayı bacağı yap</button><button class="chip" data-crew="gonder" id="cr-gonder">Gönderi tak</button><button class="chip" data-crew="onleyici" id="cr-on">Bumba önleyici bağla</button><button class="chip" data-crew="reef1">1. camadan vur</button><button class="chip" data-crew="reef2">2. camadan vur</button><button class="chip" data-crew="shake">Camadanı çöz</button><button class="chip" data-crew="douse">Yelkenleri indir</button></div>
   <p class="note">Bir halatı elle çektiğinde o iş mürettebattan sana geçer; buradan geri verebilirsin.</p>
   <div class="lrow" style="margin-top:12px"><button class="tb pri" data-close="crew">Tamam</button></div>
 </div>

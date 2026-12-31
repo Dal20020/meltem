@@ -21,7 +21,7 @@ const ORTA = { wf: 0.95, s0: 0.40, ta: 0.16, pb: 2.05, kb: 8.5, ks: 0.06, ka: 1.
 
 // bal: safra oranı (safra / boş ağırlık) · kc, ar: salmanın veter ve açıklık oranı (taban tekneye göre) · rudHeel: yatınca dümenin tutuş kaybı (çift dümende az)
 export const BOATS = [
-  { id: 'b55', ad: 'İMBAT', tip: 'sportif günlük tekne', boy: 5.5, en: 2.25, sc: 1.30, dep: 620, kisi: 2, fb: 0.56, mastH: 9.0,
+  { id: 'b55', araba: true, yanKol: 0.45, ad: 'İMBAT', tip: 'sportif günlük tekne', boy: 5.5, en: 2.25, sc: 1.30, dep: 620, kisi: 2, fb: 0.56, mastH: 9.0,
     form: SPOR, rig: { frac: 0.84, boom: 3.50, jibFoot: 2.95, roach: 0.62, head: 0.55 }, bal: 0.38, kc: 0.8, ar: 1.2,
     look: { yipranma: 0.8, hull: '#c2281f', stripe: '#f2f1ec', line: '#f2f1ec', foul: '#1b1d20', ink: '#f2f1ec', sail: 'gri', cabinH: 0.20, steer: 'yeke', yeke: 'karbon', yekeBoy: 1.30, rud: 'asma', rails: false, spr: 1, keel: 'bulb', sprit: 0.95, spritR: 0.038, mast: 'karbon', kupeste: 'yok', demir: 'yok', merdiven: false, koc: [0.86], gosterge: 2, supurge: 0.34,
       govde: { tip: 'kose', y0: 0.20, y1: 0.44, s1: 0.86, e: 0.032 },
@@ -63,7 +63,7 @@ export const BOATS = [
       yelken: { tip: 'radyal', bez: [240, 240, 236], dikis: [140, 146, 150, 0.40], no: '950', noRenk: '#2e5d7c', amb: 'kible', ambRenk: '#2e5d7c', uv: 'rgba(46,93,124,0.95)', balen: [] } },
     oz: 'Dik baş, geniş kıç, çift dümen, borda pencereleri; direğe sarılan ana yelken, kendinden tramola atan flok, serpinti körüğü, kıçta katlanan yüzme platformu.',
     not: 'Geniş ve rahat; az yatar, az kişiyle kolay kullanılır.' },
-  { id: 'b104', ad: 'LODOS', tip: 'performans gezi teknesi', boy: 10.4, en: 3.45, sc: 2.10, dep: 4900, kisi: 5, fb: 1.00, mastH: 15.6,
+  { id: 'b104', araba: true, ad: 'LODOS', tip: 'performans gezi teknesi', boy: 10.4, en: 3.45, sc: 2.10, dep: 4900, kisi: 5, fb: 1.00, mastH: 15.6,
     form: SPOR, rig: { frac: 0.88, boom: 3.45, jibFoot: 3.0, roach: 0.60, head: 0.42 }, bal: 0.37, kc: 0.85, ar: 1.2,
     look: { yipranma: 0.5, hull: '#b9bec4', stripe: '#16181c', line: '#c2281f', foul: '#1b1d20', ink: '#16181c', sail: 'siyah', cover: '#1c1e22', cabinH: 0.24, steer: 'cift', rails: true, spr: 2, keel: 'bulb', sprit: 0.8, spritR: 0.042, mast: 'karbon', kupeste: 'ince', irgat: 'gomme', demirK: 0.9, merdiven: false, gosterge: 3, supurge: 0.30, simidi: 'nal', bumba: 'canta', kork: { on: 'acik', arka: 'acik', ara: 0.56 }, koc: [0.88, 0.50, 0.06],
       govde: { tip: 'kose', y0: 0.24, y1: 0.50, s1: 0.90, e: 0.036 },
@@ -99,7 +99,7 @@ export const BOATS = [
       yelken: { tip: 'capraz', bez: [236, 236, 232], no: '1370', noRenk: '#1b1d20', amb: 'karayel', ambRenk: '#d9601c', uv: 'rgba(88,94,100,0.95)', tam: true, balen: [0.18, 0.34, 0.50, 0.66, 0.82, 0.93], bant: [0.90, 1.0, 'rgba(217,96,28,0.85)'] } },
     oz: 'Boyasız alüminyum, levha gövde; havuzluğun önünde camlı siper, kıç kemerinde güneş panelleri, radar ve rüzgâr türbini, mataforada bot, çift dümen.',
     not: 'Büyük ve güçlü; sert havayı rahat taşır, her şeyi daha yavaş ve ağır.' },
-  { id: 'b152', ad: 'BORA', tip: 'performans yatı', boy: 15.2, en: 4.55, sc: 2.90, dep: 12800, kisi: 7, fb: 1.38, mastH: 21.0,
+  { id: 'b152', araba: true, ad: 'BORA', tip: 'performans yatı', boy: 15.2, en: 4.55, sc: 2.90, dep: 12800, kisi: 7, fb: 1.38, mastH: 21.0,
     form: SPOR, rig: { frac: 0.90, boom: 3.50, jibFoot: 3.0, roach: 0.62, head: 0.46 }, bal: 0.39, kc: 0.85, ar: 1.25, rudHeel: 0.15,
     look: { yipranma: 0.25, hull: '#26292e', stripe: '#c2281f', line: '#c2281f', foul: '#141518', ink: '#d8dade', sail: 'siyah', cover: '#1c1e22', cabinH: 0.16, hullWin: [[0.430, 0.600, 0.575, 0.640, 0.20]], steer: 'cift', rud: 2, rails: true, spr: 3, keel: 'bulb', sprit: 0.9, spritR: 0.040, mast: 'karbon', bumba: 'v', kupeste: 'ince', demir: 'yok', merdiven: false, gosterge: 3, supurge: 0.26, simidi: 'yok', kork: { on: 'acik', arka: 'acik', ara: 0.84 }, koc: [0.88, 0.50, 0.05],
       govde: { tip: 'kose', y0: 0.30, y1: 0.58, s1: 0.97, e: 0.034 },
@@ -154,7 +154,7 @@ export function derive(spec) {
     rightingK: mTot * 9.81 * GM / K4, gzA, phiDeck, crewMomentMax: spec.kisi * 80 * 9.81 * 0.585 * spec.en / K4,
     Izz: 11000 * mr, Ixx: 4200 * mr * (0.5 * Math.pow(spec.en / K / 2.54, 2) + 0.5 * Math.pow(spec.mastH / K / 10.6, 2)),
     keelArea: 1.5 * dr * spec.kc, lateralArea: 5.0 * (0.55 + 0.45 * dr * spec.kc), rudderArea: 0.30 * (0.5 + 0.5 * dr), clrDepth: 0.65 * dr,
-    keelCLa: 3.6 * (0.55 + 0.45 * spec.ar), keelE: 6.9 * spec.ar,
+    araba: spec.araba ? 1 : 0, yanKol: spec.yanKol || 1, keelCLa: 3.6 * (0.55 + 0.45 * spec.ar), keelE: 6.9 * spec.ar,
     hullSpeed: 3.3 * Math.sqrt(lr), resF: Math.sqrt(mr * lr), resW: mr,
     ceM0: 2.0 * (tackY * ky / K) / B0.tackY, ceMk: 0.37 * 8.2 * (luffDy * ky / K) / B0.luffDy, ceJ0: 1.2 * (jTackY * ky / K) / B0.jTackY, ceJk: 0.36 * 7.4 * (jLuffDy * ky / K) / B0.jLuffDy,
     halfBeam: 1.1 * spec.en / K / 2.54, dampR: Math.pow(mr, 2 / 3), dampY: Math.pow(mr, 0.8), rudHeel: spec.rudHeel === undefined ? 0.6 : spec.rudHeel,

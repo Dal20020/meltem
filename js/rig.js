@@ -3,7 +3,7 @@
 import { THREE, U, lerp, clamp, smoothstep, placeBetween } from './lib.js';
 import { RIG, deckY } from './boatmodel.js';
 import { sOfZ, sheerY, halfBeam, zOfS } from './hull.js';
-import { REEF_MARK, sheetToBoomDeg, DEG } from './physics.js';
+import { REEF_MARK, sheetToBoomDeg, BOAT, B0, DEG } from './physics.js';
 
 const sub = (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
 // Arma ölçüleri tekneye göre değişir (boatmodel.js setRig): yaka vektörleri her tekne kurulurken yeniden hesaplanır.
@@ -154,8 +154,10 @@ export function createRig(model, scene) {
 
   // --- halatlar ---
   const R = {
-    sheet: [new Rope(root, M.rope.main, 0.006, 8), new Rope(root, M.rope.main, 0.006, 8), new Rope(root, M.rope.main, 0.006, 8)],
-    sheetTail: new Rope(root, M.rope.main, 0.006, 8),
+    // iki ana ıskota: her biri bumbadan kendi yanındaki makaraya iki kollu palanga, oradan havuzluğa inen kuyruk
+    anaP: [new Rope(root, M.rope.mainP, 0.006, 8), new Rope(root, M.rope.mainP, 0.006, 8)], anaS: [new Rope(root, M.rope.mainS, 0.006, 8), new Rope(root, M.rope.mainS, 0.006, 8)],
+    anaKP: new Rope(root, M.rope.mainP, 0.006, 8), anaKS: new Rope(root, M.rope.mainS, 0.006, 8),
+    prev: new Rope(root, M.rope.plain, 0.005, 14), gUst: new Rope(root, M.rope.back, 0.004, 2), gAlt: new Rope(root, M.rope.vang, 0.004, 2),
     vang: [new Rope(root, M.rope.vang, 0.005, 2), new Rope(root, M.rope.vang, 0.005, 2)],
     jibP: new Rope(root, M.rope.jibP, 0.006, 22), jibS: new Rope(root, M.rope.jibS, 0.006, 22),
     halUp: new Rope(root, M.rope.halyard, 0.005, 2), halDeck: new Rope(root, M.rope.halyard, 0.005, 8),
@@ -165,7 +167,9 @@ export function createRig(model, scene) {
     furl: new Rope(root, M.rope.furl, 0.004, 12), trav: new Rope(root, M.rope.trav, 0.004, 4),
     moor: new Rope(scene, M.rope.plain, 0.009, 12),
   };
-  const car = new THREE.Mesh(geo.box, M.black); car.scale.set(0.11, 0.05, 0.07); root.add(car);
+  const araba = !!model.d.spec.araba, car = new THREE.Mesh(geo.box, M.black); car.scale.set(0.11, 0.05, 0.07); car.visible = araba; root.add(car); R.trav.mesh.visible = araba;
+  // gönder: bir ucu direkte, öbür ucu ön yelkenin ıskota yakasında
+  const gonder = new THREE.Mesh(geo.cyl, M.alu), gUc = new THREE.Mesh(geo.cyl, M.black); gonder.visible = gUc.visible = false; gonder.frustumCulled = gUc.frustumCulled = false; root.add(gonder, gUc);
   // makaralar: instancing (ıskota palangası, baskı, kıç ıstralya, direk dibi)
   const blockGeo = new THREE.CylinderGeometry(0.03, 0.03, 0.022, 12); blockGeo.rotateZ(Math.PI / 2);
   const blocks = new THREE.InstancedMesh(blockGeo, M.steel, 12); blocks.frustumCulled = false; root.add(blocks);
@@ -258,21 +262,22 @@ export function createRig(model, scene) {
       if (tembel) { let q = 0; for (const sg of [1, -1]) for (const [f, b] of TB) { const a = RIG.mp(f), e = boomPt(RIG.boomLen * b, 0.16, tmp), ax = a[0] + sg * 0.05, x = e[0] + Math.cos(st.boom) * sg * 0.14 / kx, z = e[2] - Math.sin(st.boom) * sg * 0.14 / kx; placeBetween(tG, ax, a[1], a[2] + 0.04, x, e[1], z, 0.0028); tG.updateMatrix(); tembel.setMatrixAt(q++, tG.matrix); } tembel.instanceMatrix.needsUpdate = true; }
 
       // --- halatlar ---
-      // ana ıskota palangası: bumba -> araba; yelken yapraklarken ıskota boşalır ve sarkar
-      const lee = Math.sign(s.boom) || s.tackSide || 1;
-      const carX = lee * Ln.traveler * RIG.travHalf;
-      car.position.set(carX, RIG.travY + 0.01, RIG.travZ);
-      const bs = boomPt(RIG.sheetBoom, -0.075, L('sheetBoom')), ct = cp(L('car'), [carX, RIG.travY + 0.05, RIG.travZ]);
-      const maxDeg = Math.min(89, sheetToBoomDeg(Ln.mainSheet) + Ln.traveler * 14), slackDeg = Math.max(0, maxDeg - Math.abs(s.boom) / DEG);
-      const sag = mainUp ? Math.min(0.8, slackDeg * 0.022) : Math.min(0.5, Ln.mainSheet * 0.5);
-      for (let k = 0; k < 3; k++) {
-        const o = (k - 1) * 0.022, r = R.sheet[k];
-        r.sag(0, 8, [bs[0], bs[1], bs[2] + o], [ct[0], ct[1], ct[2] + o], sag * (1 + 0.15 * k), deckFloor);
-        r.commit(8);
+      // ana ıskotalar: bumba -> iki yandaki makara (raylı teknede ikisi de arabaya); boştaki sarkar
+      const lee = Math.sign(s.boom) || s.tackSide || 1, carX = lee * Ln.traveler * RIG.travHalf, bd = s.boom / DEG;
+      car.position.set(carX, RIG.travY + 0.01, RIG.travZ); cp(L('car'), [carX, RIG.travY + 0.05, RIG.travZ]);
+      const bs = boomPt(RIG.sheetBoom, -0.075, L('sheetBoom'));
+      for (const sg of [-1, 1]) {
+        const T = sg < 0 ? R.anaP : R.anaS, K = sg < 0 ? R.anaKP : R.anaKS, v = sg < 0 ? Ln.mainP : Ln.mainS, c = araba ? [carX + sg * 0.035, RIG.travY + 0.05, RIG.travZ] : [sg * RIG.travHalf, RIG.travY + 0.05, RIG.travZ];
+        const bosD = araba ? Math.max(0, sheetToBoomDeg(v) + Ln.traveler * 14 - Math.abs(bd)) : Math.max(0, sheetToBoomDeg(v) + B0 - Math.abs(bd - sg * B0)), sag = mainUp ? Math.min(0.75, bosD * 0.017) : Math.min(0.5, v * 0.5);
+        for (let k = 0; k < 2; k++) { const o = (k - 0.5) * 0.03, r = T[k]; r.sag(0, 8, [bs[0] + sg * 0.018, bs[1], bs[2] + o], [c[0], c[1], c[2] + o], sag * (1 + 0.12 * k), deckFloor); r.commit(8); }
+        const kx2 = c[0] * 0.75 + sg * 0.12, kz2 = RIG.travZ + RIG.kuyrukZ; K.sag(0, 8, [c[0], c[1] - 0.02, c[2] + 0.04], [kx2, deckFloor(kx2, kz2) + 0.01, kz2], 0.12, deckFloor); K.commit(8);
+        const m = L(sg < 0 ? 'anaP' : 'anaS'); m[0] = (bs[0] + c[0]) / 2; m[1] = (bs[1] + c[1]) / 2 - sag * 0.8; m[2] = (bs[2] + c[2]) / 2; setBlock(sg < 0 ? 1 : 8, c);
       }
-      setBlock(0, [bs[0], bs[1] + 0.02, bs[2]]); setBlock(1, [ct[0], ct[1], ct[2]]);
-      R.sheetTail.sag(0, 8, [ct[0], ct[1] - 0.02, ct[2] + 0.04], [carX * 0.4 + 0.1, deckFloor(carX * 0.4 + 0.1, RIG.travZ + RIG.kuyrukZ) + 0.01, RIG.travZ + RIG.kuyrukZ], 0.12, deckFloor); R.sheetTail.commit(8);
-      R.trav.set(0, -RIG.travHalf - 0.06, RIG.travY + 0.02, RIG.travZ + 0.03); R.trav.set(1, carX - 0.05, RIG.travY + 0.03, RIG.travZ + 0.03); R.trav.set(2, carX + 0.05, RIG.travY + 0.03, RIG.travZ + 0.03); R.trav.set(3, RIG.travHalf + 0.06, RIG.travY + 0.02, RIG.travZ + 0.03); R.trav.commit(4);
+      setBlock(0, [bs[0], bs[1] + 0.02, bs[2]]);
+      if (araba) { R.trav.set(0, -RIG.travHalf - 0.06, RIG.travY + 0.02, RIG.travZ + 0.03); R.trav.set(1, carX - 0.05, RIG.travY + 0.03, RIG.travZ + 0.03); R.trav.set(2, carX + 0.05, RIG.travY + 0.03, RIG.travZ + 0.03); R.trav.set(3, RIG.travHalf + 0.06, RIG.travY + 0.02, RIG.travZ + 0.03); R.trav.commit(4); }
+      // bumba önleyicisi: bumba cundasından başa, oradan küpeşte boyunca havuzluğa
+      R.prev.mesh.visible = Ln.preventer > 0.05 && mainUp;
+      if (R.prev.mesh.visible) { const y = Ln.preventer > 0.5 ? s.prevYan : lee, e = boomPt(RIG.boomLen * 0.86, -0.06, tmp), q = (u) => [y * (halfBeam(u) - 0.10), sheerY(u) + 0.05, zOfS(u)], gv = (1 - Ln.preventer) * 0.6; let n = R.prev.sag(0, 7, [e[0], e[1], e[2]], q(0.86), 0.04 + gv, deckFloor); n = R.prev.sag(n - 1, 4, q(0.86), q(0.55), 0.01, deckFloor); n = R.prev.sag(n - 1, 4, q(0.55), q(0.26), 0.01, deckFloor); R.prev.commit(n); }
       // bumba baskısı
       const vb = boomPt(RIG.vangBoom, -0.07, L('vangBoom')), vm = cp(L('vangMast'), [0, RIG.mastFoot[1] + 0.14, RIG.mastFoot[2] + 0.09]);
       for (let k = 0; k < 2; k++) { const o = (k - 0.5) * 0.03; R.vang[k].set(0, vb[0] + o, vb[1], vb[2]); R.vang[k].set(1, vm[0] + o, vm[1], vm[2]); R.vang[k].commit(2); }
@@ -291,6 +296,10 @@ export function createRig(model, scene) {
         n = r.sag(n - 1, 5, win, [sg * RIG.kuyruk[0], deckFloor(RIG.kuyruk[0], RIG.kuyruk[1]) + 0.01, RIG.kuyruk[1]], 0.1, deckFloor);
         r.commit(n);
       }
+      // gönder: direkteki halkadan ıskota yakasına; üst baskı yukarıdan, alt baskı başüstünden tutar
+      const gv = !!s.gonder && jibUp; gonder.visible = gUc.visible = R.gUst.mesh.visible = R.gAlt.mesh.visible = gv;
+      if (gv) { const a = [0, RIG.mastFoot[1] + 1.30 / ky, RIG.mastFoot[2] - 0.10], e = clew, m = L('gonder'); placeBetween(gonder, ...a, ...e, 0.026); placeBetween(gUc, lerp(a[0], e[0], 0.955), lerp(a[1], e[1], 0.955), lerp(a[2], e[2], 0.955), ...e, 0.034); m[0] = (a[0] + e[0]) / 2; m[1] = (a[1] + e[1]) / 2; m[2] = (a[2] + e[2]) / 2;
+        const u = RIG.mp(0.52), o = [lerp(a[0], e[0], 0.9), lerp(a[1], e[1], 0.9) + 0.02, lerp(a[2], e[2], 0.9)]; R.gUst.set(0, u[0], u[1], u[2] - 0.08); R.gUst.setP(1, o); R.gUst.commit(2); const z = zOfS(0.80); R.gAlt.set(0, 0, deckFloor(0, z) + 0.02, z); R.gAlt.setP(1, o); R.gAlt.commit(2); }
       // mandar: direk tepesi makarası -> mandar yakası
       const head = mainUp ? mainPoint(0.02, 1, st, L('head')) : cp(L('head'), [RIG.mainTack[0], RIG.mainTack[1] + 0.25, RIG.mainTack[2] + 0.06]);
       R.halUp.set(0, RIG.mastTop[0], RIG.mastTop[1] - 0.04, RIG.mastTop[2] + 0.06); R.halUp.set(1, head[0], head[1] + 0.03, head[2]); R.halUp.commit(2);
@@ -311,7 +320,7 @@ export function createRig(model, scene) {
       // kıçı açık ya da basamaklı teknede palanganın iki kolu omuzluklara açılır, ortada geçit kalır
       for (let k = 0; k < 2; k++) { const o = (k - 0.5) * 0.035; R.back[k].set(0, RIG.backstayJoin[0] + o, RIG.backstayJoin[1], RIG.backstayJoin[2]); R.back[k].set(1, RIG.backstayDeck[0] + o * 2 + (k ? 1 : -1) * RIG.backAcik, RIG.backstayDeck[1], RIG.backstayDeck[2]); R.back[k].commit(2); }
       setBlock(4, RIG.backstayJoin); setBlock(5, [RIG.backAcik, RIG.backstayDeck[1], RIG.backstayDeck[2]]); setBlock(6, [0.09, RIG.mastFoot[1] + 0.03, RIG.mastFoot[2] + 0.12]); setBlock(7, [-0.09, RIG.mastFoot[1] + 0.03, RIG.mastFoot[2] + 0.12]);
-      for (let i = 8; i < 12; i++) setBlock(i, [0, -50, 0]);
+      for (let i = 9; i < 12; i++) setBlock(i, [0, -50, 0]);
       blocks.instanceMatrix.needsUpdate = true;
       // şamandıra halatı (dünya ekseninde)
       const bowL = cp(L('bowCleat'), [0, sheerY(0.955) + 0.06, zOfS(0.955)]);
@@ -388,7 +397,7 @@ export function createRig(model, scene) {
       return out.set(a[0], a[1], a[2]).applyMatrix4(root.matrixWorld);
     },
   };
-  const HL = { mainSheet: [...R.sheet, R.sheetTail], vang: R.vang, jibP: [R.jibP], jibS: [R.jibS], halyard: [R.halUp, R.halDeck], reef1: [R.reef1], reef2: [R.reef2],
+  const HL = { mainSheet: [...R.anaP, R.anaKP, ...R.anaS, R.anaKS], mainP: [...R.anaP, R.anaKP], mainS: [...R.anaS, R.anaKS], preventer: [R.prev], vang: R.vang, jibP: [R.jibP], jibS: [R.jibS], halyard: [R.halUp, R.halDeck], reef1: [R.reef1], reef2: [R.reef2],
     cunningham: [R.cunn], outhaul: [R.out], backstay: R.back, furl: [R.furl], traveler: [R.trav], moor: [R.moor] };
   let hlSig = '';
   const STATIC = {

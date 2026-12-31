@@ -21,7 +21,7 @@ import { createFlora, initFloraUniforms } from './flora.js';
 import { createShore } from './kiyi.js';
 import { createLandmarks } from './landmarks.js';
 import { createParticles } from './particles.js';
-import { createBoatState, stepBoat, haulLine, presetSailing, presetMoored, BOAT, KN, REEF_MARK, LINE_KEYS, boomDegToSheet, setBoat } from './physics.js';
+import { createBoatState, stepBoat, haulLine, presetSailing, presetMoored, BOAT, KN, REEF_MARK, LINE_KEYS, boomDegToSheet, bestBoomAngle, setBoat } from './physics.js';
 import { BOATS, boatById, derive } from './boats.js';
 import { initUI } from './ui.js';
 import { createTutorial } from './tutorial.js';
@@ -304,23 +304,25 @@ async function boot(saved) {
     if (mode === 'devam') mode = resume ? resume.mode || 'seyir' : 'seyir';
     G.mode = mode; G.started = true; G.paused = false; G.demo = false; s.events.length = 0; tasks.length = 0;
     // eğitim hep 7,6 m'lik teknede yapılır (adımların hız ve yatma eşikleri ona göre); kayıttan dönüşte kayıttaki tekne
+    let ekipDumen = false; G.pilot = null;
     applyBoat(mode === 'egitim' ? 'b76' : resume ? resume.boat || 'b76' : G.set.boat);
     jumpTo(HOME[0], HOME[1]); G.track.length = 0; G.dest = null; trackT = 0; saveT = 20;
     if (resume) { restoreVoyage(resume); }
     else if (mode === 'seyir') {
       placeSailing(); s.autoJib = s.autoTune = s.autoMain = true;
       for (let i = 0; i < 1200; i++) stepBoat(s, physEnv, H, G.simT);      // yelkenler trim edilmiş, tekne yolunda başlasın
-      s.autoMain = false; s.x = WORLD.mooring[0] - 60; s.z = WORLD.mooring[1] + 35; s.psi = wrapPi(wind.dir - 95 * DEG); G.cam.heading = s.psi; s.events.length = 0;
+      s.autoMain = false; s.x = WORLD.mooring[0] - 60; s.z = WORLD.mooring[1] + 35; s.psi = wrapPi(wind.dir - 95 * DEG); G.cam.heading = s.psi; s.events.length = 0; ekipDumen = true;
     }
     else { placeMoored(); s.autoJib = false; s.autoTune = false; s.autoMain = false; }
     updateSea(true); camTarget.set(s.x, 0.37 * BD.spec.mastH, s.z);
     G.course.idx = 0; G.course.running = false;
     tutorial.begin(mode === 'egitim', ders);
+    if (!resume) s.autoDumen = ekipDumen; if (s.autoDumen) G.dumenTut();
     audio.start(G.set.sound);
     post.resetHistory();
     if (mode === 'egitim' && G.set.boat !== 'b76') say('Eğitim 7,6 m\'lik teknede yapılır. Seçtiğin tekne seyirde kullanılır.', 'info', 5);
     if (resume) say('Kaldığın yerden devam: ' + whereText(), 'info', 5);
-    else if (mode === 'seyir') { say('Seyir başladı. Dümen ve ana ıskota sende.', 'info', 3.5); say('Halat şeridini aşağı çek: kas. Yukarı kaydır: laşka.', 'info', 4.5); }
+    else if (mode === 'seyir') { say('Seyir başladı. Ana ıskotalar ve dümen sende; dümeni bırakınca ekip rotayı tutar.', 'info', 5); say('Halat şeridini aşağı çek: kas. Yukarı kaydır: laşka.', 'info', 4.5); }
     else if (mode === 'tam') { say('Tekne şamandırada. Yelkenleri bas ve ayrıl.', 'info', 3.5); say('Halat şeridini aşağı çek: al. Yukarı kaydır: laşka.', 'info', 4.5); }
     store('mode', mode);
   };
@@ -334,7 +336,7 @@ async function boot(saved) {
     if (!G.started || G.demo || G.mode === 'egitim') return;
     const L = {}; for (const k of LKEYS) L[k] = +s.L[k].toFixed(4);
     store('voyage', { v: 1, at: Date.now(), mode: G.mode, boat: G.boat, x: Math.round(s.x + org.x), z: Math.round(s.z + org.z), psi: +s.psi.toFixed(4), u: +s.u.toFixed(3), L,
-      moored: s.moored, tack: s.tackSide, autoJib: s.autoJib, autoTune: s.autoTune, autoMain: s.autoMain, simT: Math.round(G.simT), dest: G.dest ? G.dest.ad : null,
+      moored: s.moored, tack: s.tackSide, gonder: s.gonder, ayi: s.ayi, onYan: s.prevYan, onAci: +s.prevAci.toFixed(1), autoJib: s.autoJib, autoTune: s.autoTune, autoMain: s.autoMain, autoDumen: s.autoDumen, simT: Math.round(G.simT), dest: G.dest ? G.dest.ad : null,
       set: { weather: G.set.weather, time: G.set.time, windKn: G.set.windKn, windDir: G.set.windDir }, where: whereText(),
       track: G.track.filter((p, i) => i % Math.max(1, Math.ceil(G.track.length / 300)) === 0) });
   }
@@ -345,9 +347,11 @@ async function boot(saved) {
   }
   function restoreVoyage(v) {
     presetSailing(s);
+    if (v.L && isFinite(v.L.mainSheet) && !isFinite(v.L.mainP)) s.L.mainSheet = v.L.mainSheet;      // eski kayıt: tek ıskota
     for (const k of LKEYS) if (isFinite(v.L && v.L[k])) s.L[k] = v.L[k];
+    s.gonder = v.gonder || 0; s.ayi = !!v.ayi; s.prevYan = v.onYan || 0; s.prevAci = v.onAci || 0;
     Object.assign(G.set, v.set || {}); applyWeather(true); applyTime(true); applyWind(true);
-    s.autoJib = !!v.autoJib; s.autoTune = !!v.autoTune; s.autoMain = !!v.autoMain; s.tackSide = v.tack || 1;
+    s.autoJib = !!v.autoJib; s.autoTune = !!v.autoTune; s.autoMain = !!v.autoMain; s.autoDumen = !!v.autoDumen; s.tackSide = v.tack || 1;
     jumpTo(v.x, v.z); s.psi = v.psi || 0; s.u = v.u || 0; s.v = 0; s.om = 0; G.cam.heading = s.psi;
     if (v.moored && Math.hypot(s.x - WORLD.mooring[0], s.z - WORLD.mooring[1]) < 12) { presetMoored(s); for (const k of LKEYS) if (isFinite(v.L && v.L[k])) s.L[k] = v.L[k]; s.moorX = WORLD.mooring[0]; s.moorZ = WORLD.mooring[1]; }
     G.simT = v.simT || 0; G.track = Array.isArray(v.track) ? v.track.slice(0, 400) : [];
@@ -367,9 +371,11 @@ async function boot(saved) {
     return { ad: d.ad, dist, brg, vmg, eta: vmg > 0.3 ? dist / vmg : Infinity };
   };
   G.haul = (key, amt) => {
-    haulLine(s, key, amt);
-    if (key === 'mainSheet') s.autoMain = false;
-    if ((key === 'jibP' || key === 'jibS') && s.autoJib) { s.autoJib = false; say('Flok artık sende. Mürettebat menüsünden geri verebilirsin.', 'crew', 3.5); }
+    // derste iki ana ıskota birlikte çalışır (öbür ucu ekip aynı anda alır verir)
+    const ana = key === 'mainP' || key === 'mainS' || key === 'mainSheet'; if (ana && G.lock && G.lock.keys.includes('mainSheet')) key = 'mainSheet';
+    haulLine(s, key, amt); if (key === 'mainSheet') key = s.mainKey;
+    if (ana && s.autoMain) { s.autoMain = false; if (!tutorial.active) say('Ana ıskotalar artık sende: iskele ve sancak. Mürettebat menüsünden geri verebilirsin.', 'crew', 3.5); }
+    if ((key === 'jibP' || key === 'jibS') && s.autoJib) { s.autoJib = s.ayi = false; say('Flok artık sende. Mürettebat menüsünden geri verebilirsin.', 'crew', 3.5); }
     if (['vang', 'backstay', 'outhaul', 'cunningham', 'traveler'].includes(key) && s.autoTune) { s.autoTune = false; say('İnce ayar artık sende. Mürettebat menüsünden geri verebilirsin.', 'crew', 3.5); }
     audio.rope(Math.abs(amt), s.load[key]);
   };
@@ -386,23 +392,41 @@ async function boot(saved) {
   const par = (...fns) => { const done = fns.map(() => false); return (dt) => { fns.forEach((f, i) => { if (!done[i]) done[i] = f(dt); }); return done.every(Boolean); }; };
   const note = (text) => () => { say(text, 'crew', 2.6); return true; };
   G.crew = function (cmd) {
-    tasks.length = 0;
-    if (cmd === 'hoist') tasks.push(seq(note('Mürettebat: ıskota ve baskı laşka, mandar vira!'), par(moveTo('mainSheet', 0.9, 1.2), moveTo('vang', 0, 1)), moveTo('halyard', 1, 0.16), note('Flok açılıyor.'), par(moveTo('furl', 0, 0.3), moveTo(s.tackSide > 0 ? 'jibS' : 'jibP', 0.5, 0.3)), note('Yelkenler basıldı.')));
+    tasks.length = 0; if (G.crewCmd[cmd]) { G.crewCmd[cmd](); return; }
+    if (cmd === 'hoist') tasks.push(seq(note('Mürettebat: ana ıskotalar ve pupa palangası laşka, mandar vira!'), par(moveTo('mainSheet', 0.9, 1.2), moveTo('vang', 0, 1)), moveTo('halyard', 1, 0.16), note('Flok açılıyor.'), par(moveTo('furl', 0, 0.3), moveTo(s.tackSide > 0 ? 'jibS' : 'jibP', 0.5, 0.3)), note('Yelkenler basıldı.')));
     else if (cmd === 'douse') tasks.push(seq(note('Mürettebat: flok sarılıyor, ana yelken mayna!'), par(moveTo('jibP', 1, 1.5), moveTo('jibS', 1, 1.5)), moveTo('furl', 1, 0.28), moveTo('mainSheet', 0.9, 1.2), par(moveTo('reef1', 0, 1), moveTo('reef2', 0, 1)), moveTo('halyard', 0, 0.3), note('Yelkenler indirildi.')));
     else if (cmd === 'reef1' || cmd === 'reef2') { const lv = cmd === 'reef1' ? 1 : 2, key = lv === 1 ? 'reef1' : 'reef2';
-      tasks.push(seq(note(`Mürettebat: ${lv}. camadan vuruluyor. Iskota ve baskı laşka.`), par(moveTo('mainSheet', Math.max(s.L.mainSheet, 0.7), 1.4), moveTo('vang', 0, 1)), moveTo('halyard', REEF_MARK[lv], 0.12), moveTo(key, 1, 0.35), moveTo('vang', 0.3, 0.5), note('Camadan vuruldu. Iskotayı al.'))); }
+      tasks.push(seq(note(`Mürettebat: ${lv}. camadan vuruluyor. Ana ıskotalar ve palanga laşka.`), par(moveTo('mainSheet', Math.max(s.L.mainSheet, 0.7), 1.4), moveTo('vang', 0, 1)), moveTo('halyard', REEF_MARK[lv], 0.12), moveTo(key, 1, 0.35), moveTo('vang', 0.3, 0.5), note('Camadan vuruldu. Ana ıskotayı al.'))); }
     else if (cmd === 'shake') tasks.push(seq(note('Mürettebat: camadan çözülüyor.'), moveTo('mainSheet', Math.max(s.L.mainSheet, 0.7), 1.4), par(moveTo('reef1', 0, 0.6), moveTo('reef2', 0, 0.6)), moveTo('halyard', 1, 0.12), note('Tam yelken.')));
+  };
+  // ---- ayı bacağı, gönder, bumba önleyici ----
+  const YAN = (y) => (y > 0 ? 'sancak' : 'iskele'), buyuk = (t) => t[0].toLocaleUpperCase('tr') + t.slice(1), bekle = (sn) => { let t = 0; return (dt) => (t += dt) >= sn; }, yap = (f) => () => { f(); return true; };
+  G.dersTekne = (id) => { applyBoat(id); applyFeatures(); post.resetHistory(); };
+  G.gonderTak = () => { const y = Math.sign(s.jib) || 1; if (s.areaJib <= 0) { say('Gönder flokun ıskota yakasına takılır: önce floku aç.', 'crew', 3.5); return false; } if (Math.abs(s.jib) < 0.6 || (Math.abs(s.twa) < 125 * DEG)) { say('Gönder pupada, flok yana açıkken takılır.', 'crew', 3.5); return false; } s.gonder = y; say(`Gönder ${y > 0 ? 'sancakta' : 'iskelede'} takıldı: flok açık tutuluyor.`, 'crew', 3); return true; };
+  G.crewCmd = {
+    ayi() {
+      if (s.ayi || s.kelebek) { tasks.push(seq(note('Mürettebat: ayı bacağı bozuluyor, flok rüzgâraltına.'), bekle(s.gonder ? 1.5 : 0), yap(() => { s.gonder = 0; s.ayi = false; s.autoJib = true; }))); return; }
+      if (s.areaJib <= 0 || s.areaMain <= 0) { say('Ayı bacağı iki yelkenle yapılır: ana yelken ve flok açık olmalı.', 'crew', 3.5); return; }
+      if (Math.abs(s.twa) < 160 * DEG) { say('Ayı bacağı pupada yapılır. Önce boca et: rüzgâr tam kıçtan gelsin (170° üstü).', 'crew', 4.5); return; }
+      const y = (Math.sign(s.boom) || s.tackSide) > 0 ? -1 : 1; let t = 0;
+      tasks.push(seq(note(`Mürettebat: ayı bacağı. ${buyuk(YAN(-y))} flok ıskotası laşka, ${YAN(y)} flok ıskotası kas!`), yap(() => { s.autoJib = s.ayi = true; }), (dt) => { t += dt; return s.jib * y > 0.95 || !s.ayi || (t > 6 && s.jib * y > 0.12 && s.jib * y < 0.3); }, bekle(1.2), yap(() => { if (!s.ayi) return; const dolu = s.jib * y > 0.8; s.gonder = y; say(dolu ? `Flok ${YAN(y)} yanda doldu, gönder takıldı. Rüzgârı tam kıçta tut.` : 'Rüzgâr tam kıçta değil: flok gönderle dışarı itiliyor. Biraz boca et.', dolu ? 'ok' : 'crew', 4); })));
+    },
+    gonder() { if (s.gonder) { s.gonder = 0; say('Gönder çıkarıldı.', 'crew', 2.4); } else G.gonderTak(); },
+    onleyici() { const bag = s.L.preventer <= 0.5; if (bag && s.areaMain <= 0) { say('Bumba önleyici ana yelken açıkken bağlanır.', 'crew', 3); return; } tasks.push(seq(note(bag ? 'Mürettebat: bumba önleyici başa alınıyor.' : 'Mürettebat: bumba önleyici çözülüyor.'), (dt) => { haulLine(s, 'preventer', (bag ? 0.7 : -0.9) * dt * K); return bag ? s.L.preventer > 0.98 : s.L.preventer < 0.02; }, note(bag ? 'Bumba bağlandı: kavança atamaz.' : 'Bumba serbest.'))); },
   };
   G.crewBusy = () => tasks.length > 0;
 
   // ---------------- oyun mantığı ----------------
   const tutorial = createTutorial(G); G.tutorial = tutorial;
   const v3 = new THREE.Vector3(), v3b = new THREE.Vector3(), boatMat = new THREE.Matrix4(), camTarget = new THREE.Vector3(), camPos = new THREE.Vector3(0, 6, 20);
+  const ipucT = { ayi: 0, ana: 0 };
   let acc = 0, iblTimer = 99, iblKey = '', lastEl = 0, groundT = 0;
   const H = 1 / 120;
 
   // Eğitimde dümeni mürettebat tutabilir (öğrenci yalnız gösterilen halatla uğraşsın): G.pilot = { twa: derece, side: +1 | -1 }.
   // Öğrenci yekeye dokunduğu sürece dümen ondadır.
+  // Seyirde "dümen mürettebatta" açıksa (s.autoDumen) dümen bırakıldığı andaki rüzgâr açısı tutulur: halatlarla uğraşırken biri dümendedir.
+  G.dumenTut = () => { if (s.moored || tutorial.active) return; const a = wrapPi(wind.dir - s.psi - s.om * 1.0); G.pilot = { twa: clamp(Math.abs(a) / DEG, 30, 180), side: a >= 0 ? 1 : -1 }; };
   function pilotStep() {
     const p = G.pilot; if (!p || G.tillerHeld || s.moored) return;
     const e = wrapPi(s.twa - p.twa * DEG * p.side), omDes = clamp(1.3 * e, -0.4, 0.4);
@@ -420,9 +444,17 @@ async function boot(saved) {
     for (const e of s.events) {
       if (e.type === 'tack') { if (!s.moored) { say('Tramola', 'ok', 1.8); audio.event('tack'); } }
       else if (e.type === 'gybe') { say(e.power > 0.75 ? 'Kavança! Bumba sert geçti' : 'Kavança', e.power > 0.75 ? 'warn' : 'ok', 2.2); audio.event('gybe', e.power); }
+      else if (e.type === 'ayibozuldu') { s.gonder = 0; say('Rüzgâr kıçtan ayrıldı: ekip ayı bacağını bozdu, flok rüzgâraltında.', 'warn', 4); }
       tutorial.event(e);
     }
     s.events.length = 0;
+    // yelkenci ipuçları: flok ana yelkenin arkasında söndüyse ayı bacağı; bir ıskota boşlanınca bumbayı öbürü tutuyorsa onu da boşla
+    if (!G.demo && !tutorial.active && !s.moored) {
+      if (s.gonder && s.areaJib <= 0) s.gonder = 0;
+      ipucT.ayi = s.ort > 0.6 && s.areaJib > 0 && !s.autoJib ? ipucT.ayi + dt : Math.min(ipucT.ayi, 0); if (ipucT.ayi > 5) { ipucT.ayi = -90; const y = s.boom > 0 ? -1 : 1; say(`Flok ana yelkenin arkasında söndü. Ayı bacağı için ${YAN(-y)} flok ıskotasını boşla, ${YAN(y)} flok ıskotasını kas; dolunca boşla.`, 'info', 7); }
+      const tut = s.areaMain > 0 && !s.autoMain && s.bosGergin && !s.ikiGergin && s.L[s.mainKey] - s.sheetIdeal > -0.1 && Math.abs(s.boom) / DEG < Math.min(bestBoomAngle(Math.abs(s.awa) / DEG), 70) - 14; ipucT.ana = tut ? ipucT.ana + dt : Math.min(ipucT.ana, 0);
+      if (ipucT.ana > 3) { ipucT.ana = -45; say(`Bumbayı ${YAN(s.boom)} ana ıskota tutuyor: yelken açılsın diye onu da boşla.`, 'info', 5); }
+    }
     if (Math.abs(s.x) > 600 || Math.abs(s.z) > 600) rebase();
     fetchT -= dt; if (fetchT <= 0) { fetchT = 1.5; updateSea(false); }
     // karaya oturma: salma dibe değince tekne durur. Derinlik ölçüm değil: kıyıya uzaklıktan ve kıyının dikliğinden türetilir.

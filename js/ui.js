@@ -1,27 +1,29 @@
 // Arayüz: göstergeler, rüzgâr kadranı, yeke, halat şeritleri, menüler, etiketler, harita.
 import { THREE, DEG, clamp } from './lib.js';
-import { KN, pointOfSail, sheetToBoomDeg, REEF_MARK, LINE_DEF, reefBlocked } from './physics.js';
+import { KN, pointOfSail, REEF_MARK, LINE_DEF, reefBlocked, BOAT } from './physics.js';
 import { initChart } from './chart.js';
 
 const $ = (id) => document.getElementById(id);
 const pct = (v) => Math.round(v * 100) + '%';
 export const LINE_UI = {
-  mainSheet: { ad: 'ANA ISKOTA', rc: 'rgba(29,63,138,0.7)', travel: 250, fmt: (v) => Math.round(sheetToBoomDeg(v)) + '°' },
-  jibP: { ad: 'FLOK İSKELE', rc: 'rgba(179,32,42,0.7)', travel: 230, fmt: (v) => v > 0.97 ? 'boş' : pct(1 - v) },
-  jibS: { ad: 'FLOK SANCAK', rc: 'rgba(28,138,76,0.7)', travel: 230, fmt: (v) => v > 0.97 ? 'boş' : pct(1 - v) },
+  mainP: { ad: 'ANA İSKELE', rc: 'rgba(29,63,138,0.7)', yan: 'p', travel: 250, fmt: (v) => v > 0.97 ? 'boş' : pct(1 - v) },
+  mainS: { ad: 'ANA SANCAK', rc: 'rgba(29,63,138,0.7)', yan: 's', travel: 250, fmt: (v) => v > 0.97 ? 'boş' : pct(1 - v) },
+  jibP: { ad: 'FLOK İSKELE', rc: 'rgba(179,32,42,0.7)', yan: 'p', travel: 230, fmt: (v) => v > 0.97 ? 'boş' : pct(1 - v) },
+  jibS: { ad: 'FLOK SANCAK', rc: 'rgba(28,138,76,0.7)', yan: 's', travel: 230, fmt: (v) => v > 0.97 ? 'boş' : pct(1 - v) },
   halyard: { ad: 'MANDAR', rc: 'rgba(179,32,42,0.6)', travel: 440, fmt: pct },
   furl: { ad: 'SARMA', rc: 'rgba(74,120,200,0.8)', travel: 420, fmt: (v) => v < 0.03 ? 'açık' : pct(v) },
-  vang: { ad: 'BUMBA BASKISI', rc: 'rgba(22,24,28,0.8)', travel: 200, fmt: pct },
+  vang: { ad: 'PUPA PALANGASI', kisa: 'PUPA<small>PALANGASI</small>', rc: 'rgba(22,24,28,0.8)', travel: 200, fmt: pct },
   backstay: { ad: 'KIÇ ISTRALYA', rc: 'rgba(22,24,28,0.6)', travel: 200, fmt: pct },
-  outhaul: { ad: 'ALTABAŞO', rc: 'rgba(120,110,90,0.7)', travel: 200, fmt: pct },
+  outhaul: { ad: 'ALT YAKA', rc: 'rgba(120,110,90,0.7)', travel: 200, fmt: pct },
   cunningham: { ad: 'KANİNGAM', rc: 'rgba(22,24,28,0.7)', travel: 200, fmt: pct },
   traveler: { ad: 'ARABA', rc: 'rgba(208,56,56,0.7)', travel: 200, fmt: (v) => v < 0.03 ? 'orta' : pct(v) },
+  preventer: { ad: 'BUMBA ÖNLEYİCİ', kisa: 'BUMBA<small>ÖNLEYİCİ</small>', rc: 'rgba(120,90,40,0.7)', travel: 200, fmt: (v) => v < 0.03 ? 'yok' : v > 0.5 ? 'bağlı' : pct(v) },
   reef1: { ad: 'CAMADAN 1', rc: 'rgba(28,138,76,0.6)', travel: 220, fmt: pct },
   reef2: { ad: 'CAMADAN 2', rc: 'rgba(224,192,64,0.8)', travel: 220, fmt: pct },
 };
 const LABELS = [
   ['Arma ve yelkenler', [['mainMid', 'Ana yelken'], ['jibMid', 'Flok'], ['mast', 'Direk'], ['boomMid', 'Bumba'], ['spreader', 'Gurcata'], ['forestay', 'Baş ıstralya'], ['backstay', 'Kıç ıstralya'], ['shroud', 'Çarmıh'], ['windex', 'Rüzgâr göstergesi'], ['keel', 'Salma'], ['rudder', 'Dümen palası']]],
-  ['Halatlar', [['head', 'Mandar'], ['sheetBoom', 'Ana ıskota'], ['car', 'Iskota arabası'], ['vangBoom', 'Bumba baskısı'], ['jibClew', 'Flok ıskotası'], ['boomEnd', 'Camadan halatları'], ['cunn', 'Kaningam'], ['clew', 'Altabaşo gergisi'], ['backTackle', 'Kıç ıstralya gergisi'], ['furlDrum', 'Sarma tamburu ve halatı']]],
+  ['Halatlar', [['head', 'Mandar'], ['anaP', 'İskele ana ıskota'], ['anaS', 'Sancak ana ıskota'], ['vangBoom', 'Pupa palangası'], ['jibClew', 'Flok ıskotası'], ['boomEnd', 'Camadan halatları'], ['cunn', 'Kaningam'], ['clew', 'Alt yaka gergisi'], ['backTackle', 'Kıç ıstralya gergisi'], ['furlDrum', 'Sarma tamburu ve halatı']]],
   ['Güverte donanımı', [['winch', 'Vinç'], ['clutch', 'Halat kilitleri'], ['jibCar', 'Flok arabası'], ['tiller', 'Yeke'], ['pulpit', 'Baş korkuluk'], ['stanchion', 'Puntel ve vardavela'], ['bowCleat', 'Koç boynuzu'], ['halyardDeck', 'Mandarın güverte yolu']]],
 ];
 const FEATS = [['model', '3D model', 'Kapalıyken tel kafes görünür: bütün geometri kodla üretilir.'], ['tex', 'Prosedürel doku', 'Tik güverte, yelken bezi, halat örgüsü, köpük, bulut: görsel dosyası yok.'],
@@ -31,6 +33,8 @@ const FEATS = [['model', '3D model', 'Kapalıyken tel kafes görünür: bütün 
   ['volfog', 'Volumetric fog', 'Hacim içinde yürütülen sis; güneş, fener ve seyir fenerleri sisi aydınlatır.'], ['rt', 'Ray tracing', 'Sudaki tekne yansıması, gölgeler, su altı karinası ve sis hüzmeleri ışın izlenir.'],
   ['pt', 'Seken ışık (path tracing)', 'Yelkenden güverteye ve bordaya seken ışık. Oyunda kapalı formülle hesaplanır (karıncasız); fotoğraf kipinde rastgele ışınlarla, kare kare birikerek.'], ['taa', 'Zamansal yeniden oluşturma', 'Düşük çözünürlükte çizilir, kareler biriktirilerek tam çözünürlüğe çıkar (DLSS mantığı).']];
 
+// eğitimde 'mainSheet' iki ana ıskotayı birden gösterir
+const ac = (keys) => keys.flatMap((k) => (k === 'mainSheet' ? ['mainP', 'mainS'] : [k])), ANA = ['mainSheet', 'mainP', 'mainS', 'jibP', 'jibS'];
 export function initUI(G) {
   const s = G.s, body = document.body;
   const strips = {};
@@ -42,11 +46,20 @@ export function initUI(G) {
     const L = s.L, kn = s.aws / KN, heel = Math.abs(s.phi) / DEG, mainUp = s.areaMain > 0, jibUp = s.areaJib > 0;
     const trimWord = (d, tol, luff) => (luff > 0.5 ? 'yapraklıyor: kas' : d < -tol ? 'açık: kas' : d > tol ? 'fazla kasılı: laşka et' : 'iyi');
     switch (key) {
-      case 'mainSheet': return mainUp ? `Ana ıskota · bumba ${Math.round(Math.abs(s.boom) / DEG)}° · ${trimWord(s.sheetIdeal - L.mainSheet, 0.07, s.luffMain)}` : 'Ana ıskota · yelken inik';
+      case 'mainP': case 'mainS': {
+        const p = key === 'mainP', ad = p ? 'İskele' : 'Sancak', b = Math.round(Math.abs(s.boom) / DEG), yer = b < 3 ? 'ortada' : `${b}° ${s.boom > 0 ? 'sancakta' : 'iskelede'}`;
+        if (!mainUp) return `${ad} ana ıskota · yelken inik`;
+        if (BOAT.araba) return `Ana ıskota (${p ? 'iskele' : 'sancak'} ucu) · bumba ${yer} · ${trimWord(s.sheetIdeal - L[key], 0.07, s.luffMain)}`;
+        if (s.ikiGergin) return `${ad} ana ıskota · iki ıskota da gergin: bumba ${yer} kilitli`;
+        if (key === s.mainKey) return `${ad} ana ıskota · bumba ${yer} · ${trimWord(s.sheetIdeal - L[key], 0.07, s.luffMain)}`;
+        return s.bosGergin ? `${ad} ana ıskota · bumbayı ${p ? 'iskelede' : 'sancakta'} tutuyor: açılması için boşla` : `${ad} ana ıskota · boşta · bumba ${yer}`;
+      }
       case 'jibP': case 'jibS': {
         const ad = key === 'jibP' ? 'İskele' : 'Sancak';
         if (!jibUp) return `${ad} flok ıskotası · flok sarılı`;
-        const work = s.jib > 0.02 ? 'jibS' : s.jib < -0.02 ? 'jibP' : null;
+        const work = s.jib > 0.02 ? 'jibS' : s.jib < -0.02 ? 'jibP' : null, kelebek = Math.abs(s.awa) > 115 * DEG && s.jib * s.awa > 0;
+        if (kelebek && work === key) return `${ad} flok ıskotası · ayı bacağı: flok rüzgârüstünde ` + (s.jibCamber * s.jib < 0 ? 'ters doldu, boca et' : 'dolu');
+        if (s.ort > 0.5) return `${ad} flok ıskotası · flok ana yelkenin arkasında sönük`;
         if (work && work !== key) return L[key] < 0.6 ? `${ad} flok ıskotası · rüzgârüstünde kasılı: flok faça` : `${ad} flok ıskotası · rüzgârüstünde, boş dursun`;
         return `${ad} flok ıskotası · ${trimWord(s.jibIdeal - L[key], 0.09, s.luffJib)}`;
       }
@@ -63,20 +76,21 @@ export function initUI(G) {
       }
       case 'furl': return `Sarma · flok ${P(1 - L.furl)} açık` + (s.load.furl > 0.5 ? ' · flok dolu, ağır: ıskotasını laşka et' : '');
       case 'vang': {
-        if (!mainUp) return `Bumba baskısı ${P(L.vang)} · yelken inik`;
+        if (!mainUp) return `Pupa palangası ${P(L.vang)} · yelken inik`;
         const d = s.twist - s.twistOpt, tw = `burkulma ${Math.round(s.twist)}°`;
-        if (s.leechBy === 'sheet' && L.vang < 0.98) return `Bumba baskısı ${P(L.vang)} · ${tw} · şu an güngörmezi ıskota tutuyor`;
-        return `Bumba baskısı ${P(L.vang)} · ${tw} · ` + (d > 4 ? 'tepe açık, güç kaçıyor: kas' : d < -3 ? 'güngörmez kapalı, tepe stol: laşka et' : 'iyi');
+        if (s.leechBy === 'sheet' && L.vang < 0.98) return `Pupa palangası ${P(L.vang)} · ${tw} · şu an güngörmezi ıskota tutuyor`;
+        return `Pupa palangası ${P(L.vang)} · ${tw} · ` + (d > 4 ? 'tepe açık, güç kaçıyor: kas' : d < -3 ? 'güngörmez kapalı, tepe stol: laşka et' : 'iyi');
       }
       case 'backstay': return `Kıç ıstralya ${P(L.backstay)} · torba ${P(s.depthUp)} · flok ${P(s.depthJib)}` + (heel > 22 && L.backstay < 0.7 ? ' · tekne bastırılıyor: kas' : kn < 10 && L.backstay > 0.5 ? ' · hafif havada güç yer: laşka et' : '');
-      case 'outhaul': return `Altabaşo ${P(L.outhaul)} · alt torba ${P(s.depthLow)}` + (heel > 22 && L.outhaul < 0.7 ? ' · tekne bastırılıyor: kas' : kn < 10 && L.outhaul > 0.6 ? ' · hafif havada güç yer: laşka et' : '');
+      case 'outhaul': return `Alt yaka ${P(L.outhaul)} · alt torba ${P(s.depthLow)}` + (heel > 22 && L.outhaul < 0.7 ? ' · tekne bastırılıyor: kas' : kn < 10 && L.outhaul > 0.6 ? ' · hafif havada güç yer: laşka et' : '');
       case 'cunningham': return `Kaningam ${P(L.cunningham)} · torba yeri ${P(s.draft)}` + (s.draft > 0.49 ? ' · geride, orsaya kaçırır: kas' : s.draft < 0.39 ? ' · fazla önde: laşka et' : ' · ortada');
       case 'traveler': return L.traveler < 0.03 ? `Araba ortada · bumba ${Math.round(Math.abs(s.boom) / DEG)}°` : `Araba ${P(L.traveler)} rüzgâraltında · bumba ${Math.round(Math.abs(s.boom) / DEG)}°` + (heel > 22 ? ' · yatma azalır' : '');
+      case 'preventer': return L.preventer > 0.5 ? `Bumba önleyici bağlı · bumba ${Math.round(s.prevAci)}° ${s.prevYan > 0 ? 'sancakta' : 'iskelede'} tutuluyor` : 'Bumba önleyici · kas: bumba bulunduğu yanda bağlanır, kavança atamaz';
       default: return '';
     }
   }
   // ---- eğitim kilidi: derste yalnız gösterilen halat ve dümen çalışır (G.lock'u eğitim kurar) ----
-  const locked = (key) => !!G.lock && (key === 'tiller' ? G.lock.tiller : key === 'action' ? G.lock.action : !G.lock.keys.includes(key));
+  const locked = (key) => !!G.lock && (key === 'tiller' ? G.lock.tiller : key === 'action' ? G.lock.action : !ac(G.lock.keys).includes(key));
   let denyT = 0;
   function deny(el) {
     el.classList.remove('no'); void el.offsetWidth; el.classList.add('no');
@@ -86,9 +100,9 @@ export function initUI(G) {
   // ---- halat şeridi ----
   function makeStrip(key, parent, short) {
     const d = LINE_UI[key], el = document.createElement('div');
-    el.className = 'rope'; el.dataset.line = key; el.style.setProperty('--rc', d.rc);
+    el.className = 'rope' + (d.yan ? ' y' + d.yan : ''); el.dataset.line = key; el.style.setProperty('--rc', d.rc);
     el.setAttribute('role', 'slider'); el.setAttribute('aria-label', d.ad); el.tabIndex = 0;
-    el.innerHTML = `<span class="rl">${short || d.ad}</span><div class="rtw"><div class="rt"></div><div class="ra"></div><div class="rg"></div><div class="rm"></div><div class="ri"></div></div><span class="rv">0</span>`;
+    el.innerHTML = `<span class="rl">${short || d.kisa || d.ad}</span><div class="rtw"><div class="rt"></div><div class="ra"></div><div class="rg"></div><div class="rm"></div><div class="ri"></div></div><span class="rv">0</span>`;
     parent.appendChild(el);
     const rt = el.querySelector('.rt'), rm = el.querySelector('.rm'), ri = el.querySelector('.ri'), rv = el.querySelector('.rv'), rg = el.querySelector('.rg');
     let lastY = 0, active = false;
@@ -102,10 +116,10 @@ export function initUI(G) {
     return st;
   }
   const main = $('strips');
-  makeStrip('mainSheet', main, 'ANA<br>ISKOTA'); makeStrip('jibP', main, 'FLOK<br>İSKELE'); makeStrip('jibS', main, 'FLOK<br>SANCAK');
+  makeStrip('mainP', main, 'ANA<small>İSKELE</small>'); makeStrip('mainS', main, 'ANA<small>SANCAK</small>'); makeStrip('jibP', main, 'FLOK<small>İSKELE</small>'); makeStrip('jibS', main, 'FLOK<small>SANCAK</small>');
   const dscr = $('drawer-scr');
   // sıra: önce yelken basma ve camadan halatları, sonra ince ayarlar
-  for (const k of ['halyard', 'reef1', 'reef2', 'furl', 'vang', 'backstay', 'outhaul', 'traveler', 'cunningham']) makeStrip(k, dscr, LINE_UI[k].ad.replace(' ', '<br>'));
+  for (const k of ['halyard', 'reef1', 'reef2', 'furl', 'vang', 'preventer', 'backstay', 'outhaul', 'traveler', 'cunningham']) makeStrip(k, dscr, LINE_UI[k].kisa || LINE_UI[k].ad.replace(' ', '<br>'));
   function refreshStrips() {
     for (const key in strips) for (const st of strips[key]) {
       const v = s.L[key], pulled = LINE_DEF[key].pull > 0 ? v : 1 - v;
@@ -117,27 +131,28 @@ export function initUI(G) {
         st.el.setAttribute('aria-valuenow', Math.round(pulled * 100));
       }
       st.el.classList.toggle('load', s.load[key] > 0.55);
-      if (gd && gd.goal !== null && gd.keys[0] === key) {
+      if (gd && gd.goal !== null && ac(gd.keys).includes(key) && (gd.keys[0] === key || gd.keys[0] === 'mainSheet')) {
         const gp = LINE_DEF[key].pull > 0 ? gd.goal : 1 - gd.goal;
         if (Math.abs(gp - st.goal) > 0.004) { st.goal = gp; st.rg.style.transform = `translateY(${(gp * ((st.rt.clientHeight || 100) - 3)).toFixed(1)}px)`; }
       }
     }
-    // ana ıskotada ideal trim işareti
-    for (const st of strips.mainSheet) { const h = st.rt.clientHeight || 100; st.ri.style.display = s.areaMain > 0 ? 'block' : 'none'; st.ri.style.transform = `translateY(${((1 - s.sheetIdeal) * (h - 2)).toFixed(1)}px)`; }
+    // bumbayı tutan ana ıskotada ideal trim işareti
+    for (const k of ['mainP', 'mainS']) for (const st of strips[k]) { const h = st.rt.clientHeight || 100; st.ri.style.display = s.areaMain > 0 && k === s.mainKey ? 'block' : 'none'; st.ri.style.transform = `translateY(${((1 - s.sheetIdeal) * (h - 2)).toFixed(1)}px)`; }
     for (const st of strips.jibP.concat(strips.jibS)) st.el.classList.toggle('auto', s.autoJib);
-    for (const st of strips.mainSheet) st.el.classList.toggle('auto', s.autoMain);
+    for (const st of strips.mainP.concat(strips.mainS)) st.el.classList.toggle('auto', s.autoMain);
+    for (const st of strips.traveler) st.el.style.display = BOAT.araba ? '' : 'none';
   }
 
   // ---- yeke ----
   const til = $('tiller'), knob = $('t-knob'), rudEl = $('t-rud');
-  let tilActive = false, tilV = 0;
+  let tilActive = false, tilV = 0; const tCrew = $('t-crew');
   const tilSet = (e) => { const r = til.getBoundingClientRect(), half = r.width / 2 - 30; tilV = clamp((e.clientX - (r.left + r.width / 2)) / half, -1, 1); G.setRudder(tilV); };
   til.addEventListener('pointerdown', (e) => { if (locked('tiller')) { deny(til); e.preventDefault(); return; } tilActive = true; G.tillerHeld = true; til.setPointerCapture(e.pointerId); tilSet(e); e.preventDefault(); });
   til.addEventListener('pointermove', (e) => { if (tilActive) { tilSet(e); e.preventDefault(); } });
-  const tilEnd = () => { if (!tilActive) return; tilActive = false; G.tillerHeld = false; tilV = 0; G.setRudder(0); };
+  const tilEnd = () => { if (!tilActive) return; tilActive = false; G.tillerHeld = false; tilV = 0; G.setRudder(0); if (s.autoDumen) G.dumenTut(); };
   til.addEventListener('pointerup', tilEnd); til.addEventListener('pointercancel', tilEnd);
   til.addEventListener('keydown', (e) => { if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return; if (locked('tiller')) { deny(til); return; } G.tillerHeld = true; G.setRudder(e.key === 'ArrowLeft' ? -0.6 : 0.6); });
-  til.addEventListener('keyup', () => { if (G.tillerHeld && !tilActive) { G.tillerHeld = false; G.setRudder(0); } });
+  til.addEventListener('keyup', () => { if (G.tillerHeld && !tilActive) { G.tillerHeld = false; G.setRudder(0); if (s.autoDumen) G.dumenTut(); } });
 
   // ---- kamera: sürükle döndür, iki parmakla yakınlaş ----
   const cv = $('gl'), pts = new Map(); let pinch = 0;
@@ -272,9 +287,9 @@ export function initUI(G) {
   $('b-photo').addEventListener('click', () => { openSheet(''); body.classList.add('photo'); G.setPhoto(true); });
   $('photo-exit').addEventListener('click', () => { body.classList.remove('photo'); G.setPhoto(false); });
   // mürettebat
-  const crewT = [['cr-jib', 'autoJib'], ['cr-tune', 'autoTune'], ['cr-main', 'autoMain']];
-  function refreshCrew() { for (const [id, k] of crewT) $(id).classList.toggle('on', !!s[k]); }
-  for (const [id, k] of crewT) $(id).addEventListener('click', () => { s[k] = !s[k]; refreshCrew(); });
+  const crewT = [['cr-dumen', 'autoDumen'], ['cr-jib', 'autoJib'], ['cr-tune', 'autoTune'], ['cr-main', 'autoMain']];
+  function refreshCrew() { for (const [id, k] of crewT) $(id).classList.toggle('on', !!s[k]); $('cr-ayi').textContent = s.kelebek || s.ayi ? 'Ayı bacağını boz' : 'Ayı bacağı yap'; $('cr-gonder').textContent = s.gonder ? 'Gönderi çıkar' : 'Gönderi tak'; $('cr-on').textContent = s.L.preventer > 0.5 ? 'Bumba önleyiciyi çöz' : 'Bumba önleyici bağla'; }
+  for (const [id, k] of crewT) $(id).addEventListener('click', () => { s[k] = !s[k]; if (k === 'autoDumen') { if (s[k]) G.dumenTut(); else { G.pilot = null; G.setRudder(0); } } refreshCrew(); });
   document.querySelectorAll('[data-crew]').forEach((b) => b.addEventListener('click', () => { G.crew(b.dataset.crew); openSheet(''); }));
 
   // ---- etiketler ----
@@ -384,7 +399,7 @@ export function initUI(G) {
     const c = dList.querySelector('.cur'); if (c) c.scrollIntoView({ block: 'center' });
   }
   $('b-dersler').addEventListener('click', () => showLessons(G.tutorial.list()));
-  const trimTxt = (d, tol, area, luff) => area <= 0 ? ['inik', ''] : luff > 0.5 ? ['yapraklıyor · kas', 'w'] : d < -tol ? ['kas', 'w'] : d > tol ? ['laşka et', 'w'] : ['iyi', 'g'];
+  const trimTxt = (d, tol, area, luff) => area <= 0 ? ['inik', ''] : luff > 0.5 ? ['yaprak: kas', 'w'] : d < -tol ? ['kas', 'w'] : d > tol ? ['laşka et', 'w'] : ['iyi', 'g'];
 
   const ui = {
     strips,
@@ -414,7 +429,7 @@ export function initUI(G) {
       gSig = sig;
       body.classList.toggle('guide', !!g); body.classList.toggle('cam-hint', !!g && !!g.cam);
       for (const k in strips) for (const st of strips[k]) {
-        const on = !!g && g.keys.includes(k), first = on && g.keys[0] === k;
+        const on = !!g && ac(g.keys).includes(k), first = on && (g.keys[0] === k || g.keys[0] === 'mainSheet');
         st.el.classList.toggle('hl', on); st.el.classList.toggle('dn', on && g.dir > 0); st.el.classList.toggle('up', on && g.dir < 0);
         st.el.classList.toggle('goal', first && g.goal !== null); if (!first) st.goal = -1;
       }
@@ -425,7 +440,7 @@ export function initUI(G) {
       if (!g) return;
       if (keysSig !== oldKeys || !oldKeys) {
         // gösterilen halat çekmecedeyse çekmece açılır ve o halat görünür yere kayar; değilse kapanır (görüş açık kalsın)
-        const need = g.keys.some((k) => !['mainSheet', 'jibP', 'jibS'].includes(k));
+        const need = g.keys.some((k) => !ANA.includes(k));
         if (need !== drawer.classList.contains('show')) setDrawer(need);
         const first = [...dscr.children].find((c) => g.keys.includes(c.dataset.line));
         if (first) dscr.scrollLeft = Math.max(0, first.offsetLeft - (dscr.clientWidth - first.offsetWidth) / 2);
@@ -446,9 +461,10 @@ export function initUI(G) {
       if (!body.classList.contains('playing')) return;
       refreshStrips();
       knob.style.transform = `translateX(${(tilV * (til.clientWidth / 2 - 30)).toFixed(1)}px)`;
+      const tut = !!G.pilot && !gd && !G.tillerHeld && !s.moored; if (til.classList.contains('tut') !== tut) til.classList.toggle('tut', tut); if (tut) setTxt(tCrew, 'EKİP TUTUYOR ' + Math.round(G.pilot.twa) + '°'); else if (gd) setTxt(tCrew, 'DÜMEN MÜRETTEBATTA');
       rudEl.style.transform = `translateX(${(s.rudder * (G.set.tillerMode === 'yeke' ? -1 : 1) * (til.clientWidth / 2 - 30)).toFixed(1)}px)`;
-      bl.classList.toggle('hl', !!gd && !drawer.classList.contains('show') && (!!gd.drawer || gd.keys.some((k) => !['mainSheet', 'jibP', 'jibS'].includes(k))));
-      if (!locked('mainSheet')) { if (keys.w) G.haul('mainSheet', dt * 0.5); if (keys.s) G.haul('mainSheet', -dt * 0.5); }
+      bl.classList.toggle('hl', !!gd && !drawer.classList.contains('show') && (!!gd.drawer || gd.keys.some((k) => !ANA.includes(k))));
+      if (!locked('mainP')) { if (keys.w) G.haul('mainSheet', dt * 0.5); if (keys.s) G.haul('mainSheet', -dt * 0.5); }
       if (G.set.labels || ptr.on) updateLabels(camera, W, H);
       // sıradaki şamandıra işareti
       const c = G.course, tgt = G.markAt ? (s.moored ? null : G.markAt) : c.running ? (c.idx < G.WORLD.marks.length ? G.WORLD.marks[c.idx] : G.WORLD.mooring) : (!s.moored && G.mode !== 'egitim' ? G.WORLD.marks[0] : null);
@@ -473,9 +489,9 @@ export function initUI(G) {
       setTxt(el.spd, (s.sog / KN).toFixed(1)); setTxt(el.hdg, String(Math.round(((s.psi / DEG) % 360 + 360) % 360)).padStart(3, '0'));
       setTxt(el.tws, Math.round(s.tws / KN) + ' kn'); setTxt(el.heel, Math.round(Math.abs(s.phi) / DEG) + '°'); setTxt(el.vmg, (s.vmg / KN).toFixed(1)); setTxt(el.lee, Math.abs(s.leeway / DEG).toFixed(0) + '°');
       const sails = s.areaMain > 0 || s.areaJib > 0;
-      setTxt(el.pos, s.moored ? 'Şamandırada' : (sails ? pointOfSail(s.twa) : 'Yelkensiz'));
-      setTxt(el.tack, s.moored ? 'pruva rüzgârda' : (sails ? (s.twa >= 0 ? 'sancak kontra' : 'iskele kontra') : 'sürükleniyor'));
-      const tm = trimTxt(s.sheetIdeal - s.L.mainSheet, 0.07, s.areaMain, s.luffMain), tj = trimTxt(s.jibIdeal - s.L[s.twa >= 0 ? 'jibP' : 'jibS'], 0.09, s.areaJib, s.luffJib);
+      setTxt(el.pos, s.moored ? 'Şamandırada' : (sails ? (s.kelebek ? 'Ayı bacağı' : pointOfSail(s.twa)) : 'Yelkensiz'));
+      setTxt(el.tack, s.moored ? 'pruva rüzgârda' : (sails ? (s.kacma > 0 ? 'kaçıyor: kavança yakın' : s.tackSide < 0 ? 'sancak kontra' : 'iskele kontra') : 'sürükleniyor'));
+      const tm = trimTxt(s.sheetIdeal - s.L.mainSheet, 0.07, s.areaMain, s.luffMain), tj = s.ort > 0.5 && s.areaJib > 0 ? ['sönük', 'w'] : trimTxt(s.jibIdeal - s.L[s.jibKey], 0.09, s.areaJib, s.luffJib);
       setTxt(el.trM, tm[0]); el.trM.className = tm[1]; setTxt(el.trJ, tj[0]); el.trJ.className = tj[1];
       // ana yelkenin biçimi: torba derinliği ve burkulma (rüzgârın istediğine yakınsa yeşil)
       if (s.areaMain > 0) { const dTw = s.twist - s.twistOpt; setTxt(el.trD, '%' + Math.round(s.depthMain * 100)); setTxt(el.trT, Math.round(s.twist) + '°' + (dTw > 4 ? ' açık' : dTw < -3 ? ' kapalı' : '')); el.trT.className = dTw > 4 || dTw < -3 ? 'w' : 'g'; }
@@ -483,8 +499,8 @@ export function initUI(G) {
       drawDial(); drawMini(); chart.update(0.1);
       setTxt(navEl, chart.navLine() || (landQ.matches ? 'Harita' : ''));
       // bağlama düğmesi
-      const want = locked('action') ? '' : s.moored && (s.areaMain > 4 || s.areaJib > 4) ? 'cast' : (G.nearMooring ? 'pick' : '');
-      if (want !== actMode) { actMode = want; act.classList.toggle('show', !!want); act.textContent = want === 'cast' ? 'Baş halatını mola et' : 'Şamandırayı al'; fitLesson(); }
+      const want = G.aksiyon ? 'ozel' : locked('action') ? '' : s.moored && (s.areaMain > 4 || s.areaJib > 4) ? 'cast' : (G.nearMooring ? 'pick' : '');
+      if (want !== actMode) { actMode = want; act.classList.toggle('show', !!want); act.textContent = want === 'ozel' ? G.aksiyon.ad : want === 'cast' ? 'Baş halatını mola et' : 'Şamandırayı al'; fitLesson(); }
       if (sheets.menu.classList.contains('show') && frameN % 30 === 0) refreshMenu();
     },
   };
@@ -495,7 +511,7 @@ export function initUI(G) {
     const v = G.savedVoyage && G.savedVoyage(), home = G.WORLD.mooring, far = v && Math.hypot(v.x - (home[0] + G.org.x), v.z - (home[1] + G.org.z)) > 400;
     if (far) { $('st-resume').hidden = false; $('st-resume-txt').textContent = (v.where || 'Kayıtlı konum') + (v.dest ? ' · hedef ' + v.dest : '') + ' · ' + new Date(v.at).toLocaleString('tr-TR', { day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' }); }
     document.querySelectorAll('#start [data-start]').forEach((b) => { b.disabled = false; });
-    const ls = G.tutorial.list(), nDone = ls.filter((d) => d.done).length, nx = ls.findIndex((d) => !d.done);
+    const ls = G.tutorial.list(), nDone = ls.filter((d) => d.done).length, nx = ls.findIndex((d) => !d.done); $('st-egitim-txt').textContent = `${ls.length} kısa ders: her halat için ayrı, her adımda tek iş.`;
     if (nDone > 0) $('st-egitim-txt').textContent = nx < 0 ? 'Bütün dersler tamam. Baştan başlar; istediğin derse Dersler düğmesinden geçersin.' : `Kaldığın yerden: ${nx + 1}. ders, ${ls[nx].ad}. ${nDone} / ${ls.length} ders tamam.`;
   };
   enable();

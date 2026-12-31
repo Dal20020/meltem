@@ -34,7 +34,7 @@ with sync_playwright() as p:
     cdp.send('Input.dispatchTouchEvent', {'type':'touchEnd','touchPoints':[]})
     pg.evaluate("__run(3)"); print('after vertical pull on vang', st())
     # ana ıskota şeridi (ana sıra): yukarı kaydır = laşka zaten 1; aşağı çek = kas
-    box=pg.locator('#strips .rope[data-line=mainSheet]').bounding_box(); x=box['x']+box['width']/2; y=box['y']+box['height']*0.3
+    box=pg.locator('#strips .rope[data-line=mainP]').bounding_box(); x=box['x']+box['width']/2; y=box['y']+box['height']*0.3
     cdp.send('Input.dispatchTouchEvent', {'type':'touchStart','touchPoints':[{'x':x,'y':y}]})
     for i in range(1,9): cdp.send('Input.dispatchTouchEvent', {'type':'touchMove','touchPoints':[{'x':x,'y':y+i*8}]})
     cdp.send('Input.dispatchTouchEvent', {'type':'touchEnd','touchPoints':[]})

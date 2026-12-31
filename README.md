@@ -1,6 +1,6 @@
 # Meltem yelken simülatörü
 
-Telefonda oynanan üç boyutlu yelkenli simülatörü. Saronik Körfezi'nde, Pire açığından başlar; Egina, Poros, Hydra, Spetses gerçek yerlerinde. 5,5 m'den 15,2 m'ye on yelkenli: mandar, ıskota, bumba baskısı, kıç ıstralya, camadan… her halat parmakla çekilir. Başında adım adım yelken eğitimi var (7,6 m'lik eğitim teknesiyle).
+Telefonda oynanan üç boyutlu yelkenli simülatörü. Saronik Körfezi'nde, Pire açığından başlar; Egina, Poros, Hydra, Spetses gerçek yerlerinde. 5,5 m'den 15,2 m'ye on yelkenli: mandar, iki ana ıskota, iki flok ıskotası, pupa palangası, kıç ıstralya, camadan… her halat parmakla çekilir. Başında adım adım yelken eğitimi var (7,6 m'lik eğitim teknesiyle).
 
 ## Telefona ekleme (iPhone)
 
@@ -122,9 +122,17 @@ On tekne, on ayrı tasarım (`js/boats.js`): gövde yapımı, güverte planı, k
 - Teknede dümenci ve ekip vardır (`js/murettebat.js`). Gövdeler MakeHuman temel ağından üretilir (CC0; `tools/assets/insan.py` giydirir, 20 kemiğe bağlar, seyreltir). Duruş her karede ters kinematikle bulunur: eller simidi, yekeyi, uyluğu tutar, ayaklar tabana basar; ekip rüzgârüstünde oturur, tramolada karşıya geçer. Dümenci gözü bu modelin başındadır.
 - Denizde seyreden dokuz tekne ve rıhtıma bağlı yelkenliler aynı on tasarımın hafif ağlarıdır (`js/yelkenliler.js`, `assets/tekneler.json`, `tekneler.webp`). Üretimi: `tools/assets/tekne_disari.py` ağları görüntüleyiciden alır, `tools/assets/tekne_lod.py` (Blender) seyreltir. Denizdekiler gece doğru dilimde doğru feneri gösterir, sert havada yelken küçültür, dalgada baş kıç vurur.
 
+## Pupa, ayı bacağı ve ana ıskotalar
+
+- Ana yelkenin iki ıskotası vardır (`mainP` iskele, `mainS` sancak): iki ayrı palanga, bumbadan iki yana iner. Yelkeni rüzgârüstündeki taşır; rüzgâraltındaki kasılırsa bumba o yanda aşağı çekilir ve tutulur; ikisi kasılınca bumba ortada kilitlenir. Raylı teknelerde (`araba: true`: İMBAT, LODOS, BORA) ıskota tek halattır, iki şerit aynı halatın iki ucudur, yerini araba belirler. Eğitimde `mainSheet` anahtarı ikisini birlikte kullanır.
+- Yelkenler bağlı oldukları yanda akışın itişiyle durur (`itis`): rüzgâr kıçtan öbür yana ~20° kaçana kadar ana yelken dolu kalır, sonra kavança atar. Kavançanın sertliği bumbanın gideceği yola ve rüzgâra bağlıdır.
+- Pupada ana yelken aynı yandaki floku örter (`s.ort`), flok söner. Ayı bacağı elle yapılır: rüzgâraltı flok ıskotası boş, rüzgârüstü flok ıskotası kas, flok karşıda dolunca boşla. Rüzgâr kıçtan ~15° ayrılınca flok söner; gönder takılıysa 45°'ye kadar dayanır.
+- Bumba önleyici (`preventer`) bumbayı bulunduğu yanda başa bağlar. Mürettebat menüsünde üç komut vardır: ayı bacağı, gönder, bumba önleyici.
+- Halat adları ve görevleri Boğaziçi Üniversitesi Yelken Takımı eğitim belgeleriyle karşılaştırıldı (pupa palangası, alt yaka, kaningam).
+
 ## Eğitim
 
-Yirmi kısa ders (`js/tutorial.js`); her biri tek bir halatı ya da tek bir manevrayı öğretir: ekran, mandar, sarma halatı, flok ıskotaları ve ayrılış, dümen, ana ıskota, flok trimi, tramola, kavança, ıskota arabası, kıç ıstralya, altabaşo, kaningam, bumba baskısı, camadan vurmak, floku küçültmek, ikinci camadan, camadanı çözmek, şamandırayı almak, yelkeni indirmek.
+Yirmi iki kısa ders (`js/tutorial.js`); her biri tek bir halatı ya da tek bir manevrayı öğretir: ekran, mandar, sarma halatı, flok ıskotaları ve ayrılış, dümen, ana ıskota, iki ana ıskota, flok trimi, tramola, kavança, pupa ve ayı bacağı, ıskota arabası, kıç ıstralya, alt yaka, kaningam, bumba baskısı, camadan vurmak, floku küçültmek, ikinci camadan, camadanı çözmek, şamandırayı almak, yelkeni indirmek.
 
 - Her adım tek bir iş ister ve tamamlandığını teknenin durumundan anlar. Kartta ne yapılacağı, altında neden yapıldığı ve o anki değer yazar.
 - Yönlendirme: yalnız gösterilen halatın şeridi yanar, üstünde yön oku (aşağı: kas, yukarı: laşka) ve hedef çizgisi durur; öbür halatlar ve dümen kilitlidir. Teknede o halat turuncu parlar, kamera ona bakar, adı yanında yazar.
