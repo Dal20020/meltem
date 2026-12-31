@@ -56,7 +56,7 @@ function sailMesh(nu, nv, mat, uvFn) {
 // halat: nokta dizisinden altıgen kesitli boru; her karede yeniden yazılır
 class Rope {
   constructor(parent, mat, radius, maxPts) {
-    this.r = radius; this.max = maxPts; this.n = 0;
+    this.r = radius; this.r0 = radius; this.mat = mat; this.max = maxPts; this.n = 0;
     const g = new THREE.BufferGeometry(), nv = maxPts * 6;
     g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(nv * 3), 3).setUsage(THREE.DynamicDrawUsage));
     g.setAttribute('normal', new THREE.BufferAttribute(new Float32Array(nv * 3), 3).setUsage(THREE.DynamicDrawUsage));
@@ -353,6 +353,17 @@ export function createRig(model, scene) {
     },
     // tekne değişirken: sahneye doğrudan eklenenleri ve bu armaya özgü malzemeyi bırak (gerisi tekne kökünün altında)
     dispose() { scene.remove(R.moor.mesh); R.moor.geo.dispose(); ttMat.dispose(); },
+    // eğitim: adı verilen halatları parlat ve kalınlaştır (uzaktan seçilsin); null ile eski hâline döner
+    highlight(keys, rad = 0.017) {
+      const sig = keys ? keys.join() + '|' + rad.toFixed(3) : '';
+      if (sig === hlSig) return;
+      hlSig = sig;
+      for (const k in HL) for (const r of HL[k]) {
+        const on = !!keys && keys.includes(k);
+        r.mesh.material = on ? M.ropeHL : r.mat; r.r = on ? Math.max(r.r0 * 2.6, rad) : r.r0;
+        if (r.n > 1) r.commit(r.n);
+      }
+    },
     // eğitimdeki etiketler: tekne eksenindeki nokta (güncel)
     anchor(key, out) {
       const a = P[key] || STATIC[key];
@@ -360,6 +371,9 @@ export function createRig(model, scene) {
       return out.set(a[0], a[1], a[2]).applyMatrix4(root.matrixWorld);
     },
   };
+  const HL = { mainSheet: [...R.sheet, R.sheetTail], vang: R.vang, jibP: [R.jibP], jibS: [R.jibS], halyard: [R.halUp, R.halDeck], reef1: [R.reef1], reef2: [R.reef2],
+    cunningham: [R.cunn], outhaul: [R.out], backstay: R.back, furl: [R.furl], traveler: [R.trav], moor: [R.moor] };
+  let hlSig = '';
   const STATIC = {
     mast: RIG.mp(0.6), spreader: [0.5, RIG.mp(0.47)[1], RIG.mp(0.47)[2] + 0.1], forestay: RIG.fs(0.5), backstay: [0, 6.2, 1.6], shroud: [0.95, 3.4, -0.6],
     winch: [RIG.winch[0], 1.4, RIG.winch[2]], clutch: [-RIG.clutch[0], 1.36, RIG.clutch[2]], traveler: [0.3, RIG.travY, RIG.travZ], tiller: [0, 1.12, 2.2], keel: [0, -0.9, -0.2], rudder: [0, -0.5, 3.0],

@@ -308,6 +308,8 @@ export function createBoatModel(renderer, d, prev) {
       navA: patchMaterial(std({ color: 0x202020, emissive: 0xfff2d8, emissiveIntensity: 0 }), {}),      // direk tepesi demir feneri
     };
     const ropeMat = (tex, color, r) => patchMaterial(std({ map: tex.map, normalMap: tex.normal, color, roughness: 0.9, metalness: 0 }), { thin: r });
+    // eğitimde gösterilen halat: turuncu parlar (şiddeti main.js nabız gibi oynatır)
+    M.ropeHL = patchMaterial(std({ color: 0x3a1a06, emissive: 0xff6a2a, emissiveIntensity: 3, roughness: 0.9, metalness: 0 }), { thin: 0.02 });
     M.rope = { main: ropeMat(T.ropeBlue, 0xffffff, 0.006), jibP: ropeMat(T.ropeRed, 0xffffff, 0.006), jibS: ropeMat(T.ropeGreen, 0xffffff, 0.006), halyard: ropeMat(T.ropeRed, 0xf4f0e4, 0.005),
       furl: ropeMat(T.ropeW, 0x4a78c8, 0.004), reef1: ropeMat(T.ropeGreen, 0xe8f0e0, 0.004), reef2: ropeMat(T.ropeW, 0xe0c040, 0.004), vang: ropeMat(T.ropeBlack, 0xffffff, 0.005),
       back: ropeMat(T.ropeBlack, 0xdcdcdc, 0.005), plain: ropeMat(T.ropeW, 0xe8e2d0, 0.007), trav: ropeMat(T.ropeW, 0xd03838, 0.004) };

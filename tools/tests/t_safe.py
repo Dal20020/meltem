@@ -24,8 +24,10 @@ def run(tag, w, h, insets):
             pg.evaluate("__run(4)"); path = f'{OUT}/safe_{tag}_{name}.png'; pg.screenshot(path=path, timeout=120000); shots.append(path)
         snap('1start')
         pg.click('#start [data-start=egitim]'); pg.evaluate("__run(30)"); snap('2tani')
-        for i in range(3): pg.click('#l-next'); pg.evaluate("__run(12)")
-        snap('3ders')
+        # çekmecedeki bir halatın dersi (mandar), sonra seyirde bir ders (ana ıskota: trim göstergesi açık), sonra dersler listesi
+        pg.evaluate("() => { const T = __sim.tutorial; T.open(1); for (let i = 0; i < 4; i++) T.next(); __run(12); }"); snap('3ders')
+        pg.evaluate("() => { const T = __sim.tutorial; T.open(5); T.next(); T.next(); __run(12); }"); snap('3seyir')
+        pg.click('#l-menu'); pg.evaluate("__run(6)"); snap('3liste')
         pg.click('#l-skip'); pg.evaluate("__run(10)")
         if pg.evaluate("!document.body.classList.contains('drawer-open')"): pg.click('#b-lines')
         pg.evaluate("__run(20)"); snap('4cekmece')

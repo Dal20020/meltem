@@ -7,7 +7,7 @@
 <meta name="claude:search" content="Üç boyutlu gerçekçi yelkenli simülatörü. Şamandıradan ayrılır, mandarla yelken basar, ıskota, bumba baskısı, kıç ıstralya gibi her halatı parmağınla çekerek tekneyi rüzgârda yürütürsün; başında adım adım yelken eğitimi var. Okyanus, gökyüzü, sis ve ışın izlemeli yansımalarla sinematik görünür. Yelken oyunu, sailing simulator, tekne simülasyonu.">
 <!-- pwa:start  Bu blok yalnızca bağımsız sitede vardır; Claude içindeki sürüm için tools/artifact.py çıkarır. -->
 <meta name="description" content="Üç boyutlu gerçekçi yelkenli simülatörü: her halat elinde, başında adım adım yelken eğitimi var.">
-<meta name="meltem-version" content="30.12.2026 21:55" data-build="27903b7552eda3ef-301220262155">
+<meta name="meltem-version" content="31.12.2026 06:39" data-build="67c276fff04d1145-311220260639">
 <meta name="theme-color" content="#06121c">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -108,24 +108,29 @@ button:focus-visible, [tabindex]:focus-visible { outline: 2px solid var(--signal
 
 <style>
 /* eğitim kartı, bildirim, şamandıra işareti, parça etiketleri */
-#lesson { position: absolute; z-index: 3; left: calc(12px + var(--sl)); right: calc(12px + var(--sr)); top: calc(246px + var(--st)); max-width: 460px; margin: 0 auto; background: var(--panel); border: 1px solid var(--line); border-left: 3px solid var(--signal); border-radius: 10px; padding: 8px 9px 9px 12px; display: none; }
+#lesson { position: absolute; z-index: 3; left: calc(10px + var(--sl)); right: calc(10px + var(--sr)); top: calc(140px + var(--st)); max-width: 460px; margin: 0 auto; background: rgba(7, 19, 29, 0.86); border: 1px solid var(--line); border-left: 3px solid var(--signal); border-radius: 10px; padding: 7px 9px 8px 11px; display: none; }
 #lesson.show { display: block; }
-#lesson .lhead { display: flex; align-items: center; gap: 8px; }
-#lesson h2 { flex: 1 1 auto; min-width: 0; font-family: var(--display); font-style: italic; font-weight: 500; font-size: 19px; margin: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-#lesson h2::after { content: ' \25B4'; color: var(--dim); font-size: 11px; font-style: normal; vertical-align: 2px; }
-#lesson.min h2::after { content: ' \25BE'; }
-#lesson .dots { flex: 0 0 auto; white-space: nowrap; font-family: var(--inst); font-size: 13px; color: var(--dim); letter-spacing: 1px; }
+#lesson .lhead { display: flex; align-items: center; gap: 7px; }
+#lesson h2 { flex: 1 1 auto; min-width: 0; font-family: var(--inst); font-weight: 600; font-size: 15px; letter-spacing: 0.3px; color: var(--dim); margin: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#lesson .dots { flex: 0 0 auto; white-space: nowrap; font-family: var(--inst); font-size: 13.5px; font-weight: 600; color: var(--dim); letter-spacing: 0.8px; font-variant-numeric: tabular-nums; }
 #lesson .lx { flex: 0 0 auto; padding: 5px 9px; font-size: 12px; letter-spacing: 0.9px; color: var(--dim); }
-#lesson p { margin: 5px 0 0; font-size: 14.5px; line-height: 1.36; color: var(--paper); overflow-y: auto; overscroll-behavior: contain; touch-action: pan-y; }
-#lesson .lrow { display: flex; align-items: center; gap: 10px; margin-top: 6px; }
-#lesson .task { flex: 1 1 auto; min-width: 0; font-family: var(--inst); font-size: 15px; font-weight: 600; letter-spacing: 0.4px; color: var(--signal); }
-#lesson .task.done { color: var(--stbd); }
-#lesson #l-next { flex: 0 0 auto; }
-#lesson.min { padding-top: 5px; padding-bottom: 6px; }
-#lesson.min p, #lesson.min #l-next { display: none; }
-#lesson.min h2 { font-size: 15px; } #lesson.min .lrow { margin-top: 0; } #lesson.min .task:empty { display: none; }
-body.info #lesson { top: auto; bottom: calc(14px + var(--sb)); } body.info #lesson h2::after { display: none; }
-body.info #ctl, body.info #drawer, body.info #trim, body.info #b-lines, body.info #action { display: none !important; }
+#lesson .lbar { height: 3px; border-radius: 2px; background: rgba(243, 239, 229, 0.14); margin: 6px 0 0; overflow: hidden; }
+#lesson .lbar i { display: block; height: 100%; width: 0; background: var(--signal); border-radius: 2px; transition: width 0.3s; }
+#l-do { font-family: var(--display); font-style: italic; font-weight: 500; font-size: 21px; line-height: 1.16; margin: 7px 0 0; }
+#lesson p { margin: 4px 0 0; font-size: 14.5px; line-height: 1.34; color: rgba(243, 239, 229, 0.86); overflow-y: auto; overscroll-behavior: contain; touch-action: pan-y; }
+#lesson .lrow { display: flex; align-items: center; gap: 8px; margin-top: 6px; min-height: 30px; }
+#lesson .task { flex: 1 1 auto; min-width: 0; font-family: var(--inst); font-size: 15.5px; font-weight: 600; letter-spacing: 0.3px; line-height: 1.2; color: var(--signal); font-variant-numeric: tabular-nums; }
+#lesson .task.done { color: var(--stbd); } #lesson .task.done::before { content: '\2713  '; }
+#lesson #l-next, #lesson #l-show { flex: 0 0 auto; }
+#lesson #l-show.on { background: var(--paper); color: var(--ink); border-color: var(--paper); }
+#lesson.ok { border-left-color: var(--stbd); } #lesson.ok .lbar i { background: var(--stbd); }
+#lesson.fin #l-do { color: var(--stbd); }
+/* ders sırasında ekran sadeleşir: yalnız o adımın gerektirdiği göstergeler görünür */
+body.lesson-on #rows, body.lesson-on #hdg, body.lesson-on #b-label, body.lesson-on #b-crew, body.lesson-on #b-cam, body.lesson-on #navline { display: none; }
+body.lesson-on.les-inst #rows { display: grid; }
+body.lesson-on #trim { display: none; } body.lesson-on.les-trim #trim { display: grid; }
+@media (orientation: portrait) { body.lesson-on #spd { font-size: 44px; } body.lesson-on #dial { width: 88px; height: 88px; } body.lesson-on #pos { font-size: 13.5px; } body.lesson-on #pos span { font-size: 11.5px; } }
+#b-lines.hl { animation: pulse 1.1s ease-in-out infinite; border-color: var(--signal); color: var(--signal); }
 .tb { font-family: var(--inst); font-weight: 600; font-size: 15px; letter-spacing: 0.8px; text-transform: uppercase; padding: 7px 13px; border-radius: 7px; border: 1px solid var(--line); background: rgba(243, 239, 229, 0.06); }
 .tb.pri { background: var(--signal); border-color: var(--signal); color: #1b0d05; }
 #toast { position: absolute; z-index: 4; left: 50%; bottom: calc(242px + var(--sb)); transform: translateX(-50%); font-family: var(--inst); font-weight: 600; font-size: 18px; letter-spacing: 0.5px; text-align: center; width: max-content; max-width: min(80vw, 330px); background: rgba(7, 19, 29, 0.62); padding: 5px 12px; border-radius: 8px; opacity: 0; transition: opacity 0.25s; pointer-events: none; }
@@ -143,14 +148,17 @@ body.info #ctl, body.info #drawer, body.info #trim, body.info #b-lines, body.inf
 #action.show { display: block; }
 </style>
 <div id="lesson" role="status">
-  <div class="lhead"><h2 id="l-title"></h2><span class="dots" id="l-dots"></span><button class="tb lx" id="l-skip" aria-label="Eğitimi kapat">Kapat</button></div>
+  <div class="lhead"><button class="tb lx" id="l-menu">Dersler</button><h2 id="l-title"></h2><span class="dots" id="l-dots"></span></div>
+  <div class="lbar"><i id="l-bar"></i></div>
+  <div id="l-do"></div>
   <p id="l-body"></p>
-  <div class="lrow"><div class="task" id="l-task"></div><button class="tb pri" id="l-next">İleri</button></div>
+  <div class="lrow"><div class="task" id="l-task"></div><button class="tb" id="l-show">Göster</button><button class="tb pri" id="l-next">İleri</button></div>
 </div>
 <div id="toast" class="sh" role="status" aria-live="polite"></div>
 <div id="marker" class="sh"><i></i><span id="mk-t"></span></div>
 <div id="labels"><svg id="lab-svg" aria-hidden="true"></svg><div id="lab-cap"></div></div>
 <button class="tb pri" id="action"></button>
+<div id="swipe" aria-hidden="true"></div>
 
 <style>
 /* kontroller: yeke, halat şeritleri */
@@ -175,6 +183,38 @@ body.info #ctl, body.info #drawer, body.info #trim, body.info #b-lines, body.inf
 .rope.load { border-color: var(--signal); } .rope.load .rv { color: var(--signal); }
 .rope.hl { box-shadow: 0 0 0 2px var(--signal), 0 0 18px rgba(255, 106, 42, 0.6); }
 .rope.auto .rt { opacity: 0.55; }
+/* eğitim: hedef çizgisi, yön okları, kilitli halatlar */
+.rope .rg { position: absolute; left: -11px; right: -11px; height: 4px; margin-top: -1px; background: var(--signal); border-radius: 2px; top: 0; will-change: transform; display: none; pointer-events: none; box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.55), 0 0 9px rgba(255, 106, 42, 0.9); }
+.rope.goal .rg { display: block; } .rope.goal .ri { display: none !important; }
+.rope .ra { position: absolute; inset: 0; overflow: hidden; border-radius: 10px; pointer-events: none; display: none; }
+.rope .ra::before, .rope .ra::after { content: ''; position: absolute; left: 50%; top: 50%; width: 13px; height: 13px; margin: -12px 0 0 -6.5px; border-right: 4px solid #fff; border-bottom: 4px solid #fff; filter: drop-shadow(0 0 2px rgba(0, 0, 0, 0.9)) drop-shadow(0 0 5px rgba(255, 106, 42, 1)); }
+.rope.dn .ra, .rope.up .ra { display: block; }
+.rope.dn .ra::before { transform: rotate(45deg); animation: rdn 1.05s linear infinite; } .rope.dn .ra::after { transform: rotate(45deg); animation: rdn 1.05s linear -0.52s infinite; }
+.rope.up .ra::before { transform: rotate(-135deg); animation: rup 1.05s linear infinite; } .rope.up .ra::after { transform: rotate(-135deg); animation: rup 1.05s linear -0.52s infinite; }
+@keyframes rdn { 0% { top: 4%; opacity: 0; } 18% { opacity: 1; } 82% { opacity: 1; } 100% { top: 104%; opacity: 0; } }
+@keyframes rup { 0% { top: 104%; opacity: 0; } 18% { opacity: 1; } 82% { opacity: 1; } 100% { top: 4%; opacity: 0; } }
+body.guide .rope:not(.hl) { opacity: 0.3; } body.guide .rope:not(.hl) .rt { filter: grayscale(1); }
+.rope.no, #tiller.no, #action.no { animation: nope 0.28s; }
+@keyframes nope { 25% { transform: translateX(-4px); } 75% { transform: translateX(4px); } }
+#tiller.lock { opacity: 0.38; } #tiller.lock .cap { visibility: hidden; }
+#t-crew { position: absolute; left: 0; right: 0; top: 7px; text-align: center; font-family: var(--inst); font-size: 11.5px; font-weight: 600; letter-spacing: 1.3px; color: var(--paper); display: none; pointer-events: none; }
+#tiller.lock.crew #t-crew { display: block; }
+#tiller.hl { box-shadow: 0 0 0 2px var(--signal), 0 0 18px rgba(255, 106, 42, 0.6); }
+#t-arr { position: absolute; left: 0; right: 0; top: 50%; height: 0; pointer-events: none; display: none; }
+#t-arr::before, #t-arr::after { content: ''; position: absolute; top: -8px; width: 13px; height: 13px; border-right: 4px solid var(--signal); border-bottom: 4px solid var(--signal); filter: drop-shadow(0 0 2px rgba(0, 0, 0, 0.8)); }
+#tiller.tr #t-arr, #tiller.tl #t-arr, #tiller.tb2 #t-arr { display: block; }
+#tiller.tr #t-arr::before { transform: rotate(-45deg); animation: trr 1s linear infinite; } #tiller.tr #t-arr::after { transform: rotate(-45deg); animation: trr 1s linear -0.5s infinite; }
+#tiller.tl #t-arr::before { transform: rotate(135deg); animation: tll 1s linear infinite; } #tiller.tl #t-arr::after { transform: rotate(135deg); animation: tll 1s linear -0.5s infinite; }
+#tiller.tb2 #t-arr::before { transform: rotate(-45deg); animation: trr 1s linear infinite; } #tiller.tb2 #t-arr::after { transform: rotate(135deg); animation: tll 1s linear infinite; }
+@keyframes trr { 0% { left: 56%; opacity: 0; } 20% { opacity: 1; } 80% { opacity: 1; } 100% { left: 90%; opacity: 0; } }
+@keyframes tll { 0% { left: 40%; opacity: 0; } 20% { opacity: 1; } 80% { opacity: 1; } 100% { left: 6%; opacity: 0; } }
+#action.hl { animation: pulse 1.1s ease-in-out infinite; }
+#dialwrap.spot #dial { border-radius: 50%; animation: pulse 1.1s ease-in-out infinite; }
+@keyframes pulse { 0%, 100% { box-shadow: 0 0 0 0 rgba(255, 106, 42, 0.85); } 50% { box-shadow: 0 0 0 9px rgba(255, 106, 42, 0); } }
+#swipe { position: absolute; left: 50%; top: 52%; width: 46px; height: 46px; margin: -23px 0 0 -23px; border-radius: 50%; border: 3px solid var(--paper); background: rgba(243, 239, 229, 0.22); box-shadow: 0 0 0 2px rgba(0, 0, 0, 0.35); pointer-events: none; display: none; animation: swipe 1.9s ease-in-out infinite; }
+body.cam-hint #swipe { display: block; }
+@keyframes swipe { 0%, 100% { transform: translateX(-70px); opacity: 0; } 15% { opacity: 1; } 50% { transform: translateX(70px); opacity: 1; } 65% { opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { .rope .ra::before, .rope .ra::after, #t-arr::before, #t-arr::after, #action.hl, #dialwrap.spot #dial, #swipe { animation-duration: 3s; } }
 .rope .hint { position: absolute; left: 0; right: 0; top: 34px; font-size: 10px; color: rgba(0,0,0,0.55); font-family: var(--inst); font-weight: 700; pointer-events: none; line-height: 1; }
 #b-lines { position: absolute; right: calc(10px + var(--sr)); bottom: calc(196px + var(--sb)); }
 #trim { position: absolute; left: calc(12px + var(--sl)); bottom: calc(96px + var(--sb)); font-family: var(--inst); font-size: 14px; font-weight: 600; letter-spacing: 0.7px; pointer-events: none; display: grid; grid-template-columns: auto auto; gap: 2px 8px; }
@@ -190,7 +230,7 @@ body.info #ctl, body.info #drawer, body.info #trim, body.info #b-lines, body.inf
 <button class="tb" id="b-lines" aria-expanded="false">Halatlar</button>
 <div id="drawer"><div class="scr" id="drawer-scr"></div></div>
 <div id="ctl">
-  <div id="tiller" role="slider" aria-label="Dümen" aria-valuemin="-100" aria-valuemax="100" aria-valuenow="0" tabindex="0"><span class="cap">İSKELE</span><span class="cap r">SANCAK</span><div id="t-rud"></div><div id="t-knob"></div></div>
+  <div id="tiller" role="slider" aria-label="Dümen" aria-valuemin="-100" aria-valuemax="100" aria-valuenow="0" tabindex="0"><span class="cap">İSKELE</span><span class="cap r">SANCAK</span><span id="t-crew">DÜMEN MÜRETTEBATTA</span><div id="t-arr"></div><div id="t-rud"></div><div id="t-knob"></div></div>
   <div id="strips"></div>
 </div>
 
@@ -213,6 +253,10 @@ body.info #ctl, body.info #drawer, body.info #trim, body.info #b-lines, body.inf
 .tg.on .sw { background: var(--signal); } .tg.on .sw::after { transform: translateX(16px); }
 .tg b { display: block; font-family: var(--inst); font-size: 16.5px; font-weight: 600; letter-spacing: 0.3px; } .tg small { display: block; font-size: 13px; color: var(--dim); line-height: 1.3; }
 .note { font-size: 13px; color: var(--dim); line-height: 1.4; margin: 8px 0 0; }
+.ders { display: flex; align-items: center; gap: 11px; width: 100%; text-align: left; padding: 7px 0; border-bottom: 1px solid rgba(243, 239, 229, 0.08); }
+.ders i { flex: 0 0 28px; height: 28px; border-radius: 50%; border: 1px solid var(--line); display: grid; place-items: center; font-style: normal; font-family: var(--inst); font-size: 14px; font-weight: 600; color: var(--dim); }
+.ders.done i { background: var(--stbd); border-color: var(--stbd); color: var(--ink); } .ders.cur i { border-color: var(--signal); color: var(--signal); }
+.ders b { display: block; font-family: var(--inst); font-size: 16.5px; font-weight: 600; letter-spacing: 0.3px; } .ders small { display: block; font-size: 13px; color: var(--dim); line-height: 1.25; }
 .gl { display: grid; grid-template-columns: auto 1fr; gap: 5px 12px; font-size: 14px; line-height: 1.35; } .gl dt { font-family: var(--inst); font-weight: 600; font-size: 15px; letter-spacing: 0.3px; white-space: nowrap; } .gl dd { margin: 0; color: var(--dim); }
 .pane { display: none; } .pane.show { display: block; }
 #start { position: absolute; inset: 0; display: flex; flex-direction: column; justify-content: flex-end; padding: 0 calc(20px + var(--sr)) calc(26px + var(--sb)) calc(20px + var(--sl)); background: linear-gradient(180deg, rgba(6, 18, 28, 0.0) 28%, rgba(6, 18, 28, 0.62) 58%, rgba(6, 18, 28, 0.93) 100%); }
@@ -237,7 +281,9 @@ body.photo #hud > *:not(#photo-exit) { display: none !important; }
 body.photo #photo-exit { display: block; }
 @media (orientation: landscape) and (max-height: 520px) {
   /* yatay: yeke solda, ana şeritler sağda, çekmece ikisinin arasında aynı sırada */
-  #spd { font-size: 46px; } #dial { width: 92px; height: 92px; } #lesson { top: calc(8px + var(--st)); left: auto; right: calc(64px + var(--sr)); max-width: 330px; margin: 0; }
+  #spd { font-size: 46px; } #dial { width: 92px; height: 92px; } #lesson { top: calc(8px + var(--st)); left: calc(276px + var(--sl)); right: calc(62px + var(--sr)); max-width: none; margin: 0; }
+  body.lesson-on #dialwrap { left: calc(172px + var(--sl)); transform: none; }
+  #l-do { font-size: 18px; margin-top: 4px; } #lesson p { font-size: 13.5px; line-height: 1.28; margin-top: 2px; } #lesson .lrow { margin-top: 3px; min-height: 0; } #lesson .lbar { margin-top: 4px; }
   .rope .rt { height: 84px; } #tiller { height: 64px; max-width: 236px; } #strips { margin-left: auto; }
   #b-lines { bottom: calc(160px + var(--sb)); right: calc(62px + var(--sr)); } #action { bottom: calc(160px + var(--sb)); }
   #lab-cap { left: calc(50% - 150px); top: calc(12px + var(--st)); }
@@ -255,6 +301,12 @@ body.photo #photo-exit { display: block; }
   #mini { width: 76px; height: 76px; }
 }
 </style>
+<div class="sheet" id="dersler" role="dialog" aria-label="Dersler">
+  <h3>Dersler</h3>
+  <p class="note" style="margin:0 0 4px">Her ders tek bir halatı ya da manevrayı öğretir. İstediğinden başla: tekne o ders için hazır gelir.</p>
+  <div id="d-list"></div>
+  <div class="lrow" style="margin-top:12px"><button class="tb pri" data-close="dersler">Derse dön</button><button class="tb" id="l-skip">Eğitimi kapat</button></div>
+</div>
 <div class="sheet" id="crew" role="dialog" aria-label="Mürettebat">
   <h3>Mürettebat</h3>
   <button class="tg" id="cr-jib"><span class="sw"></span><span><b>Flok mürettebatta</b><small>Tramolada eski ıskotayı laşka eder, yenisini alır, floku kurdelelere göre trim eder.</small></span></button>
@@ -287,6 +339,7 @@ body.photo #photo-exit { display: block; }
     <h4>Ses</h4><div class="chips" id="c-sound"><button class="chip" data-v="1">Açık</button><button class="chip" data-v="0">Kapalı</button></div>
     <h4>Tekne</h4><div class="chips" id="c-boat"></div>
     <p class="note" id="c-boat-txt"></p>
+    <h4>Eğitim</h4><div class="chips"><button class="chip" id="b-dersler">Dersleri aç</button></div>
     <h4>Yeniden başla</h4><div class="chips"><button class="chip" data-start="egitim">Eğitim</button><button class="chip" data-start="seyir">Seyirde</button><button class="chip" data-start="tam">Şamandırada, tam elle</button></div>
     <p class="note" id="s-best"></p>
   </div>
@@ -325,7 +378,7 @@ body.photo #photo-exit { display: block; }
   <p class="sub"><span id="st-boat-name">7,6 m sloop</span> · Saronik Körfezi · her halat elinde</p>
   <div class="go">
     <button data-start="devam" id="st-resume" hidden disabled><b>Seyre devam et</b><small id="st-resume-txt"></small></button>
-    <button class="pri" data-start="egitim" disabled><b>Eğitimle başla</b><small>Şamandırada, yelkenler inik. Adım adım: bas, ayrıl, trim, tramola, kavança, camadan.</small></button>
+    <button class="pri" data-start="egitim" disabled><b>Eğitimle başla</b><small id="st-egitim-txt">20 kısa ders: her halat için ayrı. Her adımda tek iş; ne yapacağını ekran gösterir.</small></button>
     <button data-start="seyir" disabled><b>Seyre başla</b><small>Yelkenler basılı. Flok ve ince ayar mürettebatta, dümen ve ana ıskota sende.</small></button>
     <button data-start="tam" disabled><b>Tam elle</b><small>Şamandıradan, yardımsız. Bütün halatlar sende.</small></button>
   </div>

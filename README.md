@@ -76,6 +76,17 @@ On tekne `js/boats.js` içinde tanımlıdır: 5,5 m sportif günlük tekne, 6,5 
 - Dalga: aynı deniz küçük tekne için model ölçüsünde daha büyüktür (Hs / K): küçük tekne daha çok baş kıç vurur, daha sık dalar, dalgada daha çok yol kaybeder; büyük tekne yarıp geçer.
 - Varsayımlar: ağırlık merkezi ve safra dağılımı tahmindir; planya (kayma) modellenmez; çift dümen ve çift salmanın etkisi katsayılarla verilir.
 
+## Eğitim
+
+Yirmi kısa ders (`js/tutorial.js`); her biri tek bir halatı ya da tek bir manevrayı öğretir: ekran, mandar, sarma halatı, flok ıskotaları ve ayrılış, dümen, ana ıskota, flok trimi, tramola, kavança, ıskota arabası, kıç ıstralya, altabaşo, kaningam, bumba baskısı, camadan vurmak, floku küçültmek, ikinci camadan, camadanı çözmek, şamandırayı almak, yelkeni indirmek.
+
+- Her adım tek bir iş ister ve tamamlandığını teknenin durumundan anlar. Kartta ne yapılacağı, altında neden yapıldığı ve o anki değer yazar.
+- Yönlendirme: yalnız gösterilen halatın şeridi yanar, üstünde yön oku (aşağı: kas, yukarı: laşka) ve hedef çizgisi durur; öbür halatlar ve dümen kilitlidir. Teknede o halat turuncu parlar, kamera ona bakar, adı yanında yazar.
+- Dümen derslerinin dışında dümeni mürettebat tutar (`G.pilot`); öbür halatlar da mürettebattadır. Öğrenci her adımda yalnız bir halatla uğraşır.
+- "Göster" adımı teknenin kendisine yaptırır. Dersler listesinden istenen derse geçilir; tekne o ders için hazır gelir (`G.place`). Bitirilen dersler telefonda saklanır.
+- Dersler sırayla yapılırsa tekne bir dersten ötekine yürüyerek geçer: mürettebat rotayı değiştirirken kart bekler. Kıyı yaklaşırsa tekne açık suya alınır; tekne durursa yeniden yol aldırılır.
+- Eğitim hep 7,6 m'lik teknede yapılır.
+
 ## Geliştirme
 
 1. Dosyaları değiştir.
@@ -91,7 +102,9 @@ On tekne `js/boats.js` içinde tanımlıdır: 5,5 m sportif günlük tekne, 6,5 
 ```
 ln -s "$(pwd)/tools/tests" /home/claude/sailtest
 MELTEM_ROOT="$(pwd)" python3 tools/tests/t_pwa.py      # kurulum, çevrimdışı, güncelleme
-MELTEM_ROOT="$(pwd)" python3 tools/tests/t_flow.py     # eğitimin baştan sona akışı
+MELTEM_ROOT="$(pwd)" python3 tools/tests/t_flow.py     # eğitim: yirmi dersin bütün adımları "Göster" işleviyle oynatılır (tek ders için: t_flow.py 7)
+MELTEM_ROOT="$(pwd)" python3 tools/tests/t_tut_touch.py  # eğitim: gerçek dokunuşla kilitler, oklar, Göster, Dersler listesi
+MELTEM_ROOT="$(pwd)" python3 tools/tests/t_tutshot.py "1:4,5:2"   # eğitim ekranlarının görüntüleri (ders:adım; kamera açıları için t_camshot.py)
 MELTEM_ROOT="$(pwd)" python3 tools/tests/t_ui.py       # dokunma ve menü etkileşimleri
 MELTEM_ROOT="$(pwd)" python3 tools/tests/t_touch.py    # ham dokunma hareketleri
 MELTEM_ROOT="$(pwd)" python3 tools/tests/t_chart.py     # harita ekranı, hedef, kayan merkez, kayıt ve devam

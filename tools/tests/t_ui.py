@@ -1,4 +1,4 @@
-# Dokunmatik etkileşim ve eğitim akışı testi (görüntüsüz, hızlı)
+# Dokunmatik etkileşim testi: şamandıradan elle yelken basma, ayrılma, dümen, menüler (görüntüsüz, hızlı)
 import sys, json, os
 sys.path.insert(0,'/home/claude/sailtest')
 import shot
@@ -24,11 +24,9 @@ with sync_playwright() as p:
         for i in range(1,steps+1): pg.mouse.move(x+dx*i/steps, y+dy*i/steps)
         pg.mouse.up()
     out=[]
-    pg.click('#start [data-start=egitim]'); pg.evaluate("__run(3)")
+    # eğitim dışı, şamandıradan tam elle (eğitimin dokunma sınaması ayrı: t_tut_touch.py)
+    pg.click('#start [data-start=tam]'); pg.evaluate("__run(3)")
     out.append(('start', pg.evaluate("__st()")))
-    for i in range(3): pg.click('#l-next'); pg.evaluate("__run(2)")
-    pg.click('#l-next'); pg.evaluate("__run(2)")
-    out.append(('after info', pg.evaluate("__st()")))
     # mandar: şeridi aşağı çek (birkaç kez)
     for i in range(14):
         drag('.rope[data-line=halyard]', 0, 70); pg.evaluate("__sim.ff(0.3); __run(1)")

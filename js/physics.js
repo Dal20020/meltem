@@ -115,7 +115,7 @@ export function createBoatState() {
     awa: 0, aws: 0, twa: 0, tws: 0, twd: 0, sog: 0, cog: 0, vmg: 0, leeway: 0,
     areaMain: 0, areaJib: 0, twist: 10, depthMain: 0.12, depthJib: 0.13, draft: 0.44,
     depthLow: 0.12, depthUp: 0.12, twistOpt: 6, leechBy: 'sheet', boomLift: 0, sag: 0.3, wrinkle: 0, over: 0, rollT: 0,
-    alphaMain: 0, alphaJib: 0, alphaOpt: 0, trimMain: 0, trimJib: 0, sheetIdeal: 0.4,
+    alphaMain: 0, alphaJib: 0, alphaOpt: 0, trimMain: 0, trimJib: 0, sheetIdeal: 0.4, jibIdeal: 0.5,
     eMain: 1, reefLevel: 0, slam: 0, tackSide: 1, events: [],
     fMain: 0, fJib: 0, driveN: 0, heelMoment: 0,
   };
@@ -277,9 +277,11 @@ function stepModel(s, env, dt, t) {
   const stuck = sm(0.5, 0.95, -Math.sign(twa || 1) * s.rudder) * (1 - sm(2.0, 4.0, s.sog / KN));
   s.sheetIdeal = Math.min(1, boomDegToSheet(Math.max(2, bestBoom - travDeg)) + depower + 0.3 * stuck);
   if (s.autoMain && s.areaMain > 0) L.mainSheet = approach(L.mainSheet, s.sheetIdeal, 1.6, 0.5 / (1 + 2 * s.load.mainSheet), dt);
+  // çalışan flok ıskotasının o anki en iyi yeri (eğitimde şeritteki hedef çizgisi de bunu gösterir)
+  const wantDeg = Math.min(85, Math.max(9, bestBoom + 5));
+  const tgt = s.areaJib > 0 ? jibSlackInv(wantDeg - 12) : 1;
+  s.jibIdeal = tgt;
   if (s.autoJib) {
-    const wantDeg = Math.min(85, Math.max(9, bestBoom + 5));
-    const tgt = s.areaJib > 0 ? jibSlackInv(wantDeg - 12) : 1;
     const wk = side > 0 ? 'jibS' : 'jibP', lz = side > 0 ? 'jibP' : 'jibS';
     L[lz] = approach(L[lz], 1, 1.8, 1.8, dt);
     const trimRate = s.luffJib > 0.45 ? 0.9 : 0.12;      // yüksüzken elle hızlı, yüklüyken vinçle yavaş
