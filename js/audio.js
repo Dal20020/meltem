@@ -74,6 +74,9 @@ export function createAudio() {
       else if (type === 'bell') { blip(1318, 1310, 1.4, 0.12); blip(1975, 1960, 0.9, 0.05); }
       else if (type === 'splash') burst(0.5, 0.2, 700, 0.4);
       else if (type === 'thud') { blip(80, 30, 0.4, 0.6); }
+      else if (type === 'carp') { blip(95, 34, 0.45, 0.35 + 0.45 * power); burst(0.28, 0.10 + 0.35 * power, 260, 0.5); if (power > 0.5) burst(0.6, 0.18 * power, 1500, 0.8); }      // gövde darbesi: tok ses, sertse çatırtı
+      else if (type === 'tok') blip(210, 90, 0.16, 0.25);
+      else if (type === 'duduk') { blip(415, 410, 0.7, 0.10, 'sawtooth'); }
     },
     // halat çekerken: yük altında vinç tırnağı tıkırtısı, yüksüzken halat hışırtısı
     rope(amt, load) {

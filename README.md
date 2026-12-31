@@ -131,6 +131,18 @@ On tekne, on ayrı tasarım (`js/boats.js`): gövde yapımı, güverte planı, k
 - Ağırlık: yerinden kalkan kişinin gerçek yeri yatmayı (`s.ekipM`) ve baş kıç duruşu (`s.ekipP`) değiştirir. 5,5 m'lik teknede başüstüne giden kişi başı yaklaşık bir derece bastırır.
 - main.js komutları önce adamını yollar (`isle`), yerine varınca başlar (`varis`).
 
+## Çatışma, karaya oturma, yol verme (`js/catisma.js`)
+- Her fizik adımından sonra (1/120 s) çalışır; bütün büyüklükler gerçek birimdedir. Gövde su kesiminde 25 noktadır. Başka tekneye, bağlı tekneye, rıhtıma, kayaya ve şamandıraya değince etkin kütleye göre itme darbesi, artı Coulomb sürtünmesi uygulanır: tekne yavaşlar, döner, yatar, başını vurur. Öteki tekne de boyunun küpüyle orantılı kütlesiyle savrulur.
+- Karaya oturma: salmanın üç noktası, dümen palası ve baş bodoslama dibi yoklar. Taban yaylı ve sönümlüdür (kaya 1,8 cm'de, kum 5 cm'de teknenin ağırlığını taşır). Tekne yükselir, sürtünmeyle durur, baş dalar, su yetmezse yana yatar.
+- Yol verme: Denizde Çatışmayı Önleme Tüzüğü 12 (iskele kontra, rüzgârüstü), 13 (yetişen), 16 ve 17. kurallar (`yolHakki`, `kacis`). Öteki yelkenliler erken ve belirgin döner; yolu olan rotasını korur, son anda kaçınır. Dümen ekipteyse aynı kurallara ekip uyar, sığlıktan bir dakika önce açılır (`gozcu`, main.js).
+- Öteki yelkenliler benzetimle birlikte yürür (`world.seyir`); `world.update` yalnız görüntüdür.
+- Eğlendirme: rüzgârüstüne gerilen flok (faça) ana yelkenin itişini de keser; salma 8°'den büyük sapmada akımını yitirir ve direnci artar. Sonuç: 18 knotta ileri 2–2,5, yana 1,3–1,5 knot, rüzgâra 50–60°. Mürettebat komutu "Eğlen".
+- Sayısal sınama: `tools/tests/t_carp.py`.
+
+## Sürüş denetimi
+- Orsa: ORC sertifikalarındaki 7–8 m'lik teknelerle aynı bantta. Örnek (7,6 m, 16 knot): 39°, rüzgâra yol 4,5 knot; Este 24 sertifikası 38,3° ve 4,58 knot.
+- Tramola kaybı 1,5–2,7 boy (US Sailing: omurgalı teknede 1–2 boy, kötü tramolada fazlası). Rüzgâra dönüp durma 2,6–3,3 boy. Yalnız ana yelkenle orsaya, yalnız flokla bocaya kaçar.
+
 ## Pupa, ayı bacağı ve ana ıskotalar
 
 - Ana yelkenin iki ıskotası vardır (`mainP` iskele, `mainS` sancak): iki ayrı palanga, bumbadan iki yana iner. Yelkeni rüzgârüstündeki taşır; rüzgâraltındaki kasılırsa bumba o yanda aşağı çekilir ve tutulur; ikisi kasılınca bumba ortada kilitlenir. Raylı teknelerde (`araba: true`: İMBAT, LODOS, BORA) ıskota tek halattır, iki şerit aynı halatın iki ucudur, yerini araba belirler. Eğitimde `mainSheet` anahtarı ikisini birlikte kullanır.

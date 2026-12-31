@@ -1,6 +1,7 @@
 // Dünya nesneleri: bağlama şamandırası, rota şamandıraları, başka yelkenliler, martılar.
 // Kara ve kıyı js/terrain.js ile js/geo.js içindedir. Tekrarlanan her şey instancing ile tek çizimde basılır.
 // Konumlar görüntü eksenindedir (kayan merkez): shift() hepsini birlikte kaydırır.
+import { yolHakki, kacis } from './catisma.js';
 import { THREE, U, mulberry32, clamp } from './lib.js';
 import { patchMaterial } from './boatmodel.js';
 import { createFilo, FILO } from './yelkenliler.js';
@@ -74,6 +75,8 @@ export function createWorld(scene, renderer, landDist, tk) {
     setVisible(inst) { for (const m of [marks, markLights, gulls]) m.visible = inst; if (filo) filo.grup.visible = inst; },
     // oyuncunun teknesinin eşi denizde dolaşmaz
     oyuncu(id) { const i = ai.findIndex((b) => b.id === id); if (i < 0) return; const y = FILO.find((q) => q !== id && !ai.some((b) => b.id === q)); if (!y) return; ai[i].id = y; ai[i].sp *= Math.sqrt(BOY[y] / 7.6 / ai[i].k); ai[i].k = BOY[y] / 7.6; if (filo) filo.sec(i, y); },
+    // yol verme hesabı için: yer, rota, hız, boy, rüzgârı hangi yandan aldığı
+    tekneA(b, wind) { return { x: b.x, z: b.z, psi: b.psi, v: Math.max(0.2, b.hizi || b.sp), L: 7.6 * b.k, r: Math.sin(wind.dir - b.psi) >= 0 ? 1 : -1, wdir: wind.dir }; }, benA: null,
     // bağlama yerini (görüntü ekseninde) ayarla; rota şamandıraları ona göre dizilir
     place(mx, mz) {
       WORLD.mooring[0] = mx; WORLD.mooring[1] = mz;
@@ -89,13 +92,47 @@ export function createWorld(scene, renderer, landDist, tk) {
       for (const b of ai) { b.x -= dx; b.z -= dz; }
       for (const g of gull) { g.cx -= dx; g.cz -= dz; }
     },
+    // öteki yelkenlilerin seyri: benzetimle birlikte yürür (main.js simulate), görüntüden bağımsızdır
+    seyir(dt, wind, boat) {
+      const wdir = wind.dir; for (let i = 0; i < NAI; i++) {
+        const b = ai[i]; if (b.gizli) continue;
+        // çatışmayı önleme: yarım saniyede bir yakındaki teknelere bakar; yol verecekse erken ve belirgin döner, yol onunsa rotasını korur
+        b.kT = (b.kT === undefined ? i * 0.05 : b.kT) - dt; b.rotaT = (b.rotaT || 0) - dt;
+        if (b.kT <= 0) {
+          b.kT = 0.5; const A = Wd.tekneA(b, wind), ben = Wd.benA ? Wd.benA() : null; let en = null; for (const c of [ben, ...ai]) { if (!c || c === b || c.gizli) continue; const T = c === ben ? c : Wd.tekneA(c, wind), gv = 12 + 0.9 * (A.L + T.L); if (Math.hypot(T.x - A.x, T.z - A.z) > 330) continue; const y = yolHakki(A, T); if (y.t < 0 || y.t > 62 || y.d > gv) continue; if ((y.veren === 'A' || (y.t < 10 && y.d < gv * 0.5)) && (!en || y.t < en.y.t)) en = { T, y, gv }; }
+          if (en) { b.rota = kacis(A, en.T, en.gv + 10, landDist ? (x, z) => landDist(x, z) < 90 : null).psi; b.rotaT = 5; }
+        }
+        // darbeden sonra: savrulma suyun direnciyle söner
+        if (b.cx || b.cz || b.com) { b.x += (b.cx || 0) * dt; b.z += (b.cz || 0) * dt; b.psi += (b.com || 0) * dt; const e = Math.exp(-dt * 1.1); b.cx *= e; b.cz *= e; b.com = (b.com || 0) * Math.exp(-dt * 1.6); if (Math.abs(b.cx) + Math.abs(b.cz) + Math.abs(b.com) < 0.004) b.cx = b.cz = b.com = 0; } if (b.sars > 0) b.sars -= dt;
+        const want = b.rotaT > 0 ? b.rota : b.duz !== undefined ? b.duz : wdir + b.tack * (1.75 + 0.25 * Math.sin(i * 1.7));
+        let d = want - b.psi; d = Math.atan2(Math.sin(d), Math.cos(d));
+        b.psi += clamp(d, -0.35 * dt, 0.35 * dt);
+        const turning = b.donuyor = Math.abs(d) > 0.3;
+        const sp = b.sp * (turning ? 0.55 : 1) * clamp(wind.speed / 6, 0.4, 1.3) * (b.sars > 0 ? 0.35 : 1); b.hizi = (b.hizi === undefined ? sp : b.hizi) + clamp(sp - (b.hizi || 0), -0.5 * dt, 0.35 * dt);
+        b.x += Math.sin(b.psi) * b.hizi * dt; b.z -= Math.cos(b.psi) * b.hizi * dt; b.leg -= b.hizi * dt;
+        if (b.leg < 0 || Math.hypot(b.x - boat.x, b.z - boat.z) > 1900) { b.tack = -b.tack; b.leg = 350 + ((i * 97) % 500); if (Math.hypot(b.x - boat.x, b.z - boat.z) > 1900) { b.psi = Math.atan2(boat.x - b.x, -(boat.z - b.z)); b.leg = 900; } }
+        // karadan uzak dur: kıyıya 220 m'den yakınsa açığa dön; karaya düştüyse teknenin yanına al
+        if (landDist) {
+          const dd = landDist(b.x, b.z);
+          if (dd < 220) {
+            const gx = landDist(b.x + 40, b.z) - landDist(b.x - 40, b.z), gz = landDist(b.x, b.z + 40) - landDist(b.x, b.z - 40), gl = Math.hypot(gx, gz) || 1;
+            const out = Math.atan2(gx / gl, -gz / gl); let dd2 = out - b.psi; dd2 = Math.atan2(Math.sin(dd2), Math.cos(dd2)); b.psi += clamp(dd2, -0.9 * dt, 0.9 * dt);
+            if (dd < 25) { b.x += gx / gl * 12 * dt; b.z += gz / gl * 12 * dt; }
+            if (dd < -30) { b.x = boat.x + (b.x > boat.x ? 300 : -300); b.z = boat.z + 300; }
+          }
+        }
+        let rel = wdir - b.psi; rel = Math.atan2(Math.sin(rel), Math.cos(rel));
+        const side = rel >= 0 ? 1 : -1;                       // rüzgâr sancaktan: iskeleye yatar
+        b.heel += (-side * 0.2 / Math.sqrt(b.k) * clamp(wind.speed / 6, 0.3, 1.5) * (turning ? 0.3 : 1) - b.heel) * Math.min(1, dt * 1.5);
+      }
+    },
     update(dt, t, waves, wind, cam, night, boat) {
       // bağlama şamandırası ve rota şamandıraları dalgayla oynar
-      moor.position.y = waves.height(WORLD.mooring[0], WORLD.mooring[1], t) - 0.02;
+      moor.position.x = WORLD.mooring[0] + (WORLD.mooring.ox || 0); moor.position.z = WORLD.mooring[1] + (WORLD.mooring.oz || 0); moor.position.y = waves.height(moor.position.x, moor.position.z, t) - 0.02;
       moor.rotation.set(Math.sin(t * 1.3) * 0.08, 0, Math.cos(t * 1.1) * 0.08);
       const os = U.uObjSph.value, oc = U.uObjCol.value;
-      WORLD.marks.forEach((m, i) => {
-        const y = waves.height(m[0], m[1], t);
+      WORLD.marks.forEach((q, i) => {
+        const m = [q[0] + (q.ox || 0), q[1] + (q.oz || 0)], y = waves.height(m[0], m[1], t);
         dm.position.set(m[0], y, m[1]); dm.rotation.set(Math.sin(t * 1.1 + i) * 0.09, 0, Math.cos(t * 0.9 + i * 2) * 0.09); dm.scale.setScalar(1); dm.updateMatrix(); marks.setMatrixAt(i, dm.matrix);
         const on = (Math.floor(t * 1.0 + i * 0.37) % 3 === 0) ? 1 : 0.02, k = (0.5 + night * 0.25) * on;
         dm.position.set(m[0], y + 1.6, m[1]); dm.updateMatrix(); markLights.setMatrixAt(i, dm.matrix);
@@ -112,26 +149,7 @@ export function createWorld(scene, renderer, landDist, tk) {
         const b = ai[i];
         // sert havada denize çıkan azdır: uzaktaki teknelerin çoğu limana döner, hava yumuşayınca yine çıkar
         { const u = Math.hypot(b.x - cam.position.x, b.z - cam.position.z), sert = wind.speed > 12.5 && i >= 4; if (u > 420 || !b.ilk) b.gizli = sert; if (filo) filo.L[i].g.visible = !b.gizli; if (b.gizli) { dm.scale.setScalar(0); dm.updateMatrix(); markLights.setMatrixAt(NM + 1 + i, dm.matrix); continue; } }
-        const want = wdir + b.tack * (1.75 + 0.25 * Math.sin(i * 1.7)) ;
-        let d = want - b.psi; d = Math.atan2(Math.sin(d), Math.cos(d));
-        b.psi += clamp(d, -0.35 * dt, 0.35 * dt);
-        const turning = Math.abs(d) > 0.3;
-        const sp = b.sp * (turning ? 0.55 : 1) * clamp(wind.speed / 6, 0.4, 1.3);
-        b.x += Math.sin(b.psi) * sp * dt; b.z -= Math.cos(b.psi) * sp * dt; b.leg -= sp * dt;
-        if (b.leg < 0 || Math.hypot(b.x - boat.x, b.z - boat.z) > 1900) { b.tack = -b.tack; b.leg = 350 + ((i * 97) % 500); if (Math.hypot(b.x - boat.x, b.z - boat.z) > 1900) { b.psi = Math.atan2(boat.x - b.x, -(boat.z - b.z)); b.leg = 900; } }
-        // karadan uzak dur: kıyıya 220 m'den yakınsa açığa dön; karaya düştüyse teknenin yanına al
-        if (landDist) {
-          const dd = landDist(b.x, b.z);
-          if (dd < 220) {
-            const gx = landDist(b.x + 40, b.z) - landDist(b.x - 40, b.z), gz = landDist(b.x, b.z + 40) - landDist(b.x, b.z - 40), gl = Math.hypot(gx, gz) || 1;
-            const out = Math.atan2(gx / gl, -gz / gl); let dd2 = out - b.psi; dd2 = Math.atan2(Math.sin(dd2), Math.cos(dd2)); b.psi += clamp(dd2, -0.9 * dt, 0.9 * dt);
-            if (dd < 25) { b.x += gx / gl * 12 * dt; b.z += gz / gl * 12 * dt; }
-            if (dd < -30) { b.x = boat.x + (b.x > boat.x ? 300 : -300); b.z = boat.z + 300; }
-          }
-        }
-        let rel = wdir - b.psi; rel = Math.atan2(Math.sin(rel), Math.cos(rel));
-        const side = rel >= 0 ? 1 : -1;                       // rüzgâr sancaktan: iskeleye yatar
-        b.heel += (-side * 0.2 / Math.sqrt(b.k) * clamp(wind.speed / 6, 0.3, 1.5) * (turning ? 0.3 : 1) - b.heel) * Math.min(1, dt * 1.5);
+        const turning = b.donuyor, rel = Math.atan2(Math.sin(wdir - b.psi), Math.cos(wdir - b.psi)), side = rel >= 0 ? 1 : -1;
         // baş kıç vurma: pruvadaki ve kıçtaki su yüksekliğinden; tekne boyu kadar süzülür
         { const L = 3.0 * b.k, sx = Math.sin(b.psi) * L, sz = -Math.cos(b.psi) * L, h1 = waves.height(b.x + sx, b.z + sz, t), h2 = waves.height(b.x - sx, b.z - sz, t), e = Math.min(1, dt * 3.2 / Math.sqrt(b.k)); b.y += ((h1 + h2) / 2 - b.y) * (b.ilk ? e : 1); b.bas += (Math.atan2(h1 - h2, 2 * L) - b.bas) * (b.ilk ? e : 1); }
         b.yan = b.ilk ? b.yan + clamp(-side - b.yan, -dt * 0.8, dt * 0.8) : -side; b.ilk = true;      // yelken ve ekip öbür yana iki üç saniyede geçer

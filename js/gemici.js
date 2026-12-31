@@ -264,7 +264,9 @@ export function createGemici(C) {
   // ---- her kare ----
   const api = {
     get isler() { return Q.map((q) => q.gorev ? q.gorev.id : 'otur'); }, get Q() { return Q; }, ist,
-    kur, agirlik: null,
+    kur,
+    // çarpma ya da oturma: herkes sendeler, dizleri kırılır, tutunur
+    sars(g) { sarsG = Math.min(1.6, Math.max(sarsG, g)); sarsT = 0; },
     // main.js'den doğrudan iş (halat daha kıpırdamadan yerine geçsin): direk, boyun, piyano, torba, topla, gonder, onleyici, koc. sn saniye sürer
     is(ad, sn = 4) {
       if (!M) return; if (ad === 'direk' && n < 3) ad = 'piyano'; const v0 = ozel.find((q) => q.id === ad); if (v0) { v0.sn = Math.max(v0.sn, sn); return; } const s = sonD, y = s ? s.bal.yan || Math.sign(s.boom) || 1 : 1;
@@ -281,7 +283,7 @@ export function createGemici(C) {
     // o işin başındaki kişi yerine vardı mı
     vardi(id) { if (id === 'direk' && n < 3) id = 'piyano'; return Q.some((q) => q.i && q.gorev && q.gorev.id === id && q.vardi); },
     update(s, dt, t, rg) {
-      rig = rg; saat = t; sonD = s; if (rig) { rig.tut = {}; } izle(s, dt); for (let i = ozel.length - 1; i >= 0; i--) { ozel[i].sn -= dt; if (ozel[i].sn <= 0) ozel.splice(i, 1); }
+      rig = rg; saat = t; sonD = s; if (rig) { rig.tut = {}; } izle(s, dt); if (sarsG > 0) { sarsT += dt; sarsG *= Math.exp(-dt * 1.3); if (sarsG < 0.01) sarsG = 0; } for (let i = ozel.length - 1; i >= 0; i--) { ozel[i].sn -= dt; if (ozel[i].sn <= 0) ozel.splice(i, 1); }
       const cr = clamp(s.crew || 0, -1, 1); if (Math.abs(cr) > 0.2) sonR = Math.sign(cr); else if (Math.abs(s.boom) > 0.1) sonR = -Math.sign(s.boom); dagit(s, sonR, dt); for (const k of kollar) k.g.visible = false;
       for (let i = 1; i < n; i++) {
         const q = Q[i], k = K[i], H = q.H, D = S[i]; if (!q.kur) { q.x = q.ist.x; q.z = q.ist.z; q.y = q.ist.y; q.yaw = q.ist.yaw; q.yol = []; q.vardi = true; }
@@ -314,6 +316,7 @@ export function createGemici(C) {
         else { const T = ge(q.x, q.y + 1.05, q.z).addScaledVector(ileri(q.yaw), 0.40); govde(q, k, T, {}); const r = sagi(q.yaw); [0, 1].forEach((e) => elKoy(H, e, ge().copy(T).addScaledVector(r, e ? 0.12 : -0.12), ileri(q.yaw), Y)); bakis(q, ge(0, 6, zm), dt); }
         // bumba geçerken eğil
         { const B = s.boom, zz = q.z - RIG.goose[2] * kz, xb = Math.sin(B) * zz, yb = RIG.goose[1] * ky - 0.12, by = q.y + 1.76, yak = zz > 0.2 && zz < RIG.boomLen * kz * Math.cos(B) + 0.3 ? 1 - smoothstep(0.35, 0.95, Math.abs(xb - q.x)) : 0, e = q.ist && q.ist.otur && q.vardi ? 0 : yak * smoothstep(-0.10, 0.12, by - yb); q.egil += clamp(e - q.egil, -dt * 2, dt * 4); if (q.egil > 0.01) { const d = Math.min(0.42, Math.max(0, by - yb + 0.12)) * q.egil; H.p.y -= d * 0.55; H.gup.addScaledVector(ileri(q.yaw), 0.62 * q.egil).normalize(); } }
+        if (sarsG > 0.01) { const w = sarsG * Math.sin(Math.min(1, sarsT * 3.2) * 1.5708) * Math.cos(sarsT * 4.5 + q.i); H.p.y -= 0.13 * sarsG * Math.exp(-sarsT * 1.5); H.gup.addScaledVector(ileri(q.yaw), 0.35 * w).addScaledVector(sagi(q.yaw), 0.22 * w * (q.i % 2 ? 1 : -1)).normalize(); }
         // duruş değişince fark yumuşakça erir: el ve gövde sıçramaz
         const A = liste(H), B = liste(D); if (!q.off) q.off = A.map(() => v()); if (q.gec) { q.gec = false; if (q.kur) { A.forEach((a, j) => q.off[j].copy(B[j]).sub(a)); q.offT = 0; q.offS = m === 'otur' || q.eskiOtur ? 0.75 : m === 'yuru' ? 0.40 : 0.46; } q.eskiOtur = m === 'otur'; }
         q.offT += dt; const w = 1 - yum(q.offT / q.offS); A.forEach((a, j) => { B[j].copy(a); if (w > 0.0005) B[j].addScaledVector(q.off[j], w); }); for (let e = 0; e < 2; e++) D.ust[e] = q.kur ? D.ust[e] + clamp(H.ust[e] - D.ust[e], -dt * 2.6, dt * 2.6) : H.ust[e];
@@ -323,5 +326,5 @@ export function createGemici(C) {
       { let X = cr, Zf = 0; for (let i = 1; i < n; i++) { const q = Q[i], p = S[i].p, o = oturYer(i, 1), x0 = o.dam ? o.ox : PLAN.ic ? Math.max(ic + 0.13, featureAt(clamp(sOfZ(o.oz / kz), 0.02, 0.98)).hw * kx - 0.21) : hwc + 0.12, w = q.gorev || !q.vardi ? 1 : 0; q.ag = lerp(q.ag === undefined ? w : q.ag, w, Math.min(1, dt * 2.5)); X += lerp(cr, clamp(p.x / Math.max(0.3, x0), -1.3, 1.3), q.ag); Zf += (p.z - o.oz) * q.ag; } s.ekipM = X / n; s.ekipP = 80 * 9.81 * Zf; s.ekipYas = 0; }
     },
   };
-  let sonD = null, sonR = 1; void U; return api;
+  let sonD = null, sonR = 1, sarsG = 0, sarsT = 9; void U; return api;
 }

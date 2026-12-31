@@ -436,10 +436,12 @@ function stepModel(s, env, dt, t) {
   { const b = s.boom / DEG, bp = acM(L.mainP) - Math.abs(b + B0) < 1.2, bq = acM(L.mainS) - Math.abs(b - B0) < 1.2; s.ikiGergin = !B.araba && bp && bq; s.bosGergin = !B.araba && (b > 0 ? bq : bp); }
 
   // --- yelken kuvvetleri ---
-  sailForce(af, ar, s.boom, s.areaMain, clM, cdM, 0, _m);
+  // faça flok: rüzgârüstüne gerilen flokun kırdığı akış ana yelkenin rüzgâraltı yüzüne vurur, itişini keser (eğlendirme bununla olur)
+  const faca = s.areaJib > 0 && awaAbs < 100 ? sm(2, 6, -s.jib / DEG * side) : 0; s.faca = faca;
+  sailForce(af, ar, s.boom, s.areaMain, clM * (1 - 0.15 * faca), cdM * (1 + 0.3 * faca), 0, _m);
   const luffM = s.areaMain > 0 ? 1 - sm(luffLoM, luffLoM + 6.5, Math.min(_m.alpha, 180 - _m.alpha)) : 0;
   if (luffM > 0) { const q = 0.5 * 1.225 * aws * s.areaMain * 0.10 * luffM; _m.f += q * af; _m.r += q * ar; }
-  sailForce(af, ar, s.jib, s.areaJib, clJ, cdJ, 0, _j);
+  sailForce(af, ar, s.jib, s.areaJib, clJ, cdJ, 0.2 * faca, _j);
   const luffJ = s.areaJib > 0 ? 1 - sm(luffLoJ, luffLoJ + 6.5, Math.min(_j.alpha, 180 - _j.alpha)) : 0;
   if (luffJ > 0) { const q = 0.5 * 1.225 * aws * s.areaJib * 0.10 * luffJ; _j.f += q * af; _j.r += q * ar; }
   // balon
@@ -484,7 +486,8 @@ function stepModel(s, env, dt, t) {
   const CLk = B.keelCLa * gam / Math.sqrt(1 + Math.pow(gam / 0.30, 4));
   const qk = 0.5 * rhoW * B.keelArea * V2 * Math.max(0.35, Math.cos(s.phi * 0.9));
   const Yk = qk * CLk;
-  const Xi = -qk * CLk * CLk / B.keelE * Math.sign(u || 1);
+  // sapma büyüyünce (8–20°) salma akımı kopar: direnci sinüs kareyle artar. Yavaş teknede, tramola çıkışında ve eğlendirmede tekneyi bu tutar
+  const Xi = -qk * (CLk * CLk / B.keelE + 0.6 * sm(0.13, 0.35, Math.abs(gam)) * Math.pow(Math.sin(gam), 2)) * Math.sign(u || 1);
   const Ycf = -0.5 * rhoW * B.lateralArea * 0.9 * v * Math.abs(v);
   const fr = ua / B.hullSpeed;
   let R = 28 * B.resF * ua * ua + 56 * B.resW * ua * ua * Math.pow(fr, 6);
