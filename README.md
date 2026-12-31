@@ -1,10 +1,12 @@
-# Meltem yelken simülatörü
+# Boreas yelken simülatörü
+
+Boreas, Yunancada poyraz demek. Depo ve site adresi eski adıyla (`meltem`) kalır: adres değişirse telefondaki uygulama güncelleme alamaz.
 
 Telefonda oynanan üç boyutlu yelkenli simülatörü. Saronik Körfezi'nde, Pire açığından başlar; Egina, Poros, Hydra, Spetses gerçek yerlerinde. 5,5 m'den 15,2 m'ye on yelkenli: mandar, iki ana ıskota, iki flok ıskotası, pupa palangası, kıç ıstralya, camadan… her halat parmakla çekilir. Başında adım adım yelken eğitimi var (7,6 m'lik eğitim teknesiyle).
 
 ## Telefona ekleme (iPhone)
 
-Sitenin adresini Safari'de aç → Paylaş → Ana Ekrana Ekle → Ekle. Simgeden tam ekran açılır; bir kez açıldıktan sonra internetsiz de çalışır. Yeni sürümler kendiliğinden iner: açılış ekranındayken hemen geçer, seyir sırasında menüde "Şimdi yenile" düğmesi çıkar.
+Sitenin adresini Safari'de aç → Paylaş → Ana Ekrana Ekle → Ekle. Simgeden tam ekran açılır; bir kez açıldıktan sonra internetsiz de çalışır. Yeni sürüm her açılışta sorulur ve kendiliğinden iner; açılış ekranında kaç MB indiği görünür. Yalnız değişen dosyalar iner, bağlantı koparsa inenler durur ve kaldığı yerden sürer. İnince açılış ekranındaysa oyun kendisi yenilenir, seyirdeyse "Güncelle" düğmesi çıkar.
 
 ## Yapı
 
@@ -48,6 +50,7 @@ Sitenin adresini Safari'de aç → Paylaş → Ana Ekrana Ekle → Ekle. Simgede
 - Sahne düşük iç çözünürlükte, her karede piksel altı kaydırılarak çizilir; zamansal süper çözünürlük (`js/post.js`) önceki karelerin örnekleriyle görüntüyü ekranın çözünürlüğünde yeniden kurar. DLSS ve FSR ile aynı ilkedir (örnekler çıkış pikseline uzaklığına göre ağırlıklanır, geçmiş kübik süzgeçle okunur, hareket en yakın yüzeyin derinliğinden bulunur, geçmiş renk komşuluğun dağılımına kırpılır); yapay sinir ağı yoktur.
 - Işık: ortam kapanması ve güneşe doğru kısa temas gölgesi (ekran uzayı), ışın izlemeli yelken gölgesi ve yansıması, yelkenden seken ışık (oyunda kapalı formül, fotoğraf kipinde rastgele ışın). Kamera eğrisi ortası doğrusal, parlakları yumuşak dizli bir video eğrisidir; pozlama kameranın baktığı yöne göre ayarlanır (güneşe dönünce kısılır).
 - Gök: Rayleigh ve Mie saçılması, ozon soğurması, hacimsel bulutlar; kapalı havada bulut tabanı ve gri ortam ışığı.
+- Gece: ay gerçek boyundadır (yarım derece), yüzünde karanlık düzlükler vardır, evresi güneşin yönünden çıkar. Yıldızların parlaklık dağılımı gerçek gökteki gibidir (birkaç parlak, çok sayıda sönük), ay parlakken azalırlar. Pozlama güneşin yüksekliğiyle iner: gün batımında yarıya yakın, denizci tanında dörtte bire, gecede onda bire; bu yüzden ayın aydınlattığı yelken seçilir, gök koyu kalır. Güneş battıktan sonra batış yönünde kızıl bir kuşak kalır.
 - Ekran Display P3 gösterebiliyorsa çizim tamponu P3 olur ve sRGB'ye sığmayan renkler kırpılmaz (`?srgb` ile kapatılır).
 - İç çözünürlük kare hızına göre ayarlanır: hedef tutmuyorsa iner; tam tutuyorsa basamak basamak, ekranın kendi çözünürlüğüne kadar yükselir (`adaptQuality`). Düzey düştükçe arazi üçgeni, bitki menzili ve bulut adımı da azalır.
 

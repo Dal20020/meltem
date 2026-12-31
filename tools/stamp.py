@@ -52,7 +52,7 @@ def main():
     index = META.sub(lambda m: m.group(1) + version.encode() + m.group(2) + build.encode() + m.group(3), index)
     with open(os.path.join(ROOT, 'index.html'), 'wb') as f:
         f.write(index)
-    listing = [[n, hashlib.sha256(index if n == 'index.html' else read(n)).hexdigest()] for n in names]
+    listing = [[n, hashlib.sha256(index if n == 'index.html' else read(n)).hexdigest(), len(index if n == 'index.html' else read(n))] for n in names]
     sw = re.sub(r"const VERSION = '[^']*';", lambda m: "const VERSION = '%s';" % version, sw, count=1)
     sw = re.sub(r"const CONTENT = '[^']*';", lambda m: "const CONTENT = '%s';" % content, sw, count=1)
     sw, n = re.subn(r"const FILES = \[.*?\];\n", lambda m: 'const FILES = ' + json.dumps(listing, separators=(',', ':')) + ';\n', sw, count=1, flags=re.S)

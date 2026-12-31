@@ -121,7 +121,7 @@ export function createParticles(sprite) {
         bioAcc -= 1;
         const aft = rng() < 0.45, k = (aft ? -(3.4 + rng() * 5) : 2.6 - rng() * 5.5) * K, sd = (rng() - 0.5) * (aft ? 1.6 : 2.6) * K;
         const x = s.x + fx * k + rx * sd, z = s.z + fz * k + rz * sd;
-        emit(x, waves.height(x, z, t) + 0.03, z, (rng() - 0.5) * 0.3, 0, (rng() - 0.5) * 0.3, 0.02 + rng() * 0.035, 0.8 + rng() * 1.6, 0.25, 2.6, 2.2, 0.9, 0, 1, 0, 0);
+        emit(x, waves.height(x, z, t) + 0.03, z, (rng() - 0.5) * 0.3, 0, (rng() - 0.5) * 0.3, 0.012 + rng() * 0.022, 0.5 + rng() * 1.1, 0.012, 0.150, 0.125, 0.8, 0, 1, 0, 0);      // yakamoz: sönük, mavi yeşil
       }
       // yağmur: kameranın çevresindeki kutuda sürekli çizgiler
       rainOn += (rain - rainOn) * Math.min(1, dt * 0.5);

@@ -209,7 +209,7 @@ export function createRig(model, scene) {
       for (let i = 0; i < SEG; i++) { const a = (k * (SEG + 1) + i) * 2; idx.push(a, a + 1, a + 2, a + 1, a + 3, a + 2); } });
     ttGeo.setAttribute('color', new THREE.BufferAttribute(col, 3)); ttGeo.setIndex(idx); }
   const ttMat = new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.DoubleSide });
-  ttMat.onBeforeCompile = (sh) => { sh.fragmentShader = sh.fragmentShader.replace('#include <opaque_fragment>', '#include <opaque_fragment>\n  gl_FragColor.rgb *= 2.2; gl_FragColor.a = 1.0;'); };
+  ttMat.onBeforeCompile = (sh) => { sh.uniforms.uSkyAmb = U.uSkyAmb; sh.uniforms.uKeyColor = U.uKeyColor; sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nuniform vec3 uSkyAmb, uKeyColor;').replace('#include <opaque_fragment>', '#include <opaque_fragment>\n  gl_FragColor.rgb *= (uSkyAmb * 2.8 + uKeyColor * 0.55) * 0.26; gl_FragColor.a = 1.0;'); };
   const tt = new THREE.Mesh(ttGeo, ttMat); tt.frustumCulled = false; root.add(tt);
 
   // --- rüzgâr göstergesi (windex) ve bayrak ---

@@ -3,16 +3,16 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
-<title>Meltem yelken simülatörü</title>
+<title>Boreas yelken simülatörü</title>
 <meta name="claude:search" content="Üç boyutlu gerçekçi yelkenli simülatörü. Şamandıradan ayrılır, mandarla yelken basar, ıskota, bumba baskısı, kıç ıstralya gibi her halatı parmağınla çekerek tekneyi rüzgârda yürütürsün; başında adım adım yelken eğitimi var. Okyanus, gökyüzü, sis ve ışın izlemeli yansımalarla sinematik görünür. Yelken oyunu, sailing simulator, tekne simülasyonu.">
 <!-- pwa:start  Bu blok yalnızca bağımsız sitede vardır; Claude içindeki sürüm için tools/artifact.py çıkarır. -->
 <meta name="description" content="Üç boyutlu gerçekçi yelkenli simülatörü: her halat elinde, başında adım adım yelken eğitimi var.">
-<meta name="meltem-version" content="31.12.2026 16:23" data-build="3a62872e05e42fcb-311220261623">
+<meta name="meltem-version" content="31.12.2026 18:47" data-build="a58cb1844343e57b-311220261847">
 <meta name="theme-color" content="#06121c">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-<meta name="apple-mobile-web-app-title" content="Meltem">
+<meta name="apple-mobile-web-app-title" content="Boreas">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" type="image/png" sizes="192x192" href="icons/icon-192.png">
 <link rel="apple-touch-icon" sizes="180x180" href="icons/icon-180.png">
@@ -238,6 +238,10 @@ body.cam-hint #swipe { display: block; }
 </div>
 
 <style>
+/* güncelleme: açılışta ilerleme çubuğu, seyirde küçük kart */
+#gunc { font-family: var(--inst); font-size: 15px; letter-spacing: 0.4px; color: var(--paper); margin-top: 8px; font-variant-numeric: tabular-nums; } #gunc i { display: block; height: 5px; margin-top: 6px; border-radius: 3px; background: rgba(243, 239, 229, 0.18); overflow: hidden; } #gunc b { display: block; height: 100%; width: 0; background: var(--signal); }
+#gunc-kart { position: fixed; z-index: 30; left: 50%; bottom: calc(250px + var(--sb)); transform: translateX(-50%); display: flex; align-items: center; gap: 8px; padding: 9px 10px 9px 14px; border-radius: 12px; background: rgba(6, 17, 26, 0.94); border: 1px solid var(--signal); box-shadow: 0 6px 24px rgba(0, 0, 0, 0.5); white-space: nowrap; font-family: var(--inst); font-size: 16px; font-weight: 600; color: var(--paper); }
+@media (orientation: landscape) and (max-height: 520px) { #gunc-kart { bottom: calc(150px + var(--sb)); } }
 /* açılış, menü, mürettebat */
 .sheet { position: absolute; z-index: 10; left: 0; right: 0; bottom: 0; max-height: 82%; overflow-y: auto; -webkit-overflow-scrolling: touch; touch-action: pan-y; background: rgba(6, 17, 26, 0.94); border-top: 1px solid var(--line); border-radius: 16px 16px 0 0; padding: 14px calc(16px + var(--sr)) calc(18px + var(--sb)) calc(16px + var(--sl)); display: none; }
 .sheet.show { display: block; }
@@ -391,7 +395,7 @@ body.photo #photo-exit { display: block; }
 </div>
 <button class="tb" id="photo-exit">Fotoğraf modundan çık</button>
 <div id="start">
-  <div><h1>Meltem</h1><p class="sub">Saronik Körfezi · her halat elinde</p></div>
+  <div><h1>Boreas</h1><p class="sub">Saronik Körfezi · her halat elinde</p></div>
   <div id="st-orta"></div>
   <div class="alt">
     <div class="sol">
@@ -453,10 +457,16 @@ body.photo #photo-exit { display: block; }
       try { w.postMessage('version', [ch.port2]); } catch (e) { clearTimeout(t); done(null); }
     });
   }
-  function note(text) {                          // açılış ekranının altında tek satır
+  // açılış ekranının altında: durum satırı ve ilerleme çubuğu (oran: 0..1; yoksa çubuk görünmez)
+  function note(text, oran) {
     const host = document.getElementById('start'); if (!host) return;
-    if (!startNote) { startNote = document.createElement('div'); startNote.style.cssText = 'font-family:var(--inst);font-size:15px;letter-spacing:0.8px;color:var(--dim);margin-top:6px'; host.appendChild(startNote); }
-    startNote.textContent = text;
+    if (!startNote) { startNote = document.createElement('div'); startNote.id = 'gunc'; startNote.innerHTML = '<span></span><i><b></b></i>'; host.appendChild(startNote); }
+    startNote.firstChild.textContent = text; const c = startNote.lastChild; c.style.display = oran === undefined ? 'none' : ''; if (oran !== undefined) c.firstChild.style.width = (oran * 100).toFixed(1) + '%';
+  }
+  // seyirde: ekranın altında küçük bir kart. Yenileyince seyir kaldığı yerden sürer (konum kayıtlıdır)
+  function hazirKart(w) {
+    let k = document.getElementById('gunc-kart'); if (k) return; k = document.createElement('div'); k.id = 'gunc-kart'; k.innerHTML = '<span>Yeni sürüm hazır</span><button class="tb pri">Güncelle</button><button class="tb" aria-label="Sonra">Sonra</button>'; document.body.appendChild(k);
+    const [a, b] = k.querySelectorAll('button'); a.addEventListener('click', () => { a.textContent = 'Yenileniyor…'; try { window.__sim && window.__sim.saveVoyage(); } catch (e) { /* kayıt yok */ } apply(w); }); b.addEventListener('click', () => k.remove());
   }
   const apply = (w) => { try { w.postMessage('skip'); } catch (e) { /* işçi gitmiş */ } };
   async function onWaiting(w) {
@@ -465,17 +475,14 @@ body.photo #photo-exit { display: block; }
     if (info && info.build === build) { apply(w); return; }      // aynı yapı yeniden kurulmuş: sessizce devralsın
     if (!playing()) { note('Yeni sürüm kuruluyor…'); apply(w); return; }
     // Seyir sürerken sayfa kendiliğinden yenilenmez; yeni sürüm bir sonraki açılışta ya da menüdeki düğmeyle gelir.
-    showVer('yeni sürüm hazır', () => apply(w));
-    window.dispatchEvent(new CustomEvent('meltem:say', { detail: { text: 'Yeni sürüm indi. Menüden yenileyebilirsin.', secs: 5 } }));
+    showVer('yeni sürüm hazır', () => apply(w)); hazirKart(w);
   }
   function watch(r) {
     if (r.waiting) onWaiting(r.waiting);
     r.addEventListener('updatefound', () => {
       const w = r.installing; if (!w) return;
-      ask(w).then((info) => { if (info && info.build !== build && sw.controller && !playing() && w.state === 'installing') note('Yeni sürüm indiriliyor…'); });
       w.addEventListener('statechange', () => {
         if (w.state === 'installed') onWaiting(w);
-        else if (w.state === 'redundant' && startNote) startNote.textContent = '';
       });
     });
   }
@@ -485,12 +492,48 @@ body.photo #photo-exit { display: block; }
     if (info && info.build === build) return;            // devralan işçi bu sayfayla aynı yapıdan: yenilemeye gerek yok
     if (reloading) return; reloading = true; location.reload();
   });
-  function check() { const now = Date.now(); if (reg && now - lastCheck > 30000) { lastCheck = now; reg.update().catch(() => {}); } }
+  // Güncelleme: sayfa yeni sürümü kendisi sorar ve kendisi indirir (arka plandaki işçi telefonda yarıda kesilebiliyor). Her dosya özetiyle
+  // doğrulanır; değişmeyen dosya eldeki sürümden alınır; bağlantı koparsa inenler durur, sonraki deneme kalanı indirir. Hepsi inince işçi
+  // kurulur: açılış ekranındaysa oyun kendiliğinden yenilenir, seyirdeyse "Güncelle" düğmesi çıkar.
+  const hex = (b) => Array.from(new Uint8Array(b), (x) => x.toString(16).padStart(2, '0')).join(''), ozet = async (b) => hex(await crypto.subtle.digest('SHA-256', b)), mb = (n) => (n / 1048576).toFixed(1).replace('.', ',');
+  let iniyor = false, hazir = '';
+  async function sunucu() {
+    const r = await fetch('sw.js?yeni=' + Date.now(), { cache: 'no-store' }); if (!r.ok) return null; const s = await r.text();
+    const v = /const VERSION = '([^']*)';/.exec(s), c = /const CONTENT = '([^']*)';/.exec(s), f = /const FILES = (\[.*?\]);\n/.exec(s); if (!v || !c || !f) return null;
+    return { surum: v[1], build: c[1] + '-' + v[1].replace(/\D/g, ''), dosya: JSON.parse(f[1]) };
+  }
+  async function guncelle() {
+    if (iniyor || !sw.controller || !navigator.onLine) return; iniyor = true; let S = null;
+    try {
+      S = await sunucu(); if (!S) return; if (S.build === build) { hazir = build; if (!playing()) note('Sürüm ' + ver + ' · güncel'); return; } if (hazir === S.build) return;
+      const c = await caches.open('meltem-' + S.build), tam = S.dosya.reduce((a, d) => a + (d[2] || 1), 0), eski = []; let bitti = 0, akan = 0;
+      const goster = () => { if (!playing()) note('Yeni sürüm ' + S.surum + ' iniyor · ' + mb(Math.min(tam, bitti + akan)) + ' / ' + mb(tam) + ' MB', Math.min(1, (bitti + akan) / tam)); };
+      for (const k of await caches.keys()) if (k.startsWith('meltem-') && k !== 'meltem-' + S.build && k !== 'meltem-fonts') eski.push(await caches.open(k)); goster();
+      const sira = S.dosya.slice(); let hata = null;
+      const calis = async () => {
+        while (sira.length && !hata) {
+          const [yol, sum, boy] = sira.shift(), key = new Request(new URL(yol, location.href).href);
+          for (let dene = 0; ; dene++) {
+            let ak = 0; try {
+              if (await c.match(key)) break; let var_ = false; for (const e of eski) { const r = await e.match(key); if (r && await ozet(await r.clone().arrayBuffer()) === sum) { await c.put(key, r); var_ = true; break; } } if (var_) break;
+              const r = await fetch(yol + '?yeni=1&v=' + sum.slice(0, 12), { cache: 'no-store' }); if (!r.ok) throw new Error(yol + ': ' + r.status); const tip = r.headers.get('content-type'); let g;
+              if (r.body && r.body.getReader) { const rd = r.body.getReader(), P = []; let n = 0; for (;;) { const q = await rd.read(); if (q.done) break; P.push(q.value); n += q.value.length; akan += q.value.length; ak += q.value.length; goster(); } g = new Uint8Array(n); n = 0; for (const p of P) { g.set(p, n); n += p.length; } g = g.buffer; } else g = await r.arrayBuffer();
+              if (await ozet(g) !== sum) throw new Error(yol + ': içerik uyuşmuyor'); await c.put(key, new Response(g, { status: 200, headers: tip ? { 'content-type': tip } : {} })); akan -= ak; break;
+            } catch (e) { akan -= ak; if (dene >= 3 || !navigator.onLine) { hata = e; break; } await new Promise((q) => setTimeout(q, 700 * (dene + 1))); }
+          }
+          if (!hata) { bitti += boy || 1; goster(); }
+        }
+      };
+      await Promise.all([calis(), calis(), calis(), calis()]); if (hata) throw hata;
+      hazir = S.build; if (!playing()) note('Yeni sürüm ' + S.surum + ' kuruluyor…', 1); if (reg) { if (reg.waiting) onWaiting(reg.waiting); else await reg.update(); }
+    } catch (e) { if (S && !playing()) note('İndirme yarım kaldı; bağlantı gelince kaldığı yerden sürecek.'); setTimeout(guncelle, 20000); } finally { iniyor = false; }
+  }
+  function check() { const now = Date.now(); if (now - lastCheck > 30000) { lastCheck = now; guncelle(); } }
   window.addEventListener('load', () => {
-    sw.register('sw.js').then((r) => { reg = r; lastCheck = Date.now(); watch(r); if (sw.controller) r.update().catch(() => {}); }).catch(() => {});      // her açılışta yeni sürüm sorulur
+    sw.register('sw.js').then((r) => { reg = r; watch(r); lastCheck = Date.now(); if (sw.controller) guncelle(); }).catch(() => {});      // her açılışta yeni sürüm sorulur
   });
-  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') check(); });
-  window.__meltemPwa = { check: () => { lastCheck = 0; check(); } };
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') check(); }); window.addEventListener('online', () => { lastCheck = 0; check(); }); setInterval(check, 600000);
+  window.__meltemPwa = { check: () => { lastCheck = 0; check(); }, guncelle };
 })();
 </script>
 <!-- pwa:end -->

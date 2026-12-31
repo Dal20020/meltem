@@ -84,7 +84,7 @@ with sync_playwright() as p:
     check('ilk açılış: sürüm satırı', (st['mver'] or '').startswith('Sürüm ') and st['ver'] in st['mver'], st['mver'])
     check('kapsam /meltem/', st['reg'] and st['reg']['scope'].endswith('/meltem/'), st['reg'])
     man = pg.evaluate("(async () => { const m = await (await fetch('manifest.webmanifest')).json(); const out = { name: m.short_name, display: m.display, start: m.start_url, icons: [] }; for (const i of m.icons) { const r = await fetch(i.src); out.icons.push([i.src, r.status, r.headers.get('content-type')]); } for (const l of document.querySelectorAll('link[rel=apple-touch-icon], link[rel=apple-touch-startup-image], link[rel=icon]')) { const r = await fetch(l.href); out.icons.push([l.getAttribute('href'), r.status]); } return out; })()")
-    check('manifest ve görseller', man['name'] == 'Meltem' and all(i[1] == 200 for i in man['icons']), json.dumps(man))
+    check('manifest ve görseller', man['name'] == 'Boreas' and all(i[1] == 200 for i in man['icons']), json.dumps(man))
     n_loads = len(loads)
 
     # 2) çevrimdışı açılış
@@ -113,11 +113,11 @@ with sync_playwright() as p:
     st = pg.evaluate(STATE)
     check('seyirde güncelleme: sayfa yenilenmedi', pg.evaluate("window.__mark === 1") and len(loads) == n_loads and 'playing' in st['cls'])
     check('seyirde güncelleme: eski sürüm çalışıyor, yenisi bekliyor', st['waves'] == '// sınama A' and st['reg']['waiting'], json.dumps(st['reg']))
-    msgs = pg.evaluate("JSON.stringify(window.__sim.msg.map(m => m.text).concat([document.getElementById('toast').textContent]))")
-    check('seyirde güncelleme: bildirim', 'Yeni sürüm indi' in msgs, msgs)
+    msgs = pg.evaluate("(document.getElementById('gunc-kart') || {}).textContent || ''")
+    check('seyirde güncelleme: kart çıktı', 'Yeni sürüm hazır' in msgs and 'Güncelle' in msgs, msgs)
     pg.click('#b-menu'); time.sleep(0.4)
     pg.screenshot(path='/home/claude/sailtest/pwa_menu.png')
-    pg.click('#m-ver button')
+    pg.evaluate("document.querySelector('#gunc-kart .pri').click()")
     t = time.time()
     while time.time() - t < 120:
         try:
@@ -132,9 +132,9 @@ with sync_playwright() as p:
     n_loads = len(loads); pg.evaluate("window.__meltemPwa.check()"); time.sleep(12)
     st = pg.evaluate(STATE)
     check('bozuk yayın: kurulmadı', st['reg'] and not st['reg']['waiting'] and not st['reg']['installing'] and len(loads) == n_loads, json.dumps(st['reg']))
-    check('bozuk yayın: çalışan sürüm yerinde', st['waves'] == '// sınama B' and st['n'] == NF and len([k for k in st['keys'] if k != 'meltem-fonts']) == 1, st['keys'])
+    check('bozuk yayın: çalışan sürüm yerinde', st['waves'] == '// sınama B' and st['ready'], st['keys'])
     note = pg.evaluate("(document.querySelector('#start > div:last-child') || {}).textContent || ''")
-    check('bozuk yayın: açılış notu temizlendi', 'sürüm' not in note, repr(note))
+    check('bozuk yayın: kuruluyor denmedi', 'kuruluyor' not in note, repr(note))
     say('damga (onarım):', stamp())
 
     try: pg.reload()
