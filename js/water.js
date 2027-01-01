@@ -22,7 +22,7 @@ void main() {
   float spacing = max((r + ${R0.toFixed(1)}) * uGridSpace.x, r * uGridHalf * uGridSpace.y);
   // dalga alanlarından yer değiştirme: ızgara aralığından kısa dalgalar süzülür (uzakta yalnız uzun dalgalar geometriyi oynatır)
   // kıyıya yaklaştıkça dalga söner (fizikle aynı bağıntı); teknenin izi sönmez
-  float att = mix(0.22, 1.0, smoothstep(8.0, 260.0, textureLod(uGeoTex, xz * uGeoUV.z + uGeoUV.xy, clamp(log2(max(spacing / uGeoUV.w, 1.0)), 0.0, 7.0)).g));
+  float att = mix(uAtt.x, 1.0, smoothstep(8.0, uAtt.y, textureLod(uGeoTex, xz * uGeoUV.z + uGeoUV.xy, clamp(log2(max(spacing / uGeoUV.w, 1.0)), 0.0, 7.0)).g));
   vec3 disp = ocDisp(xz, spacing, att);
   vP0 = vec3(xz.x, 0.0, xz.y);
   disp.y += gemiDalga(xz, spacing).x;      // geçen gemilerin ve teknelerin dalgası
@@ -132,7 +132,7 @@ void main() {
   }
 
   vec2 shr = shoreAt(p); float sdw = shr.y;                       // girintili kıyıya uzaklık ve dip (arazi çizimiyle aynı kaynak)
-  float att = mix(0.22, 1.0, smoothstep(8.0, 260.0, sdw));
+  float att = mix(uAtt.x, 1.0, smoothstep(8.0, uAtt.y, sdw));
 
   // sağanak lekeleri: fizikle aynı alan. Kısa dalgalar rüzgâra saniyeler içinde uyar: sağanakta büyür, sakin lekede söner.
   float gust = texture(uGustTex, (vWorld.xz - uGustOff) * uGustScale).r;
@@ -337,7 +337,7 @@ void main() {
   float dth = (fract(52.9829189 * fract(dot(gl_FragCoord.xy + uFrame * 3.7, vec2(0.06711056, 0.00583715)))) - 0.5) / 255.0;
   float v = max(prev, add) + dth;
   // kırılan tepelerin köpüğü (yeşil kanal): sıkışma eşiği aşılınca doğar, birkaç saniyede söner
-  float att = mix(0.22, 1.0, smoothstep(8.0, 260.0, texture(uGeoTex, wp * uGeoUV.z + uGeoUV.xy).g));
+  float att = mix(uAtt.x, 1.0, smoothstep(8.0, uAtt.y, texture(uGeoTex, wp * uGeoUV.z + uGeoUV.xy).g));
   float gen = smoothstep(uFoamJ, uFoamJ + 0.10, ocComp(wp, uSize / 1024.0, att));      // harita noktasından ince dalgalar da sayılır: küçük kırılmalar benek benek köpük bırakır
   float foam = max(pf * (1.0 - uFoamFade) - uFoamFade * 0.04, gen) + dth;
   gl_FragColor = vec4(clamp(v, 0.0, 1.0), clamp(foam, 0.0, 1.0), 0.0, 1.0);
@@ -345,7 +345,7 @@ void main() {
 
 export function initWaterUniforms() {
   uni('uGridOrigin', new THREE.Vector3()); uni('uGridYaw', 0); uni('uGridHalf', 1); uni('uGridSpace', new THREE.Vector2(RK / NR, 2 / NA));
-  uni('uHs', 0.5); uni('uCapMss', 0.004); uni('uFoamJ', 0.41); uni('uGustScale', 1 / 900); uni('uGustOff', new THREE.Vector2());
+  uni('uAtt', new THREE.Vector2(0.22, 260)); uni('uHs', 0.5); uni('uCapMss', 0.004); uni('uFoamJ', 0.41); uni('uGustScale', 1 / 900); uni('uGustOff', new THREE.Vector2());
   uni('uWindVec', new THREE.Vector2(0, 1)); uni('uWindKn', 12); uni('uWakeOrigin', new THREE.Vector2()); uni('uWakeSize', 160); uni('uBoatSpeed', 0);
   uni('uReflOn', 1); uni('uNormalOn', 1); uni('uPBROn', 1); uni('uTexOn', 1); uni('uCloudK', 0.45);
   uni('uWaterAlb', new THREE.Vector3(0.0035, 0.034, 0.090)); uni('uShallowAlb', new THREE.Vector3(0.02, 0.15, 0.13));
@@ -383,7 +383,7 @@ export function createWater(renderer) {
   const stamps = []; for (let i = 0; i < 8; i++) stamps.push(new THREE.Vector4(0, 0, 1, 0));
   const wakeMat = new THREE.ShaderMaterial({
     uniforms: Object.assign({ uPrev: { value: null }, uShift: { value: new THREE.Vector2() }, uOrigin: { value: new THREE.Vector2() }, uDecay: { value: 0 }, uFoamFade: { value: 0 }, uBlur: { value: new THREE.Vector2() }, uSize: U.uWakeSize, uFrame: U.uFrame, uStamp: { value: stamps } },
-      pick('uOcO', 'uOcW', 'uOcD0', 'uOcD1', 'uOcD2', 'uWkD', 'uWkO', 'uWkC', 'uFoamJ', 'uGeoTex', 'uGeoUV')),
+      pick('uOcO', 'uOcW', 'uOcD0', 'uOcD1', 'uOcD2', 'uWkD', 'uWkO', 'uWkC', 'uAtt', 'uFoamJ', 'uGeoTex', 'uGeoUV')),
     vertexShader: FS_VERT, fragmentShader: WAKE_FRAG, depthTest: false, depthWrite: false,
   });
   const origin = new THREE.Vector2(1e9, 0), texel = 160 / 512;

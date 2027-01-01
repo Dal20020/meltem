@@ -136,12 +136,13 @@ async function boot(saved) {
   // ---------------- durum ----------------
   const s = G.s = createBoatState();
   const wind = { dir: 25 * DEG, speed: 11 * KN, shift: 0 }, windOut = { speed: 0, dir: 0 }, gOff = { x: 0, z: 0 }, wvec = { x: 0, z: 0 };
-  G.wind0 = wind;
+  G.wind0 = wind; let siper = 1, siperT = 1; G.siper = () => siper;
   const physEnv = {
     seaHs: 0.5, seaDir: 0,
     windAt(x, z) {
       const g = gust.sample((x - gOff.x) / 900, (z - gOff.z) / 900);
       const sk = G.sagK || 1; windOut.speed = wind.speed * (1 - 0.20 * sk + 0.42 * sk * smoothstep(0.2, 0.85, g));      // sagK: sağanağın gücü (canlı kipte ölçülen esintiden)
+      windOut.speed *= siper;      // liman içi: çevredeki evler ve mendirek rüzgârı keser
       windOut.dir = wind.dir + wind.shift + (g - 0.5) * 0.14;
       return windOut;
     },
@@ -149,7 +150,7 @@ async function boot(saved) {
   };
   G.wind = wind;
   // kıyıya yaklaştıkça dalga söner (deniz gölgelendiricisiyle aynı bağıntı)
-  waves.att = (x, z) => 0.22 + 0.78 * smoothstep(8, 260, geo.sd(x + org.x, z + org.z));
+  waves.att = (x, z) => waves.attF(geo.sd(x + org.x, z + org.z));
 
   // ---------------- konum: mutlak harita koordinatı = görüntü ekseni + kayan merkez ----------------
   // Gölgelendiriciler tek duyarlıklı çalışır; tekne merkezden uzaklaştıkça ince dokular bozulur. Bu yüzden her şey tekneye
@@ -183,8 +184,8 @@ async function boot(saved) {
   function updateSea(instant) {
     const ax = s.x + org.x, az = s.z + org.z;
     // liman ve koy içi: çevre kapalıysa dalga giremez
-    const calm = 1 - 0.85 * smoothstep(0.5, 0.82, geo.enclosure(ax, az));
-    const f = geo.fetch(ax, az, wind.dir) * calm * calm, open = Math.max(geo.fetch(ax, az, 120 * DEG), geo.fetch(ax, az, 165 * DEG), geo.fetch(ax, az, 205 * DEG)) * calm * calm;
+    const kapali = geo.enclosure(ax, az), calm = 1 - 0.85 * smoothstep(0.5, 0.82, kapali); siperT = 1 - 0.42 * smoothstep(0.55, 0.9, kapali); if (instant) siper = siperT;
+    const F = geo.fetch(ax, az, wind.dir), f = Math.min(F, 450) + Math.max(0, F - 450) * calm * calm, open = Math.max(geo.fetch(ax, az, 120 * DEG), geo.fetch(ax, az, 165 * DEG), geo.fetch(ax, az, 205 * DEG)) * calm * calm;
     G.sea.fetch = f; G.sea.open = open;
     const c = G.canli && G.canli.aktif ? G.canli.deniz(open, calm) : null; waves.setSwell(c); waves.setWind(G.set.windKn, instant, f, c ? c.olu : clamp(open / 60000, 0.1, 1));
   }
@@ -682,7 +683,7 @@ async function boot(saved) {
       ipucT.ayi = s.ort > 0.6 && s.areaJib > 0 && !s.autoJib ? ipucT.ayi + dt : Math.min(ipucT.ayi, 0); if (ipucT.ayi > 5) { ipucT.ayi = -90; const y = s.boom > 0 ? -1 : 1; say(`Flok ana yelkenin arkasında söndü. Ayı bacağı için ${YAN(-y)} flok ıskotasını boşla, ${YAN(y)} flok ıskotasını kas; dolunca boşla.`, 'info', 7); }
     }
     if (Math.abs(s.x) > 600 || Math.abs(s.z) > 600) rebase();
-    fetchT -= dt; if (fetchT <= 0) { fetchT = 1.5; updateSea(false); }
+    siper += (siperT - siper) * Math.min(1, dt / 5); fetchT -= dt; if (fetchT <= 0) { fetchT = 1.5; updateSea(false); }
     gozcu(dt); for (const q of yuzen) carp.samandira(q, dt);
     // sığ su uyarısı. Oturma ve çarpma catisma.js'dedir. Derinlik ölçüm değil: kıyıya uzaklıktan ve kıyının dikliğinden türetilir.
     {
@@ -750,7 +751,7 @@ async function boot(saved) {
     U.uWaterAlb.value.set(lerp(0.0035, 0.0065, e.dark), lerp(0.034, 0.031, e.dark), lerp(0.090, 0.044, e.dark));
     const kn = waves.windKn;
     // Çözülemeyen kılcal dalgaların pürüzü tayftan gelir. Köpük eşiği: yüzeyin kendi üstüne sıkışma oranı (dalga burada devrilir).
-    U.uCapMss.value = waves.capMss; U.uFoamJ.value = 0.375 - 0.105 * smoothstep(10, 34, U.uWindKn.value);      // kırılan tepelerin oranı: 15 knotta %0,6, 22 knotta %3, 30 knotta %8 dolayı (Monahan 1980 eğrisinin iki katı, ölçümlerin üst yarısı)
+    U.uAtt.value.set(waves.attB, waves.attD); U.uCapMss.value = waves.capMss; U.uFoamJ.value = 0.375 - 0.105 * smoothstep(10, 34, U.uWindKn.value);      // kırılan tepelerin oranı: 15 knotta %0,6, 22 knotta %3, 30 knotta %8 dolayı (Monahan 1980 eğrisinin iki katı, ölçümlerin üst yarısı)
     U.uHs.value = waves.hs; physEnv.seaHs = waves.hs; physEnv.seaDir = waves.seaDir;
     wvec.x = -Math.sin(wind.dir + wind.shift) * wind.speed; wvec.z = Math.cos(wind.dir + wind.shift) * wind.speed;
     U.uWindVec.value.set(-Math.sin(wind.dir + wind.shift), Math.cos(wind.dir + wind.shift)); U.uWindKn.value = kn;

@@ -336,6 +336,7 @@ export function initUI(G) {
   function windUI() { rw.value = G.set.windKn; rd.value = G.set.windDir; $('o-wind').textContent = G.set.windKn + ' kn · ' + BEAU.find((b) => G.set.windKn < b[0])[1]; $('o-dir').textContent = G.set.windDir + '° ' + COMP[Math.round(G.set.windDir / 22.5) % 16]; }
   const canliMi = () => { if (!(G.canli && G.canli.aktif)) return false; windUI(); G.say('Canlı kipte rüzgâr gerçek ölçümden gelir. Kendin ayarlamak için serbest seyirde ya da görevde değiştir.', 'info', 4); return true; };
   rw.addEventListener('input', () => { if (canliMi()) return; G.set.windKn = +rw.value; G.gorev.ruzgar({ kn: +rw.value }); G.apply.wind(false); windUI(); G.saveSettings(); });
+  rw.addEventListener('change', () => { if (!(G.canli && G.canli.aktif)) G.apply.wind(true); });      // parmak kalkınca deniz de o rüzgârın denizi olur
   rd.addEventListener('input', () => { if (canliMi()) return; G.set.windDir = +rd.value; G.gorev.ruzgar({ yon: +rd.value }); G.apply.wind(true); windUI(); G.saveSettings(); });
   windUI();
   // grafik anahtarları
@@ -413,7 +414,9 @@ export function initUI(G) {
   $('mini').addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); chart.open(); } });
   $('b-chart').addEventListener('click', () => { openSheet(''); chart.open(); });
   navEl.addEventListener('click', () => { openSheet(''); chart.open(); });
+  const tws = $('o-tws'); let twsY = '';
   function drawDial() {
+    { const k = G.set.windKn, bf = [1, 4, 7, 11, 17, 22, 28, 34, 41, 48, 56, 64].findIndex((q) => k < q), y = Math.round(k) + ' kn · ' + (bf < 0 ? 12 : bf) + ' bofor'; if (y !== twsY) tws.textContent = twsY = y; }      // gerçek rüzgâr: ayarlanan ya da ölçülen değer
     const c = dial, R = 104, cx = 116, cy = 116;
     c.clearRect(0, 0, 232, 232); c.lineCap = 'round';
     c.strokeStyle = 'rgba(243,239,229,0.38)'; c.lineWidth = 2; c.beginPath(); c.arc(cx, cy, R, 0, 6.2832); c.stroke();

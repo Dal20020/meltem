@@ -99,7 +99,7 @@ export function createWaves(opts = {}) {
     if (st.kn !== kn || st.fetch !== W.fetch || st.swellK !== W.swellK) { st.kn = kn; st.fetch = W.fetch; st.swellK = W.swellK; seq++; }
     const ss = seaState(kn, W.fetch, W.swellK);
     W.lamP = ss.lamP; W.hsT = ss.hs;
-    if (inst) { instant = true; seq++; }
+    if (inst) { instant = true; seq++; W.attKur && W.attKur(0); }
   };
   // canlı kip: ölü denizin gittiği yön (radyan), dalga boyu (m), rüzgâr denizinin ölçüme oranı. null: olağan
   W.setSwell = function (o) { const y = o ? o.yon : undefined, l = o ? o.boy : 0, k = o ? o.oran : 1; if (st.sY !== y || st.sL !== l || st.hsK !== k) { st.sY = y; st.sL = l; st.hsK = k; seq++; } };
@@ -118,7 +118,12 @@ export function createWaves(opts = {}) {
   W.setOrigin = function (ox, oz) { W.ox = ox; W.oz = oz; syncOrigin(); };
 
   // Bir kare. syncNow: sonucu hemen iste (hızlı ileri sarma ve sınamalar): yalnız fizik alanları hesaplanır.
+  W.attB = 0.22; W.attD = 260;      // kıyıda sönme: uzun deniz 260 metrede 0,22'ye iner; limanın iki metrelik çırpıntısı rıhtıma kadar sürer
+  W.attF = (sd) => { const q = clampS((sd - 8) / (W.attD - 8)); return W.attB + (1 - W.attB) * q * q * (3 - 2 * q); };
+  const clampS = (x) => Math.max(0, Math.min(1, x));
+  W.attKur = (dt) => { const b = 0.22 + 0.48 * (1 - clampS((W.lamP - 3) / 11)), d = Math.max(30, Math.min(260, 10 * W.lamP)), k = dt > 0 ? Math.min(1, dt / 6) : 1; W.attB += (b - W.attB) * k; W.attD += (d - W.attD) * k; };
   W.update = function (dt, t, syncNow) {
+    W.attKur(Math.max(1e-4, dt));
     // işçilerden gelen kareler
     for (const o of workers) if (o.pending) {
       const d = o.pending; o.pending = null; W.frames++; o.got = true;
@@ -172,7 +177,7 @@ export function createWaves(opts = {}) {
 // ---- gölgelendirici parçaları (ölçek sabitleri ocean.js'ten üretilir: çizim ve fizik aynı sayıları kullanır) ----
 const f = (v) => { const s = (+v).toPrecision(9); return /[.e]/.test(s) ? s : s + '.0'; };
 const m2 = (c, s) => `mat2(${f(c)}, ${f(s)}, ${f(-s)}, ${f(c)})`;
-let consts = `uniform vec4 uOcO[${NOC}]; uniform vec4 uOcW[${NOC}];\nuniform sampler2D uWkD; uniform vec4 uWkO; uniform vec4 uWkC;\nfloat wkMask(vec2 p) { return 1.0 - smoothstep(uWkC.z, uWkC.w, length(p - uWkC.xy)); }\n`;
+let consts = `uniform vec4 uOcO[${NOC}]; uniform vec4 uOcW[${NOC}];\nuniform sampler2D uWkD; uniform vec4 uWkO; uniform vec4 uWkC; uniform vec2 uAtt;\nfloat wkMask(vec2 p) { return 1.0 - smoothstep(uWkC.z, uWkC.w, length(p - uWkC.xy)); }\n`;
 for (let c = 0; c < NOC; c++) {
   const C = CASC[c];
   consts += `const float OC_IL${c} = ${f(1 / C.L)}; const float OC_TX${c} = ${f(C.texel)};\n`;
@@ -214,4 +219,4 @@ for (let c = 0; c < 3; c++) {
 }
 comp += `  r *= att;\n  r += textureLod(uWkD, p * uWkO.z + uWkO.xy, 0.0).z * wkMask(p);\n  return r;\n}\n`;
 export const OCEAN_VERT_GLSL = vert, OCEAN_FRAG_GLSL = frag, OCEAN_COMP_GLSL = comp;
-export const OC_UNIS = ['uOcO', 'uOcW', 'uWkD', 'uWkO', 'uWkC', ...CASC.map((_, c) => 'uOcD' + c), ...GEOM.map((c) => 'uOcP' + c)];
+export const OC_UNIS = ['uOcO', 'uOcW', 'uWkD', 'uWkO', 'uWkC', 'uAtt', ...CASC.map((_, c) => 'uOcD' + c), ...GEOM.map((c) => 'uOcP' + c)];
