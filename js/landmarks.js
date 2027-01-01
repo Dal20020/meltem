@@ -60,7 +60,7 @@ export function createLandmarks(geo, scene) {
   const lamps = [];
   for (const L of geo.lights) {
     const tgt = Math.max(2, L.odak - L.boy), p = seat(L.x, L.z, tgt, L.sinif === 'liman' ? 0 : clamp(tgt * 5, 150, 700)); L.x = p[0]; L.z = p[1];      // yüksekteki fener burnun gerisindeki tepededir
-    const g = ground(L.x, L.z) - 0.6, wide = clamp(L.boy * 0.32, 2.2, 4.4), hT = L.boy - 2.3, parts = L.krenk.split('-');
+    const g = ground(L.x, L.z) - 0.6, wide = L.boy < 7 ? 1.15 : clamp(L.boy * 0.32, 2.2, 4.4), hT = L.boy - 2.3, parts = L.krenk.split('-');
     const wall = COL[parts[0]], flag = parts[0] === 'taş' ? 3 : 2, band = parts[1] ? COL[parts[1]] : null;
     if (L.kule === 'kafes') {      // çelik kafes kule: dört ayak, üç kuşak, güneş paneli
       const w2 = 1.05; for (const [i, j] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) box(L.x + i * w2, g, L.z + j * w2, 0.13, hT + 0.6, 0.13, 0, wall, 2);
@@ -105,7 +105,9 @@ export function createLandmarks(geo, scene) {
     } else if (M.tur === 'değirmen') {
       for (let k = 0; k < (M.adet || 1); k++) { const x = M.x + k * 34 - 12, z = M.z + (k % 2) * 16, gg = ground(x, z); if (geo.sd(x, z) < -15) cyl(x, gg - 0.8, z, 6.4, 7.2, [0.56, 0.53, 0.47], 3, 2.6, [0.20, 0.17, 0.14]); }
     } else if (M.tur === 'şapel') {
-      box(M.x, g - 0.8, M.z, 9, 4.6, 5.4, 0.2, COL.beyaz, 2, 0); cyl(M.x, g + 3.8, M.z, 3.4, 1.1, COL.beyaz, 2, -1.7, COL.mavi); box(M.x + 4.6, g - 0.8, M.z, 1.0, 6.4, 2.2, 0.2, COL.beyaz, 2, 0);
+      const yw = M.yaw === undefined ? 0.2 : M.yaw, cx = Math.cos(yw), cz = -Math.sin(yw);
+      box(M.x, g - 0.8, M.z, 9, 4.6, 5.4, yw, COL.beyaz, 2, 0); cyl(M.x, g + 3.8, M.z, 3.4, 1.1, COL.beyaz, 2, -1.7, M.beyaz ? COL.beyaz : COL.mavi); box(M.x + 4.6 * cx, g - 0.8, M.z + 4.6 * cz, 1.0, 6.4, 2.2, yw, COL.beyaz, 2, 0);
+      if (M.beyaz) { box(M.x - 4.9 * cx, g - 0.8, M.z - 4.9 * cz, 2.6, 3.7, 3.2, yw, COL.beyaz, 2, 0.8, COL.beyaz); box(M.x + 5.12 * cx, g + 0.0, M.z + 5.12 * cz, 0.10, 2.2, 1.1, yw, [0.10, 0.20, 0.36], 2); }
     }
   }
 

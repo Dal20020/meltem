@@ -1,0 +1,45 @@
+# Görev baştan sona, otomatik oyuncu: Zea'dan çöz, çık, yelken, ilerlet, olaylar, Egina (ekip bağlar), çarşı, Poros (elle bağlanır), gece, boğaz, geçit, Hydra. t_gorev2.py [resim] [tekne]
+import sys, os, json, time
+sys.path.insert(0,'/home/claude/sailtest')
+import shot
+from playwright.sync_api import sync_playwright
+port=shot.serve(); RES='resim' in sys.argv; TEK=next((a for a in sys.argv[1:] if a.startswith('b')), 'b76'); kotu=0
+def ok(ad,d,ek=''):
+    global kotu; kotu+=0 if d else 1; print('  tamam ' if d else '  HATA  ',ad,ek,flush=True)
+J=lambda o: json.dumps(o,ensure_ascii=False)
+with sync_playwright() as p:
+    b=p.chromium.launch(executable_path='/usr/bin/google-chrome', headless=True, args=['--use-gl=angle','--use-angle=swiftshader','--enable-unsafe-swiftshader','--ignore-gpu-blocklist','--no-sandbox','--disable-background-networking'])
+    ctx=b.new_context(viewport={'width':390,'height':844}, device_scale_factor=2 if RES else 1, has_touch=True, is_mobile=True); pg=ctx.new_page(); logs=[]; pg.set_default_timeout(700000)
+    pg.add_init_script("window.__manual = true;"); pg.on('pageerror', lambda e: logs.append(str(e)[:600])); pg.on('console', lambda m: logs.append(m.text[:300]) if m.type=='error' and 'ERR_' not in m.text and 'Failed to load' not in m.text else None)
+    pg.route('https://cdn.jsdelivr.net/**', lambda r: r.fulfill(path=os.path.join(shot.THREE_DIR, r.request.url.split('/')[-1]), content_type='application/javascript', headers={'Access-Control-Allow-Origin':'*'})); pg.route('https://fonts.*/**', lambda r: r.abort()); pg.route('https://*.open-meteo.com/**', lambda r: r.abort())
+    pg.goto(f'http://127.0.0.1:{port}/index.html'); pg.wait_for_function("window.__sim && (window.__sim.ready || window.__simError)"); print(pg.evaluate("window.__simError||''"))
+    pg.evaluate("""(tekne) => { const G = __sim; G.setScale(0.67); G.set.boat = tekne; let t = performance.now(); window.__run = (n) => { for (let i = 0; i < n; i++) { t += 33; G.frame(t); } }; document.body.classList.add('ready'); __run(1); const D = 0.1, el = (i) => document.getElementById(i), wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a)), kis = (x, a, b) => Math.max(a, Math.min(b, x)), b1 = () => (el('g-b1').hidden ? '' : el('g-b1').textContent);
+      window.dur = () => { const V = G.gorev.V, s = G.s, K = G.gorev.K; return { adim: V.adim, bacak: V.bacak, liman: V.liman, idx: V.idx, ad: V.rota[V.idx] && V.rota[V.idx].ad, saat: V.saat.toFixed(2), olay: V.olay, bag: G.bagla.V.asama, kn: (s.sog / 0.5144).toFixed(1), para: +K.V.para.toFixed(2), moral: +G.moral.toFixed(2), ekip: K.ad(), stok: Object.fromEntries(Object.entries(K.V.stok).map(([k, v]) => [k, Math.round(v)])), kart: el('g-is').textContent, say: el('g-say').textContent }; };
+      window.oyna = (sinir, dur) => { const V = G.gorev.V, s = G.s, log = []; let n = 0, tik = '', bos = 0, bekle = 0; const N = sinir / D, yaz = (m) => log.push(`${(n * D).toFixed(0)}s ${V.saat.toFixed(2)} ${m}`);
+        while (n < N) { if (dur && V.adim === dur && !V.olay) break; if (V.adim === 'bagla' || V.adim === 'bitti') break;
+          if (V.olay) { yaz(`olay ${V.olay}`); el(V.olay === 'ag' && V.bacak === 'Egina' ? 'g-b2' : 'g-b1').click(); continue; }
+          if (V.adim === 'karar') { yaz('karar'); el('g-b1').click(); continue; }
+          const ba = G.bagla.V.asama; if (G.aksiyon && G.aksiyon.ad === 'Halatları çöz' && V.adim === 'bagli') { G.aksiyon.f(); yaz('halatlar çözülüyor'); }
+          if (n >= bekle && b1() === 'İlerlet' && (V.adim === 'cik' || V.adim === 'liman' || V.adim === 'seyir') && ba !== 'ayril' && ba !== 'coz') { const i0 = V.idx, a0 = V.adim; G.gorev.ilerlet(); if (G.gorev.vardiya) { let q = 0; while (G.gorev.vardiya && q < 4000) { G.gorev.kare(0.05); q++; } yaz(`ilerlet ${(q * 0.05).toFixed(0)} sn ${a0}/${i0} → ${V.adim}/${V.idx} ${V.rota[V.idx] && V.rota[V.idx].ad} ${V.olay || ''} ${el('g-say').textContent}`); if (V.idx !== i0 || V.adim !== a0 || V.olay) { bos = 0; continue; } bos++; bekle = n + (bos > 2 ? 150 : 40); } }
+          if (V.adim === 'yelken' && !V.ekipBas) { el('g-b1').click(); yaz('ekip basıyor'); } if (V.adim === 'giris' && !V.ekipIndir) { el('g-b1').click(); yaz('ekip indiriyor'); }
+          const h = V.rota[V.idx], x = s.x + G.org.x, z = s.z + G.org.z, d = h ? Math.hypot(h.x - x, h.z - z) : 0, psi = h ? Math.atan2(h.x - x, -(h.z - z)) : 0;
+          if (V.adim === 'cik' || V.adim === 'liman' || (V.adim === 'seyir' && s.motor.on)) { if (ba === 'ayril') { s.motor.gaz = 0.2; G.pilot = null; } else if (ba !== 'coz' && ba !== 'bagli') { G.pilot = { psi, twa: 60, side: 1 }; s.motor.gaz = V.adim === 'liman' && d < 60 ? 0.14 : 0.42; } }
+          else if (V.adim === 'seyir') { const a = wrap(G.wind0.dir + G.wind0.shift - psi); G.pilot = { twa: kis(Math.abs(a) * 57.3, 44, 170), side: a >= 0 ? 1 : -1 }; s.autoMain = true; }
+          G.adim(D); n++; if (V.adim + V.idx !== tik) { tik = V.adim + V.idx; yaz(`${V.adim} ${V.idx} ${V.rota[V.idx] ? V.rota[V.idx].ad : ''} ${(s.sog / 0.5144).toFixed(1)} kn ${el('g-say').textContent}`); } } return { sn: Math.round(n * D), log }; };
+      window.baglan = () => { const s = G.s, B = G.bagla, V = G.gorev.V; let n = 0; const Y = B.V.yer, L = G.BD.spec.boy; if (!Y) return 'yer yok'; G.jumpTo(Y.x + Y.nx * (4.2 * L + 14), Y.z + Y.nz * (4.2 * L + 14)); s.psi = Math.atan2(Y.nx, -Y.nz) + 0.08; s.u = s.v = s.om = 0; G.pilot = null; s.autoDumen = false; G.tillerHeld = true;
+        for (; n < 2800 && V.adim !== 'bagli' && V.adim !== 'bitti'; n++) { const q = B.olc(), st = B.V.asama; if (!q) break; if (st === 'yanas') { s.motor.gaz = -0.12; s.rudderCmd = 0; if (G.aksiyon && G.aksiyon.ad === 'Demir at') G.aksiyon.f(); } else if (st === 'geri') { const e = wrap(q.aci - kis(q.yan * 0.05, -0.4, 0.4)); s.rudderCmd = kis((e * 2.4 + s.om * 3) * (s.u < -0.03 ? 1 : -1), -1, 1); const vh = q.kic > 14 ? 1.1 : q.kic > 6 ? 0.7 : 0.38; s.motor.gaz = kis((-vh - s.u) * 1.1, -0.8, 0.6); } else { s.motor.gaz = 0; s.rudderCmd = 0; } G.adim(0.05); } G.tillerHeld = false; const q = B.olc(); return { sn: Math.round(n * 0.05), kic: q && q.kic.toFixed(1), kalite: B.V.kalite, asama: B.V.asama }; }; }""", TEK)
+    pg.click('#start [data-start=gorev]'); d=pg.evaluate('dur()'); print(J(d)); ok('Zea\'da kıçtan kara başlar', d['adim']=='bagli' and d['bag']=='bagli')
+    def gor(ad):
+        if RES: pg.evaluate("() => { __sim.camSnap(); __run(5); }"); pg.screenshot(path=f'/tmp/gv_{ad}.png')
+    gor('zea'); pg.evaluate("document.getElementById('g-kum').click()"); print('   kumanya:', pg.evaluate("document.getElementById('kumanya').innerText.replace(/\\n+/g,' | ')")[:300]); gor('kum0'); pg.evaluate("document.getElementById('ku-kapat').click()")
+    for bacak in ('Egina','Poros','Hydra'):
+        t0=time.time(); r=pg.evaluate("oyna(1500)"); d=pg.evaluate('dur()'); print(f'— {bacak} ({time.time()-t0:.0f} sn)'); print('    '+'\n    '.join(r['log'][:46]), f"… {len(r['log'])} satır"); ok(f'{bacak}: rıhtım önüne gelindi', d['adim']=='bagla' and d['bacak']==bacak, J(d)[:500]); gor(bacak+'_liman')
+        if bacak=='Poros': print('    elle bağlanma', J(pg.evaluate("baglan()")))
+        else: print('   ', pg.evaluate("(() => { const e = document.getElementById('g-b1'), m = e.textContent; e.click(); return m; })()"))
+        d=pg.evaluate('dur()'); ok(f'{bacak}: bağlı', d['adim'] in ('bagli','bitti') and d['bag']=='bagli', J(d)[:600]); gor(bacak+'_bagli')
+        if bacak!='Hydra':
+            pg.evaluate("() => { __sim.s.motor.on && __sim.motor.durdur(); __sim.gorev.ac(); }"); print('    sayfa:', pg.evaluate("document.getElementById('kumanya').innerText.replace(/\\n+/g,' | ')")[:1000]); gor(bacak+'_carsi')
+            r=pg.evaluate("""() => { const t = []; const bas = (k, n) => { for (let i = 0; i < n; i++) { const b = document.querySelector(`#ku-liste [data-k=${k}][data-d="1"]`); if (b) b.click(); else { t.push(k + ' yok'); break; } } }; bas('ekmek', 3); bas('su', 2); bas('sebze', 1); bas('kahvalti', 1); bas('buz', 1); bas('bira', 1); t.push(document.getElementById('ku-al').textContent); document.getElementById('ku-al').click(); const is = (k) => { const b = document.querySelector(`#ku-is [data-is=${k}]`); if (b) { b.click(); t.push(k + ' ok'); } else t.push(k + ' yok'); }; is('su'); is('mazot'); is('bira'); return t; }"""); d=pg.evaluate('dur()'); print('    alışveriş', r, J(d)[:560])
+            if bacak=='Poros': pg.evaluate("document.querySelector('#ku-is [data-is=uyu]').click()"); print('    sabah', J(pg.evaluate('dur()'))[:480])
+            pg.evaluate("() => { document.getElementById('ku-kapat').click(); document.getElementById('g-b2').click(); }"); print('    yola çık:', J(pg.evaluate('dur()'))[:260])
+    print('defter:'); print(pg.evaluate("__sim.gorev.V.defter.map((q) => '   ' + q.s + ' ' + q.m).join('\\n')")); print(pg.evaluate("document.getElementById('gorev').innerText.replace(/\\n+/g,' | ')")); print('bildirimler:', pg.evaluate("__sim.msg.slice(-60).map((m) => m.text).join(' / ')")[:3000]); ok('sayfa hatası yok', not logs, logs[:4]); b.close(); print('SONUÇ:', 'hepsi geçti' if not kotu else f'{kotu} HATA')

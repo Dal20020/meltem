@@ -6,6 +6,7 @@ import { THREE, uni, DEG, clamp, smoothstep, mulberry32 } from './lib.js';
 import { GEO, GEO_KIYI } from './geodata.js';
 import { DEM_N, DEM_B64 } from './geodem.js';
 import { KAYA, ORTU, TABAN } from './jeo.js';
+import { MENDIREK, mendirekIsin } from './mendirek.js';
 import { GRUPLAR } from './kayalar.js';
 
 export const GEO_N = 2048;
@@ -302,7 +303,7 @@ export function createGeo() {
   const reg = (arr, x, z, out) => { const fx = clamp((x - x0) / cc - 0.5, 0, C - 1.001), fz = clamp((z - z0) / cc - 0.5, 0, C - 1.001), xi = fx | 0, zi = fz | 0, tx = fx - xi, tz = fz - zi, o = (zi * C + xi) * 4, a = (1 - tx) * (1 - tz) / 255, b = tx * (1 - tz) / 255, c = (1 - tx) * tz / 255, d = tx * tz / 255; for (let q = 0; q < 4; q++) out[q] = arr[o + q] * a + arr[o + 4 + q] * b + arr[o + C * 4 + q] * c + arr[o + C * 4 + 4 + q] * d; return out; };
   const places = GEO.yerler.map((p) => Object.assign({}, p));
   const geo = {
-    N, size, cell, x0, z0, x1: x0 + size, z1: z0 + size, rings, places, towns: GEO.yerlesimler, peaks: GEO.zirveler, lights: GEO.fenerler.concat(EK_FENER.map((f) => { const c = tm.toLocal(f.yer[0], f.yer[1]); return { ...f, x: c[0], z: c[1] }; })).map((p) => Object.assign({}, p)), marks: GEO.nirengiler.concat(GRUPLAR.filter((g) => g.sapel).map((g) => { const c = tm.toLocal(g.yer[0], g.yer[1]); return { tur: 'şapel', ad: 'Zoodochos Pigi', x: c[0] - 14, z: c[1] + 2 }; })).map((p) => Object.assign({}, p)), hmax, kaynak: GEO.kaynak, tex, ntex, raw: { h, sd },
+    N, size, cell, x0, z0, x1: x0 + size, z1: z0 + size, rings, places, towns: GEO.yerlesimler, peaks: GEO.zirveler, lights: GEO.fenerler.concat(EK_FENER.map((f) => { const c = tm.toLocal(f.yer[0], f.yer[1]); return { ...f, x: c[0], z: c[1] }; }), MENDIREK.filter((m) => m.fener).map((m) => { const q = m.p[m.p.length - 1], k = m.fener === 'kirmizi', d = m.ad.includes('Hydra') ? 2 : 1; return { ad: m.ad.replace('mendireği', 'mendirek'), x: q[0], z: q[1], kar: `Fl${d > 1 ? '(2)' : ''} ${k ? 'R' : 'G'} ${d > 1 ? 6 : 3}s 7m`, renk: k ? 'R' : 'G', grup: d, per: d > 1 ? 6 : 3, uzun: null, odak: 7, kule: 'yuvarlak', boy: 5.4, krenk: k ? 'kırmızı' : 'yeşil', kubbe: k ? 'kırmızı' : 'yeşil', ev: false, sinif: 'liman', menzil: 4 }; })).map((p) => Object.assign({}, p)), marks: GEO.nirengiler.concat(GRUPLAR.filter((g) => g.sapel).map((g) => { const c = tm.toLocal(g.yer[0], g.yer[1]); return { tur: 'şapel', ad: 'Zoodochos Pigi', x: c[0] - 14, z: c[1] + 2 }; }), MENDIREK.filter((m) => m.sapel).map((m) => { const a = m.p[m.p.length - 2], b = m.p[m.p.length - 1], L = Math.hypot(b[0] - a[0], b[1] - a[1]), ux = (b[0] - a[0]) / L, uz = (b[1] - a[1]) / L; return { tur: 'şapel', ad: 'Agios Nikolaos', x: b[0] - ux * 21, z: b[1] - uz * 21, yaw: Math.atan2(-uz, ux), beyaz: 1 }; })).map((p) => Object.assign({}, p)), hmax, kaynak: GEO.kaynak, tex, ntex, raw: { h, sd },
     toLatLon: tm.toLatLon, toLocal: tm.toLocal,
     // kıyıya işaretli uzaklık (m): denizde +, karada −
     sd: (x, z) => samp(sd, x, z),
@@ -325,14 +326,14 @@ export function createGeo() {
     setOrigin(ox, oz) { uv.x = (ox - x0) / size; uv.y = (oz - z0) / size; },
     // Tek yönde açık su mesafesi (m): kıyıya uzaklık alanında adım adım ilerler. Harita dışı açık deniz sayılır (güney ve doğu daha açık).
     ray(x, z, a, maxD = 2.5e5) {
-      const ux = Math.sin(a), uz = -Math.cos(a); let t = 0;
+      const ux = Math.sin(a), uz = -Math.cos(a), kes = (q) => mendirekIsin(x, z, ux, uz, q); let t = 0;
       for (let i = 0; i < 500 && t < maxD; i++) {
         const px = x + ux * t, pz = z + uz * t;
-        if (px < x0 || px > x0 + size || pz < z0 || pz > z0 + size) return Math.min(maxD, t + (pz > z0 + size ? 1.0e5 : px > x0 + size ? 6.0e4 : 2.5e4));
-        const d = samp(sd, px, pz); if (d <= 0) return t;
+        if (px < x0 || px > x0 + size || pz < z0 || pz > z0 + size) return kes(Math.min(maxD, t + (pz > z0 + size ? 1.0e5 : px > x0 + size ? 6.0e4 : 2.5e4)));
+        const d = samp(sd, px, pz); if (d <= 0) return kes(t);
         t += Math.max(45, d * 0.85);
       }
-      return Math.min(t, maxD);
+      return kes(Math.min(t, maxD));
     },
     // Rüzgârüstündeki etkin açık su mesafesi (m). from: rüzgârın geldiği pusula yönü (rad).
     // ±40° içindeki dokuz yönün karekök ortalaması: dalga yüksekliği mesafenin kareköküyle büyür, dar bir ağızdan giren dalga yayılır.

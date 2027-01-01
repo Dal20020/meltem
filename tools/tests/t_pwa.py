@@ -66,7 +66,7 @@ with sync_playwright() as p:
         ctx.route('https://fonts.googleapis.com/**', lambda r: r.fulfill(body='/* yazı tipi yok */', content_type='text/css', headers={'Access-Control-Allow-Origin': '*'}))
         ctx.route('https://fonts.gstatic.com/**', lambda r: r.abort())
     ext = []
-    ctx.on('request', lambda r: ext.append(r.url) if not r.url.startswith(URL[:-8]) and 'fonts.g' not in r.url else None)
+    ctx.on('request', lambda r: ext.append(r.url) if not r.url.startswith(URL[:-8]) and 'fonts.g' not in r.url and 'open-meteo.com' not in r.url else None)
     pg = ctx.new_page(); logs = []
     pg.on('console', lambda m: logs.append(m.type + ': ' + m.text + ' @' + (m.location.get('url') or '')[-60:]) if m.type == 'error' and 'fonts.g' not in (m.location.get('url') or '') else None)
     pg.on('pageerror', lambda e: logs.append('PAGEERROR: ' + str(e)))

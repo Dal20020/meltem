@@ -28,9 +28,10 @@ import { initUI } from './ui.js';
 import { createTutorial } from './tutorial.js';
 import { createAudio } from './audio.js';
 import { createCatisma, yolHakki, kacis } from './catisma.js';
-import { createGorev, BASLA } from './gorev.js';
+import { createGorev } from './gorev.js';
 import { createGemiler, initGemiUniforms } from './gemiler.js';
 import { createCanli } from './canli.js';
+import { createBagla } from './bagla.js';
 import { iste, emirVer, emirAdim, elHizi, KILIT } from './halat.js';
 
 const WEATHER = {
@@ -238,7 +239,8 @@ async function boot(saved) {
   const carp = createCatisma({ s, geo, org, gemiler: (x, z, R) => (G.gemiler ? G.gemiler.yakin(x, z, R) : []), zaman: () => G.simT, tekneler: (x, z, R) => towns.sokak ? towns.sokak.yakinTekne(x, z, R) : [], olay: (e) => carpti(e),
     kayalik: (x, z) => geo.kayalik.uzaklik(x, z, 60) < 8 || Math.hypot(geo.depth(x + EGIM, z) - geo.depth(x - EGIM, z), geo.depth(x, z + EGIM) - geo.depth(x, z - EGIM)) / (2 * EGIM) > 0.22 }); G.carp = carp;
   function carpti(e) {
-    const kn = (e.hiz / KN), kt = kn.toFixed(1).replace('.', ',') + ' knot', sert = e.hiz > 0.7; if (G.demo) return; if (G.carpSay && e.ne !== 'samandira') { if (e.type === 'oturdu') G.carpSay.oturma++; else if (e.hiz > 0.25) G.carpSay.vurma++; } if (ekip) ekip.gem.sars(Math.min(1.5, e.hiz * 0.7)); audio.event(e.ne === 'samandira' ? 'tok' : 'carp', Math.min(1, 0.15 + e.hiz * 0.4)); G.sarsma = Math.min(1, (G.sarsma || 0) + e.hiz * 0.35);
+    if (G.gorev && G.gorev.aktif) G.gorev.ceza(e);
+    const kn = (e.hiz / KN), kt = kn.toFixed(1).replace('.', ',') + ' knot', sert = e.hiz > 0.7; if (G.demo) return; if (G.bagla && G.bagla.etkin && (e.ne === 'rihtim' || e.ne === 'bagli')) { G.bagla.carpti(e.hiz); if (e.hiz < 0.45) { audio.event('tok'); if (e.hiz > 0.2) say('Usturmaça aldı.', 'crew', 1.6); return; } } if (G.carpSay && e.ne !== 'samandira') { if (e.type === 'oturdu') G.carpSay.oturma++; else if (e.hiz > 0.25) G.carpSay.vurma++; } if (ekip) ekip.gem.sars(Math.min(1.5, e.hiz * 0.7)); audio.event(e.ne === 'samandira' ? 'tok' : 'carp', Math.min(1, 0.15 + e.hiz * 0.4)); G.sarsma = Math.min(1, (G.sarsma || 0) + e.hiz * 0.35);
     if (e.type === 'oturdu') say(e.kaya ? `Salma kayaya vurdu: ${kt}. ${sert ? 'Hemen aç, ana ıskotaları boşla!' : 'Geldiğin yöne dön.'}` : e.dumen ? 'Dümen palası dibe değdi: su çok sığ.' : e.bas ? 'Baş bodoslama kıyıya dayandı.' : 'Karaya oturdun: salma kumda. Yelkeni boşla, geldiğin yöne dön; tekne yatınca salma yükselir.', 'warn', 5);
     else if (e.ne === 'tekne') say(sert ? `Çatışma! ${e.ad} ile ${kt} hızla çarpıştın.` : `${e.ad} ile borda bordaya değdin.`, 'warn', 5);
     else if (e.ne === 'gemi') say(`${e.ad[0].toLocaleUpperCase('tr') + e.ad.slice(1)} ile çatıştın: ${kt}! Hemen uzaklaş.`, 'warn', 6);
@@ -331,6 +333,7 @@ async function boot(saved) {
     // eğitim hep 7,6 m'lik teknede yapılır (adımların hız ve yatma eşikleri ona göre); kayıttan dönüşte kayıttaki tekne
     let ekipDumen = false; G.pilot = null; s.motor.on = false; s.motor.gaz = s.motor.n = 0; G.carpSay = { vurma: 0, oturma: 0 };
     applyBoat(mode === 'egitim' ? 'b76' : resume ? resume.boat || 'b76' : G.set.boat);
+    G.bagla.sifirla(); if (G.aksiyon && G.aksiyon.bagla) G.aksiyon = null;
     jumpTo(HOME[0], HOME[1]); G.track.length = 0; G.dest = null; trackT = 0; saveT = 20;
     if (mode !== 'canli') G.canli.kapat(); if (resume) { if (mode === 'canli') G.canli.basla(); restoreVoyage(resume); }
     else if (mode === 'seyir' || mode === 'canli') {
@@ -343,8 +346,8 @@ async function boot(saved) {
       }
       s.autoMain = false; s.events.length = 0;
     }
-    else if (mode === 'gorev') {      // Zea iç havuzu: yelkenler inik, motor boşta çalışıyor, halatlar alınmış
-      presetMoored(s); s.moored = false; jumpTo(BASLA.x, BASLA.z); s.psi = BASLA.psi; s.u = s.v = s.om = s.phi = s.dphi = 0; G.cam.heading = s.psi; s.autoJib = s.autoTune = true; s.autoMain = false; ekipDumen = true; s.motor.on = true; s.motor.gaz = 0;
+    else if (mode === 'gorev') {      // Zea Marina: kıçtan kara bağlı, yelkenler inik, motor boşta çalışıyor
+      presetMoored(s); s.moored = false; G.bagla.yerlestir('Zea'); G.cam.heading = s.psi; s.autoJib = s.autoTune = true; s.autoMain = false; ekipDumen = true; s.motor.on = true; s.motor.gaz = 0;
     }
     else { placeMoored(); s.autoJib = false; s.autoTune = false; s.autoMain = false; }
     if (mode === 'gorev') G.gorev.basla(resume && resume.gorev); else G.gorev.kapat(); document.body.classList.toggle('motor', s.motor.on);
@@ -358,7 +361,7 @@ async function boot(saved) {
     if (resume) say('Kaldığın yerden devam: ' + whereText(), 'info', 5);
     else if (mode === 'canli') G.canli.selam();
     else if (mode === 'seyir') { say('Seyir başladı. Ana ıskotalar ve dümen sende; dümeni bırakınca ekip rotayı tutar.', 'info', 5); say('Halat şeridini aşağı çek: kas. Yukarı kaydır: boşla. Adına dokun: ne işe yaradığını oku.', 'info', 4.5); }
-    else if (mode === 'gorev') { say('Zea Marina, saat 10.00. Motor çalışıyor, halatlar alındı. Yolun Hydra, 37 mil.', 'info', 6); }
+    else if (mode === 'gorev') { say('Zea Marina, saat 08.45. Yol Hydra: Egina ve Poros\'ta duracağız, 47 mil.', 'info', 6); say('Su üçte bir, yakıt yarım, dolap boş. Eksikleri Egina\'dan alacağız.', 'crew', 5); }
     else if (mode === 'tam') { say('Tekne şamandırada. Yelkenleri bas ve ayrıl.', 'info', 3.5); say('Halat şeridini aşağı çek: al. Yukarı kaydır: boşla. Adına dokun: ne işe yaradığını oku.', 'info', 4.5); }
     store('mode', mode);
   };
@@ -373,7 +376,7 @@ async function boot(saved) {
     const L = {}; for (const k of LKEYS) L[k] = +s.L[k].toFixed(4);
     store('voyage', { v: 1, at: Date.now(), mode: G.mode, boat: G.boat, x: Math.round(s.x + org.x), z: Math.round(s.z + org.z), psi: +s.psi.toFixed(4), u: +s.u.toFixed(3), L,
       moored: s.moored, tack: s.tackSide, bal: { hazir: s.bal.hazir, gon: s.bal.gon, yan: s.bal.yan, dolu: +s.bal.dolu.toFixed(2), disari: +s.bal.disari.toFixed(2) }, autoBal: s.autoBal, gonder: s.gonder, ayi: s.ayi, onYan: s.prevYan, onAci: +s.prevAci.toFixed(1), autoJib: s.autoJib, autoTune: s.autoTune, autoMain: s.autoMain, autoDumen: s.autoDumen, simT: Math.round(G.simT), dest: G.dest ? G.dest.ad : null,
-      gorev: G.gorev.kaydet(), motor: { on: s.motor.on, gaz: +s.motor.gaz.toFixed(2) },
+      gorev: G.gorev.kaydet(), bagla: G.bagla.kaydet(), motor: { on: s.motor.on, gaz: +s.motor.gaz.toFixed(2) },
       set: { weather: G.set.weather, time: G.set.time, windKn: G.set.windKn, windDir: G.set.windDir }, where: whereText(),
       track: G.track.filter((p, i) => i % Math.max(1, Math.ceil(G.track.length / 300)) === 0) });
   }
@@ -393,7 +396,7 @@ async function boot(saved) {
     jumpTo(v.x, v.z); s.psi = v.psi || 0; s.u = v.u || 0; s.v = 0; s.om = 0; G.cam.heading = s.psi;
     if (v.moored && Math.hypot(s.x - WORLD.mooring[0], s.z - WORLD.mooring[1]) < 12) { presetMoored(s); for (const k of LKEYS) if (isFinite(v.L && v.L[k])) s.L[k] = v.L[k]; s.moorX = WORLD.mooring[0]; s.moorZ = WORLD.mooring[1]; }
     G.simT = v.simT || 0; G.track = Array.isArray(v.track) ? v.track.slice(0, 400) : [];
-    G.dest = v.dest ? geo.place(v.dest) : null; if (v.motor) { s.motor.on = !!v.motor.on; s.motor.gaz = v.motor.gaz || 0; }
+    G.dest = v.dest ? geo.place(v.dest) : null; if (v.motor) { s.motor.on = !!v.motor.on; s.motor.gaz = v.motor.gaz || 0; } if (v.bagla && G.bagla.YERLER[v.bagla.yer]) { G.bagla.yerlestir(v.bagla.yer); s.motor.gaz = 0; G.cam.heading = s.psi; }
     elsiz(() => { for (let i = 0; i < 360; i++) stepBoat(s, physEnv, H, G.simT); });
     s.events.length = 0;
   }
@@ -425,9 +428,14 @@ async function boot(saved) {
     haulLine(s, key, amt); audio.rope(Math.abs(amt), s.load[k]);
   };
   G.emir = (key, d) => { if (birlikte(key)) key = s.mainKey; devral(key); G.sonRed = null; return emirVer(s, key, d); };
+  // içkili ya da bitkin ekip: yeni kasılan halat elden kayar, bir kulaç kaçar, yeniden alınır (görevde; js/kumanya.js)
+  const KAYAN = { mainP: 0.16, mainS: 0.16, jibP: 0.24, jibS: 0.24, halyard: 0.10, balP: 0.2, balS: 0.2, vang: 0.3 }; let kaydiT = -99;
+  function elKayar(key) {
+    const g = G.gorev; if (!g || !g.aktif || !KAYAN[key] || G.t - kaydiT < 25 || Math.random() > g.K.kayar() || Math.abs(s.load[key] || 0) < 0.05) return; kaydiT = G.t; const P1 = LINE_DEF[key].pull, k = KAYAN[key], h = s.L[key]; s.L[key] = clamp(h - P1 * k, 0, 1); if (Math.abs(s.L[key] - h) < 0.03) return; audio.event('kos'); emirVer(s, key, k); say(`${ekip ? ekip.gem.kimde(key) || 'Ekip' : 'Ekip'}: Elimden kaydı! Yeniden alıyorum.`, 'warn', 3.5);
+  }
   function emirler(dt) {
     s.cift = !!birlikte('mainSheet'); const once = {}; for (const k in s.emir) once[k] = s.L[k];
-    for (const b of emirAdim(s, dt, G.moral)) if (!b.ok && s.engel && s.engel.key === b.key) { G.sonRed = { key: b.key, yeni: true }; if (!tutorial.active || s.engel.coz) say(`${ekip ? ekip.gem.kimde(b.key) || 'Ekip' : 'Ekip'}: ${s.engel.m}`, 'crew', 4); }
+    for (const b of emirAdim(s, dt, G.moral)) if (b.ok) { if (b.yon > 0) elKayar(b.key); } else if (s.engel && s.engel.key === b.key) { G.sonRed = { key: b.key, yeni: true }; if (!tutorial.active || s.engel.coz) say(`${ekip ? ekip.gem.kimde(b.key) || 'Ekip' : 'Ekip'}: ${s.engel.m}`, 'crew', 4); }
     for (const k in once) { const q = Math.abs(s.L[k] - once[k]); if (q > 1e-5) { audio.rope(q, s.load[k]); if ((k === 'mainP' || k === 'mainS') && birlikte(k)) s.L.mainP = s.L.mainS = s.L[k]; } }
   }
   G.setRudder = (v) => { s.rudderCmd = clamp(G.set.tillerMode === 'yeke' ? -v : v, -1, 1); };
@@ -574,7 +582,7 @@ async function boot(saved) {
   }
 
   // ---------------- oyun mantığı ----------------
-  const tutorial = createTutorial(G); G.tutorial = tutorial; G.gorev = createGorev(G); const gemiler = G.gemiler = createGemiler(G, scene); G.canli = createCanli(G); G.saat = () => (G.gorev.aktif ? G.gorev.V.saat : G.canli.aktif ? G.canli.saat() : 10.2 + G.simT / 3600);
+  const tutorial = createTutorial(G); G.tutorial = tutorial; G.gorev = createGorev(G); const gemiler = G.gemiler = createGemiler(G, scene); G.canli = createCanli(G); G.audioEv = (a, b) => audio.event(a, b); G.bagla = createBagla(G); G.saat = () => (G.gorev.aktif ? G.gorev.V.saat % 24 : G.canli.aktif ? G.canli.saat() : 10.2 + G.simT / 3600);
   const v3 = new THREE.Vector3(), v3b = new THREE.Vector3(), boatMat = new THREE.Matrix4(), camTarget = new THREE.Vector3(), camPos = new THREE.Vector3(0, 6, 20);
   const ipucT = { ayi: 0, ana: 0 }; let balonIlk = null;
   let acc = 0, iblTimer = 99, iblKey = '', lastEl = 0, groundT = 0;
@@ -614,9 +622,9 @@ async function boot(saved) {
   }
   function simulate(dt) {
     acc += dt; let n = 0; s.hazirol = hazirOl(); emirler(dt); rkAdim(dt);
-    while (acc >= H && n < 12) { pilotStep(); stepBoat(s, physEnv, H, G.simT); carp.adim(H, world.ai, yuzen); G.simT += H; acc -= H; n++; }
+    while (acc >= H && n < 12) { pilotStep(); stepBoat(s, physEnv, H, G.simT); carp.adim(H, world.ai, yuzen); if (G.bagla.etkin) G.bagla.fizik(H); G.simT += H; acc -= H; n++; }
     if (n === 12) acc = 0;
-    world.seyir(dt, { dir: wind.dir + wind.shift, speed: wind.speed }, s); G.gorev.adim(dt); G.canli.adim(dt); { const A = benA(); gemiler.guncelle(G.saat(), { x: s.x + org.x, z: s.z + org.z, psi: A.psi, v: A.v }, dt); gemiDalgasi(dt); }
+    world.seyir(dt, { dir: wind.dir + wind.shift, speed: wind.speed }, s); G.gorev.adim(dt); G.canli.adim(dt); G.bagla.adim(dt); { const A = benA(); gemiler.guncelle(G.saat(), { x: s.x + org.x, z: s.z + org.z, psi: A.psi, v: A.v }, dt); gemiDalgasi(dt); }
     for (let i = 0; i < tasks.length; i++) if (tasks[i](dt)) { tasks.splice(i, 1); i--; } if (!tasks.length) for (const k in s.tutulan) { s.tutulan = {}; break; }
     // rüzgâr salınımı ve sağanak alanının sürüklenmesi
     wind.shift = (7 * Math.sin(G.simT / 47) + 4 * Math.sin(G.simT / 19 + 1.3)) * DEG;
@@ -657,7 +665,7 @@ async function boot(saved) {
         s.x += gx / gl * push; s.z += gz / gl * push; s.u = s.v = 0;
       } else if (sdc < 400) {
         const dep = Math.min(geo.depth(ax, az), geo.depth(ax + fxh * 3.4, az + fzh * 3.4), geo.depth(ax - fxh * 3.2, az - fzh * 3.2));
-        if (dep < draft + 2.2 && dep > draft && !s.moored && G.t - shoalT > 9 && s.sog > 0.5) { say('Sığ su: derinlik ' + dep.toFixed(1).replace('.', ',') + ' m', 'warn', 3); shoalT = G.t; }
+        if (dep < draft + (G.bagla.etkin ? 0.45 : 2.2) && dep > draft && !s.moored && G.t - shoalT > 9 && s.sog > 0.5) { say('Sığ su: derinlik ' + dep.toFixed(1).replace('.', ',') + ' m', 'warn', 3); shoalT = G.t; }
       }
       // harita kenarı
       if (!geo.inside(ax, az, 1200)) {
@@ -674,7 +682,7 @@ async function boot(saved) {
     // rota
     const c = G.course;
     if (tutorial.active) { c.running = false; c.idx = 0; }          // derste şamandıra rotası ve süre tutulmaz
-    else if (!s.moored && !c.running && c.idx === 0 && s.sog > 0.8 && G.mode !== 'canli') { c.running = true; c.t0 = G.simT; }
+    else if (!s.moored && !c.running && c.idx === 0 && s.sog > 0.8 && G.mode !== 'canli' && G.mode !== 'gorev') { c.running = true; c.t0 = G.simT; }
     if (c.running) {
       const m = c.idx < WORLD.marks.length ? WORLD.marks[c.idx] : WORLD.mooring, d = Math.hypot(s.x - m[0], s.z - m[1]);
       if (d < (c.idx < WORLD.marks.length ? 26 : 34)) {
@@ -798,7 +806,7 @@ async function boot(saved) {
     v3.set(0, 0.434 * RIG.mastTop[1], -0.3).applyMatrix4(boatMat); U.uBoatSphere.value.set(v3.x, v3.y, v3.z, Math.max(7.4 * K, 0.62 * BD.spec.mastH + 0.9));
     U.uBoatSpeed.value = Math.abs(s.u);
     if (ekip) { const od = G.cam.focus && !G.demo && G.cam.mode === 'takip' ? rig.anchor(G.cam.focus, ekipOdak) : null; ekipG.benim = !G.demo && !G.freeCam && G.cam.mode === 'dumenci'; ekipG.odak = od ? ekipOdak : null; ekipG.kam = camera.position; ekipG.rig = rig; basNobeti(); ekip.update(s, dt, G.simT, boatMat, ekipG); }
-    rig.update(s, dt, G.simT, boatMat);
+    rig.bag = G.bagla ? G.bagla.ciz() : null; rig.update(s, dt, G.simT, boatMat);
     if (!G.started) world.seyir(dt, { dir: wind.dir + wind.shift, speed: wind.speed }, s);
     world.update(dt, G.simT, waves, { dir: wind.dir + wind.shift, speed: wind.speed }, camera, G.L.night, s);
     if (!G.started) gemiler.guncelle(G.saat(), null, 0); gemiler.ciz(org, camera, G.L.night, dt);

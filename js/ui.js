@@ -39,7 +39,7 @@ const LABELS = [
 const FEATS = [['model', '3D model', 'Kapalıyken tel kafes görünür: bütün geometri kodla üretilir.'], ['tex', 'Prosedürel doku', 'Tik güverte, yelken bezi, halat örgüsü, köpük, bulut: görsel dosyası yok.'],
   ['normal', 'Normal map', 'Su çırpıntısı, güverte kaymazı, halat örgüsü, yelken dikişleri.'], ['pbr', 'PBR', 'Jelkot, alüminyum, paslanmaz, vernikli ahşap; suda Fresnel ve GGX parlaması.'],
   ['inst', 'Instancing', 'Şamandıralar, kayalar, martılar, tekneler, ışıklar: her tür tek çizim.'], ['emissive', 'Emissive', 'Seyir fenerleri, fener lambası, kamara ışığı, gösterge ekranı, bloom.'],
-  ['refl', 'Reflection', 'Suda gök ve tekne yansıması; gövdede ve paslanmazda ortam yansıması.'], ['particles', 'Particle system', 'Pruva serpintisi, yağmur, dalga püskürtüsü, gece yakamoz.'],
+  ['refl', 'Reflection', 'Suda gök ve tekne yansıması; govdeCizde ve paslanmazda ortam yansıması.'], ['particles', 'Particle system', 'Pruva serpintisi, yağmur, dalga püskürtüsü, gece yakamoz.'],
   ['volfog', 'Volumetric fog', 'Hacim içinde yürütülen sis; güneş, fener ve seyir fenerleri sisi aydınlatır.'], ['rt', 'Ray tracing', 'Sudaki tekne yansıması, gölgeler, su altı karinası ve sis hüzmeleri ışın izlenir.'],
   ['pt', 'Seken ışık (path tracing)', 'Yelkenden güverteye ve bordaya seken ışık. Oyunda kapalı formülle hesaplanır (karıncasız); fotoğraf kipinde rastgele ışınlarla, kare kare birikerek.'], ['taa', 'Zamansal yeniden oluşturma', 'Düşük çözünürlükte çizilir, kareler biriktirilerek tam çözünürlüğe çıkar (DLSS mantığı).']];
 
@@ -307,7 +307,7 @@ export function initUI(G) {
   // tekne: açılışta ve menüde on tekne (boats.js). Seçilen tekne hemen kurulur; seyirde bulunduğu yerde o tekneyle sürer.
   const boatTxt = () => {
     const d = G.boatSpec(G.set.boat), r = d.real, sp = d.spec, f = (v, n = 1) => v.toFixed(n).replace('.', ',');
-    const t = `${sp.ad} · ${f(r.boy)} m ${sp.tip}\nEn ${f(r.en, 2)} m · su çekimi ${f(r.suCekimi, 2)} m · ${r.deplasman >= 1000 ? f(r.deplasman / 1000) + ' t' : r.deplasman + ' kg'} · yelken ${Math.round(r.yelken)} m² · direk ${f(r.direk)} m · gövde hızı ${f(r.govdeHizi)} kn\n${sp.oz} ${sp.not}`;
+    const t = `${sp.ad} · ${f(r.boy)} m ${sp.tip}\nEn ${f(r.en, 2)} m · su çekimi ${f(r.suCekimi, 2)} m · ${r.deplasman >= 1000 ? f(r.deplasman / 1000) + ' t' : r.deplasman + ' kg'} · yelken ${Math.round(r.yelken)} m² · direk ${f(r.direk)} m · govdeCiz hızı ${f(r.govdeHizi)} kn\n${sp.oz} ${sp.not}`;
     $('c-boat-txt').style.whiteSpace = 'pre-line'; $('c-boat-txt').textContent = t + '\nEğitim hep 7,6 m\'lik MELTEM ile yapılır.';
     // açılış ekranı: ad ve tür büyük, altında ölçüler ve teknenin huyu
     $('st-boat-ad').textContent = sp.ad; $('st-boat-name').textContent = f(r.boy) + ' m ' + sp.tip;
@@ -397,6 +397,7 @@ export function initUI(G) {
   gkol.addEventListener('pointerdown', (e) => { mAktif = true; gkol.setPointerCapture(e.pointerId); mSet(e); e.preventDefault(); }); gkol.addEventListener('pointermove', (e) => { if (mAktif) mSet(e); }); for (const n of ['pointerup', 'pointercancel']) gkol.addEventListener(n, () => { mAktif = false; });
   gkol.addEventListener('keydown', (e) => { if (e.key === 'ArrowUp' || e.key === 'ArrowDown') { G.motor.gaz(clamp(s.motor.gaz + (e.key === 'ArrowUp' ? 0.1 : -0.1), -1, 1)); e.preventDefault(); e.stopPropagation(); } });
   $('mt-dur').addEventListener('click', () => G.motor.durdur()); $('cr-motor').addEventListener('click', () => { if (s.motor.on) G.motor.durdur(); else G.motor.calistir(); openSheet(''); });
+  $('cr-demir').addEventListener('click', () => { openSheet(''); const B = G.bagla, d = B.V.demir; if (B.V.asama === 'bagli') B.coz(); else if (d) B.demirAl(); else if (s.moored) G.say('Şamandıraya bağlıyız: demire gerek yok.', 'crew', 3); else if (s.areaMain > 3 || s.areaJib > 3 || s.bal.disari > 0.02) G.say('Önce yelkenler insin: demir yelkensiz atılır.', 'crew', 3.5); else B.demirAt(); });
   G.motorCiz = () => { if (!s.motor.on) return; mCiz(); const n = s.motor.n, y = Math.round(Math.abs(n) * 100); setTxt($('mt-d'), n > 0.03 ? 'İleri %' + y : n < -0.03 ? 'Tornistan %' + y : 'Boşta'); setTxt($('mt-rpm'), Math.round((850 + 2150 * Math.abs(n)) / 50) * 50 + ' d/dk'); };
   const chart = initChart(G), navEl = $('navline');
   G.chart = chart;
@@ -431,12 +432,15 @@ export function initUI(G) {
     c.fillText(Math.round(Math.abs(s.awa) / DEG) + '°', cx, cy + 78);
   }
   // küçük harita: teknenin 1,5 km çevresi (gerçek kıyı), rota şamandıraları, hedef yönü. Dokununca büyük harita açılır.
+  let mSc = 3000;      // haritanın gösterdiği genişlik (m): limanda plan görünüşüne iner
   function drawMini() {
-    const c = mini, S = 184, sc = S / 3000, cx = S / 2, cy = S / 2, org = G.org, ax = s.x + org.x, az = s.z + org.z;
+    const B = G.bagla, lim = B && B.etkin && B.V.yer && B.V.asama !== 'demirde', hed = lim ? clamp((B.V.q ? B.V.q.uz : 100) * 2.6, 90, 700) : 3000; mSc += (hed - mSc) * 0.22; if (Math.abs(hed - mSc) > 900) mSc = hed;
+    const c = mini, S = 184, sc = S / mSc, cx = S / 2, cy = S / 2, org = G.org, ax = s.x + org.x, az = s.z + org.z;
     c.clearRect(0, 0, S, S);
     const X = (x) => cx + (x - s.x) * sc, Y = (z) => cy + (z - s.z) * sc;
     c.fillStyle = 'rgba(160,150,120,0.9)';
-    chart.landPath(c, (x) => cx + (x - ax) * sc, (z) => cy + (z - az) * sc, ax - 1700, az - 1700, ax + 1700, az + 1700); c.fill('evenodd');
+    chart.landPath(c, (x) => cx + (x - ax) * sc, (z) => cy + (z - az) * sc, ax - 1700, az - 1700, ax + 1700, az + 1700); c.fill('evenodd'); chart.duvar(c, (x) => cx + (x - ax) * sc, (z) => cy + (z - az) * sc, sc, 'rgba(178,168,138,0.95)', ax, az, mSc);
+    if (mSc < 900) { limanPlani(c, sc, cx, cy, ax, az, S); return; }
     const nav = G.nav();
     if (nav) { c.strokeStyle = '#ff6a2a'; c.lineWidth = 2.5; c.setLineDash([7, 6]); c.beginPath(); c.moveTo(cx, cy); c.lineTo(cx + Math.sin(nav.brg) * S, cy - Math.cos(nav.brg) * S); c.stroke(); c.setLineDash([]); }
     G.WORLD.marks.forEach((m, i) => { const next = G.course.idx === i; c.fillStyle = '#ff6a2a'; c.beginPath(); c.arc(X(m[0]), Y(m[1]), next ? 6 : 4, 0, 6.2832); c.fill(); if (next) { c.strokeStyle = '#f3efe5'; c.lineWidth = 2; c.beginPath(); c.arc(X(m[0]), Y(m[1]), 10, 0, 6.2832); c.stroke(); } });
@@ -445,6 +449,18 @@ export function initUI(G) {
     c.save(); c.translate(cx, cy); c.rotate(s.psi); c.fillStyle = '#f3efe5'; c.beginPath(); c.moveTo(0, -11); c.lineTo(6, 8); c.lineTo(-6, 8); c.fill(); c.restore();
     // rüzgâr oku (estiği yöne doğru)
     c.save(); c.translate(24, 24); c.rotate(s.twd + Math.PI); c.strokeStyle = '#ff6a2a'; c.fillStyle = '#ff6a2a'; c.lineWidth = 3; c.beginPath(); c.moveTo(0, 13); c.lineTo(0, -8); c.stroke(); c.beginPath(); c.moveTo(0, -15); c.lineTo(6, -5); c.lineTo(-6, -5); c.fill(); c.restore();
+  }
+
+  // liman planı: bağlı tekneler, boş yer, demir ve zincir, kendi teknemiz kendi boyunda
+  function limanPlani(c, sc, cx, cy, ax, az, S) {
+    const B = G.bagla, V = B.V, Y = V.yer, X = (x) => cx + (x - ax) * sc, Z = (z) => cy + (z - az) * sc, L = G.BD.spec.boy, en = G.BD.spec.en, tk = G.towns && G.towns.sokak ? G.towns.sokak.yakinTekne(ax, az, mSc * 0.8) : [];
+    const govdeCiz = (w, h) => { c.beginPath(); c.moveTo(0, -h / 2); c.quadraticCurveTo(w * 0.62, -h * 0.10, w * 0.46, h / 2); c.lineTo(-w * 0.46, h / 2); c.quadraticCurveTo(-w * 0.62, -h * 0.10, 0, -h / 2); c.closePath(); };
+    c.fillStyle = 'rgba(243,239,229,0.62)'; for (const t of tk) { c.save(); c.translate(X(t[0]), Z(t[1])); c.rotate(Math.PI - t[4]); govdeCiz(t[2] * sc, t[3] * sc); c.fill(); c.restore(); }
+    if (Y) { const t = [-Y.nz, Y.nx], w = Y.en / 2, d = L + 1.5, P = (o, y) => [X(Y.x + Y.nx * o + t[0] * y), Z(Y.z + Y.nz * o + t[1] * y)]; c.strokeStyle = '#ff6a2a'; c.lineWidth = 2; if (V.asama !== 'bagli') { c.setLineDash([5, 4]); c.beginPath(); for (const [i, q] of [P(0.3, -w), P(d, -w), P(d, w), P(0.3, w)].entries()) if (i) c.lineTo(...q); else c.moveTo(...q); c.stroke(); c.setLineDash([]); } if (Y.zincir) { c.strokeStyle = '#ff8f7a'; c.setLineDash([2, 4]); c.beginPath(); c.moveTo(...P(Y.zincir, -60)); c.lineTo(...P(Y.zincir, 60)); c.stroke(); c.setLineDash([]); } }
+    const C = Math.cos(s.psi), Sn = Math.sin(s.psi); if (V.demir) { const d = V.demir, dx = X(d.x), dz = Z(d.z); c.strokeStyle = 'rgba(243,239,229,0.75)'; c.lineWidth = 1.5; c.beginPath(); c.moveTo(cx + Sn * L * 0.47 * sc, cy - C * L * 0.47 * sc); c.lineTo(dx, dz); c.stroke(); c.lineWidth = 2; c.beginPath(); c.moveTo(dx, dz - 7); c.lineTo(dx, dz + 5); c.moveTo(dx - 5, dz + 1); c.quadraticCurveTo(dx, dz + 9, dx + 5, dz + 1); c.stroke(); }
+    c.strokeStyle = '#f3efe5'; c.lineWidth = 1.5; for (const k of V.kic) if (k.on >= 1) { c.beginPath(); c.moveTo(cx + (Sn * k.a + C * k.b) * sc, cy + (-C * k.a + Sn * k.b) * sc); c.lineTo(X(k.bx), Z(k.bz)); c.stroke(); }
+    c.save(); c.translate(cx, cy); c.rotate(s.psi); c.fillStyle = '#ffffff'; c.strokeStyle = '#06121c'; c.lineWidth = 1.5; govdeCiz(Math.max(5, en * sc), Math.max(13, L * sc)); c.fill(); c.stroke(); c.restore();
+    c.save(); c.translate(24, 24); c.rotate(s.twd + Math.PI); c.strokeStyle = '#ff6a2a'; c.fillStyle = '#ff6a2a'; c.lineWidth = 3; c.beginPath(); c.moveTo(0, 13); c.lineTo(0, -8); c.stroke(); c.beginPath(); c.moveTo(0, -15); c.lineTo(6, -5); c.lineTo(-6, -5); c.fill(); c.restore(); void S;
   }
 
   // ---- bildirimler, eğitim kartı ----
@@ -546,13 +562,13 @@ export function initUI(G) {
       refreshStrips(dt);
       knob.style.transform = `translateX(${(tilV * (til.clientWidth / 2 - 30)).toFixed(1)}px)`;
       const tut = !!G.pilot && !gd && !G.tillerHeld && !s.moored; if (til.classList.contains('tut') !== tut) til.classList.toggle('tut', tut); if (tut) { setTxt(tCrew.firstChild, 'EKİPTE'); setTxt(tCrew.lastChild, G.pilot.psi !== undefined ? 'ROTA ' + String(Math.round((G.pilot.psi / DEG + 360) % 360) % 360).padStart(3, '0') + '°' : Math.round(G.pilot.twa) + '°'); } else if (gd) { setTxt(tCrew.firstChild, 'DÜMEN'); setTxt(tCrew.lastChild, 'EKİPTE'); }
-      G.motorCiz(); setTxt($('cr-motor'), s.motor.on ? 'Motoru durdur' : 'Motoru çalıştır');
+      G.motorCiz(); setTxt($('cr-motor'), s.motor.on ? 'Motoru durdur' : 'Motoru çalıştır'); if (G.bagla) setTxt($('cr-demir'), G.bagla.V.asama === 'bagli' ? 'Halatları çöz' : G.bagla.V.demir ? 'Demir al' : 'Demir at');
       rudEl.style.transform = `translateX(${(s.rudder * (G.set.tillerMode === 'yeke' ? -1 : 1) * (til.clientWidth / 2 - 30)).toFixed(1)}px)`;
       bl.classList.toggle('hl', !!gd && !drawer.classList.contains('show') && (!!gd.drawer || gd.keys.some((k) => !anaSira(k))));
       if (!locked('mainP')) { if (keys.w) G.haul('mainSheet', dt * 0.5); if (keys.s) G.haul('mainSheet', -dt * 0.5); }
       if (G.set.labels || ptr.on) updateLabels(camera, W, H);
       // sıradaki şamandıra işareti
-      const c = G.course, tgt = G.markAt ? (s.moored ? null : G.markAt) : c.running ? (c.idx < G.WORLD.marks.length ? G.WORLD.marks[c.idx] : G.WORLD.mooring) : (!s.moored && G.mode !== 'egitim' && G.mode !== 'canli' ? G.WORLD.marks[0] : null);
+      const c = G.course, tgt = G.markAt ? (s.moored ? null : G.markAt) : c.running ? (c.idx < G.WORLD.marks.length ? G.WORLD.marks[c.idx] : G.WORLD.mooring) : (!s.moored && G.mode !== 'egitim' && G.mode !== 'canli' && G.mode !== 'gorev' ? G.WORLD.marks[0] : null);
       if (tgt && !G.photo) {
         v.set(tgt[0], 3.2, tgt[1]).project(camera);
         let x = v.x, y = v.y; if (v.z > 1) { x = -x; y = -1; }
@@ -574,8 +590,8 @@ export function initUI(G) {
       setTxt(el.spd, (s.sog / KN).toFixed(1)); setTxt(el.hdg, String(Math.round(((s.psi / DEG) % 360 + 360) % 360)).padStart(3, '0'));
       setTxt(el.tws, Math.round(s.tws / KN) + ' kn'); setTxt(el.heel, Math.round(Math.abs(s.phi) / DEG) + '°'); setTxt(el.vmg, (s.vmg / KN).toFixed(1)); setTxt(el.lee, Math.abs(s.leeway / DEG).toFixed(0) + '°');
       const sails = s.areaMain > 0 || s.areaJib > 0;
-      setTxt(el.pos, s.moored ? 'Şamandırada' : (sails ? (s.kelebek ? 'Ayı bacağı' : pointOfSail(s.twa)) : 'Yelkensiz'));
-      setTxt(el.tack, s.moored ? 'pruva rüzgârda' : (sails ? (s.kacma > 0 ? 'kaçıyor: kavança yakın' : s.tackSide < 0 ? 'sancak kontra' : 'iskele kontra') : 'sürükleniyor'));
+      const bg = G.bagla ? G.bagla.V.asama : 'yok', dem = bg === 'demirde' || bg === 'geri' || bg === 'halat'; setTxt(el.pos, s.moored ? 'Şamandırada' : bg === 'bagli' || bg === 'coz' ? 'Rıhtımda' : dem && !s.motor.on ? 'Demirde' : (sails ? (s.kelebek ? 'Ayı bacağı' : pointOfSail(s.twa)) : s.motor.on ? 'Motorla' : 'Yelkensiz'));
+      setTxt(el.tack, s.moored ? 'pruva rüzgârda' : bg === 'bagli' || bg === 'coz' ? 'kıçtan kara bağlı' : dem ? 'demir dışarıda' : (sails ? (s.kacma > 0 ? 'kaçıyor: kavança yakın' : s.tackSide < 0 ? 'sancak kontra' : 'iskele kontra') : s.motor.on ? (s.motor.n < -0.03 ? 'tornistan' : s.motor.n > 0.03 ? 'ileri yol' : 'boşta') : 'sürükleniyor'));
       const tm = trimTxt(s.sheetIdeal - s.L.mainSheet, 0.07, s.areaMain, s.luffMain), tj = s.ort > 0.5 && s.areaJib > 0 ? ['sönük', 'w'] : trimTxt(s.jibIdeal - s.L[s.jibKey], 0.09, s.areaJib, s.luffJib);
       setTxt(el.trM, tm[0]); el.trM.className = tm[1]; const bl2 = s.bal, bu = bl2.disari > 0.02; setTxt(el.trJ, bu ? (bl2.suda ? 'suda' : bl2.dolu < 0.4 ? (s.L.balMandar < 0.9 ? 'basılıyor' : 'sönük') : bl2.kivrim > 0.62 ? 'kıvrıldı: kas' : bl2.fazla > 16 ? 'boşla' : 'iyi') : tj[0]); el.trJ.className = bu ? (bl2.dolu > 0.4 && bl2.kivrim <= 0.62 && bl2.fazla <= 16 ? 'g' : 'w') : tj[1]; setTxt(el.trJ.previousElementSibling, bu ? 'BALON' : 'FLOK');
       // ana yelkenin biçimi: torba derinliği ve burkulma (rüzgârın istediğine yakınsa yeşil)
@@ -585,7 +601,7 @@ export function initUI(G) {
       setTxt(navEl, chart.navLine() || (landQ.matches ? 'Harita' : ''));
       // bağlama düğmesi
       const want = G.aksiyon ? 'ozel' : locked('action') ? '' : s.moored && (s.areaMain > 4 || s.areaJib > 4) ? 'cast' : (G.nearMooring ? 'pick' : '');
-      if (want !== actMode) { actMode = want; act.classList.toggle('show', !!want); act.textContent = want === 'ozel' ? G.aksiyon.ad : want === 'cast' ? 'Baş halatını mola et' : 'Şamandırayı al'; fitLesson(); }
+      if (want !== actMode) { actMode = want; act.classList.toggle('show', !!want); body.classList.toggle('ak', !!want); act.textContent = want === 'ozel' ? G.aksiyon.ad : want === 'cast' ? 'Baş halatını mola et' : 'Şamandırayı al'; fitLesson(); }
       if (sheets.menu.classList.contains('show') && frameN % 30 === 0) refreshMenu();
     },
   };
@@ -596,7 +612,7 @@ export function initUI(G) {
     const v = G.savedVoyage && G.savedVoyage(), home = G.WORLD.mooring, far = v && Math.hypot(v.x - (home[0] + G.org.x), v.z - (home[1] + G.org.z)) > 400;
     if (far) { $('st-resume').hidden = false; $('st-resume-txt').textContent = (v.where || 'Kayıtlı konum') + (v.dest ? ' · hedef ' + v.dest : '') + ' · ' + new Date(v.at).toLocaleString('tr-TR', { day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' }); }
     { const cy = () => { const m = G.canli.ozet(); if (m) $('st-canli-txt').textContent = m; }; cy(); G.canli.indir(false).then(cy); }      // açılışta o anki hava düğmenin altında yazar
-    document.querySelectorAll('#start [data-start]').forEach((b) => { b.disabled = false; }); if (/[?&]gorev/.test(location.search)) $('st-gorev').hidden = false;      // görev bitene kadar yalnız ?gorev ile
+    document.querySelectorAll('#start [data-start]').forEach((b) => { b.disabled = false; }); $('st-gorev').hidden = false; document.querySelector('#start .go').classList.add('dort');
     const ls = G.tutorial.list(), nDone = ls.filter((d) => d.done).length, nx = ls.findIndex((d) => !d.done); $('st-egitim-txt').textContent = `${ls.length} kısa ders: her halat için ayrı, her adımda tek iş.`;
     if (nDone > 0) $('st-egitim-txt').textContent = nx < 0 ? 'Bütün dersler tamam. Baştan başlar; istediğin derse Dersler düğmesinden geçersin.' : `Kaldığın yerden: ${nx + 1}. ders, ${ls[nx].ad}. ${nDone} / ${ls.length} ders tamam.`;
   };

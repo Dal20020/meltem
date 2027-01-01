@@ -214,6 +214,32 @@ Açılıştaki "Canlı" düğmesi oyunu Saronik Körfezi'nin o anına bağlar: A
 - Sert havada ekip yelkeni önceden küçültür (sağanak hesaba katılır); 8 boforda tekne şamandırada, yelkenler inik başlar.
 - Sınama: `?simdi=2027-01-03T13:00:00Z` saati kaydırır; `t_canli.py` sahte hava yanıtıyla altı durumu denetler.
 
+## Görev: Pire – Hydra (`js/gorev.js`, `js/kumanya.js`)
+
+Zea'dan kıçtan kara bağlı başlar, iki uğrak (Egina, Poros), Tselevinia geçidi ve Hydra. 47 mil; oyuncu dümende durduğu kadar gerçek zamanda, "İlerlet" ile vardiyayı ekibe bırakınca harita üstünde 40–360 kat hızlı geçer. Ekip karada, taşlıkta ve karar gereken yerde durup çağırır.
+
+- Adımlar: bağlı → motorla çıkış → yelken → seyir → (geçit kararı) → yelken indirme → liman → demirle ve bağla. Her adım kartta tek işle anlatılır. Rotanın her noktası haritadaki derinlik ve kayalara göre denetlenmiştir (`tools/tests/geo_js.py`).
+- Zaman 20 Temmuz sabahı 08.45'te başlar; güneş, meltem (öğleden sonra sertleşir), dükkân saatleri ve öğünler saate bağlıdır.
+- Kumanya: su, yakıt, buz, ekmek, kahvaltılık, sebze, balık, içki. Depo boyları teknenin boyuna göre. Yola üçte bir su ve bir kahvaltıyla çıkılır; gerisi çarşıdan alınır, taşınır (kişi başı 11 kilo, kaç sefer gerektiği hesaplanır).
+- Ekibin keyfi: susuzluk, açlık, yorgunluk düşürür; soğuk içki, yüzme molası, taverna, tertemiz yanaşma yükseltir. Keyifsiz ekip işi bırakmaz: geç kalkar, en çok üçte bir ağır çeker, söylenir.
+- Alkol: kişi başı promil, saatte 0,15 düşer. Limanda keyif verir; seyirde eller ağırlaşır, 0,45'ten sonra kasılan halat elden kayabilir. Liman polisi kaptana üfletebilir (50 €).
+- Küçük zorluklar: serili ağ, denize düşen şapka, karışan zincir, eski zincire takılan demir, camadan zamanı, geçit ya da dış yol. Cezalar küçüktür: hız 30 €, çizik 40–140 €, dalgıç 60 €.
+- Sonunda altı maddelik karne ve seyir defteri. Her adımda kaydedilir, kapatılıp sürdürülebilir.
+- Fiyat ve ücretler: Aralık 2026 Atina market fiyatları ve seyir forumlarındaki liman notları; balık, buz ve yakıt yaklaşıktır.
+
+## Mendirekler ve limanlar (`js/mendirek.js`)
+
+Uydu haritasının 55 m'lik ızgarasına sığmayan üç gerçek mendirek (Egina kuzey ve güney, Hydra) ve Egina'nın taranmış havuzu tek yerde tanımlıdır; deniz tabanı, dalga siperi, arazi, harita, çarpışma, gövde ağı, taş dökme ve fenerler hep oradan okur. Bağlama yerleri (`YERLER`) açılışta kabartmanın gerçek kıyı çizgisine oturtulur. Kaynak: noonsite, CruisersWiki ve yachtdigest liman notları.
+
+## Demir ve kıçtan kara (`js/bagla.js`)
+
+Akdeniz usulü: usturmaçalar asılır, dört beş boy açıkta demir atılır, tornistanla gerilerken zincir verilir, önce rüzgârüstü sonra rüzgâraltı kıç halatı bağlanır, zincirin boşu alınır. Ayrılırken tersi.
+
+- Zincir gerçek zincir eğrisidir (katenar). Tutuş çapa ağırlığına, dibe, kalomanın derinliğe oranına bağlıdır; kısa kaloma tarar.
+- Kıç halatları yaylı ve sönümlü çeker, itmez; rüzgâr tekneyi gerçekten savurur. On teknenin hepsi 18 knota kadar her yönden bağlanır (`node tools/tests/t_bagla.mjs`).
+- İnsanlar: demir başüstünde, halatlar kıçta verilir; az kişilik teknede aynı kişi önce başa, sonra kıça yürür.
+- Serbest demirleme: Mürettebat sayfasındaki "Demir at" her modda çalışır (yelkenler inikken, zincirin yettiği derinlikte).
+
 ## Geliştirme
 
 1. Dosyaları değiştir.
@@ -252,4 +278,9 @@ MELTEM_ROOT="$(pwd)" python3 tools/tests/t_worker.py    # canlı döngüde dalga
 MELTEM_ROOT="$(pwd)" python3 tools/tests/t_foam.py 18   # verilen rüzgârda köpük haritasının örtü oranı
 node tools/tests/t_wake.mjs                             # iz dalgaları: Kelvin izine uyum (t_wakeR.mjs: dalga direnci)
 MELTEM_ROOT="$(pwd)" python3 tools/tests/t_wakeview.py 3.0 3   # sabit hızla giden teknenin izi (üçüncü parametre '?wake=5': izi büyütüp göster)
+MELTEM_ROOT="$(pwd)" python3 tools/tests/t_gorev2.py resim   # görev baştan sona, otomatik oyuncu (öbür tekne için: t_gorev2.py b116)
+MELTEM_ROOT="$(pwd)" python3 tools/tests/t_gorev3.py resim   # görevin yan yolları: kayıt ve devam, liman atlama, yakıtsız motor, içki, öbür tekneler
+MELTEM_ROOT="$(pwd)" python3 tools/tests/t_demir.py b76 12   # serbest demirleme
+MELTEM_ROOT="$(pwd)" python3 tools/tests/t_mendirek.py ETİKET egina_hava,hydra_yer   # liman görüntüleri
+MELTEM_ROOT="$(pwd)" python3 tools/tests/t_denet.py ETİKET ogle,gurup,gece,hydra   # görüntü denetimi: göstergesiz, tam çözünürlük
 ```

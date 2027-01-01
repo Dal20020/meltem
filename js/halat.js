@@ -172,7 +172,7 @@ export function emirAdim(s, dt, moral = 1) {
   const bit = [], tepki = 0.35 + 1.6 * (1 - moral);
   for (const key in s.emir) {
     const e = s.emir[key], P1 = LINE_DEF[key].pull, d = (e.h - s.L[key]) * P1; e.yas += dt; e.son += dt; if (e.son > 0.12) e.el = 0; e.yon = Math.sign(d) || e.yon;
-    if (Math.abs(d) < 0.006) { if (!e.el) { delete s.emir[key]; bit.push({ key, ok: true }); } else if (elVar(s, key)) iste(s, key, e.yon); continue; }
+    if (Math.abs(d) < 0.006) { if (!e.el) { delete s.emir[key]; bit.push({ key, ok: true, yon: e.yon }); } else if (elVar(s, key)) iste(s, key, e.yon); continue; }
     if (e.yas < tepki) continue; iste(s, key, d); if (!elVar(s, key)) { e.vardi = 0; continue; } e.vardi += dt; if (e.vardi < (s.elde ? KILIT[key] || 0.5 : 0)) continue;      // kilidi açar, halatı kavrar
     const v = elHizi(s, key, d, moral), once = s.L[key]; haulLine(s, s.cift && (key === 'mainP' || key === 'mainS') ? 'mainSheet' : key, Math.sign(d) * Math.min(v * dt, Math.abs(d) + 0.0005), 1);      // s.cift: derste iki ana ıskota birlikte
     if ((e.h - s.L[key]) * P1 * d < 0) s.L[key] = e.h;      // hedefi geçmez

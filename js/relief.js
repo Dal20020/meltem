@@ -185,7 +185,7 @@ export function makeRelief(geo) {
       const l = (sd + 50) / Math.max(Math.hypot(sx, sy), 1e-3); geoC(x - sx * l, z - sy * l); steep += (ss(0.10, 0.48, Math.hypot(C[2], C[3])) - steep) * am;
       const n1 = gradN(x / 104, z / 104, 1), n2 = gradN(x / 41, z / 41, 2), n3 = gradN(x / 15.3, z / 15.3, 3); sd += (n1 * 18 + (Math.abs(n1) * 3.2 - 0.62) * 22 + n2 * 10 + (Math.abs(n2) * 3.2 - 0.62) * 13 + n3 * 4 + (Math.abs(n3) * 3.2 - 0.62) * 5 + gradN(x / 5.3, z / 5.3, 4) * 2.4) * am * (0.30 + 0.70 * steep);
     }
-    kk[0] = -60; kk[1] = sd; K.ekle(x, z, 1.7, kk); o[0] = sd; o[1] = steep; o[2] = urb; if (kk[1] < sd) { o[0] = K.son.tepe < -0.3 ? 99 : kk[1]; o[1] = 0.9; } return o;      // batık kayanın üstüne taş konmaz: su yüzüne çıkardı
+    kk[0] = -60; kk[1] = sd; K.ekle(x, z, 1.7, kk); o[0] = sd; o[1] = steep; o[2] = urb; if (kk[1] < sd) { o[0] = K.son.men ? (K.son.dis ? kk[1] : 99) : K.son.tepe < -0.3 ? 99 : kk[1]; o[1] = K.son.men ? 0.72 : 0.9; o[3] = 0; if (K.son.men) { o[2] = 0; o[3] = K.son.dis ? 1 : 0; } } else o[3] = 0; return o;      // batık kayanın üstüne taş konmaz: su yüzüne çıkardı
   };
   return relief;
   function relief(x, z, T = 1.708984375) { arazi(x, z, T); return K.ekle(x, z, T, out); }

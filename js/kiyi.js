@@ -4,6 +4,7 @@
 import { THREE, pick } from './lib.js';
 import { OCC_SHADOW, CLOUD_SHADOW } from './prims.js';
 import { LAND_GLSL } from './relief.js';
+import { mendirekUz } from './mendirek.js';
 
 const R = 700, MAXI = 2600;
 
@@ -60,7 +61,7 @@ export function createShore(geo, scene, shapes) {
     const A = new THREE.InstancedBufferAttribute(new Float32Array(MAXI * 4), 4), B = new THREE.InstancedBufferAttribute(new Float32Array(MAXI * 4), 4); A.setUsage(THREE.DynamicDrawUsage); B.setUsage(THREE.DynamicDrawUsage); g.setAttribute('iA', A); g.setAttribute('iB', B); g.instanceCount = 0;
     const m = new THREE.Mesh(g, mat); m.frustumCulled = false; m.renderOrder = 405; group.add(m); L.push({ m, A, B, n: 0, a: new Float32Array(MAXI * 4), b: new Float32Array(MAXI * 4) });
   }
-  let cx = 1e12, cz = 1e12, ox = 0, oz = 0, job = null, total = 0; const o = [0, 0, 0], cell = geo.cell, SUB = 22, st = cell / SUB;
+  let cx = 1e12, cz = 1e12, ox = 0, oz = 0, job = null, total = 0; const o = [0, 0, 0, 0], cell = geo.cell, SUB = 22, st = cell / SUB;
   function start(x, z) {
     cx = x; cz = z; const q = [], i0 = Math.floor((x - R - geo.x0) / cell), i1 = Math.floor((x + R - geo.x0) / cell), j0 = Math.floor((z - R - geo.z0) / cell), j1 = Math.floor((z + R - geo.z0) / cell);
     for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) { const X = geo.x0 + (i + 0.5) * cell, Z = geo.z0 + (j + 0.5) * cell; if (Math.hypot(X - x, Z - z) < R + 40 && geo.tehlike(X, Z) < 105 && (geo.sd(X, Z) > -105 || Math.hypot(X - x, Z - z) < 430)) q.push([i, j]); }
@@ -77,11 +78,14 @@ export function createShore(geo, scene, shapes) {
       k.a[n] = x - job.ox; k.a[n + 1] = z - job.oz; k.a[n + 2] = S; k.a[n + 3] = hash2(gx, gz, 228) * 6.2832; k.b[n] = 0.45 + 0.45 * hash2(gx, gz, 229); k.b[n + 1] = (hash2(gx, gz, 230) - 0.5) * 0.6; k.b[n + 2] = 0.10 + 0.40 * hash2(gx, gz, 231); k.b[n + 3] = hash2(gx, gz, 232);
     }
   }
+  // taş dökme: birbirine yaslanmış iri bloklar, su altından duvarın dibine kadar aralıksız
+  function tasDok(x, z, sd, gx, gz) { if (sd > 2.6 || sd < -5.4) return; const S = 0.95 + 0.75 * hash2(gx, gz, 241), k = L[Math.floor(hash2(gx, gz, 242) * 0.999 * NS)]; if (k.n >= MAXI) return; const n = k.n++ * 4; k.a[n] = x - job.ox; k.a[n + 1] = z - job.oz; k.a[n + 2] = S; k.a[n + 3] = hash2(gx, gz, 243) * 6.2832; k.b[n] = 0.62 + 0.38 * hash2(gx, gz, 244); k.b[n + 1] = (hash2(gx, gz, 245) - 0.5) * 1.1; k.b[n + 2] = 0.12 + 0.22 * hash2(gx, gz, 246); k.b[n + 3] = hash2(gx, gz, 247); }
   function scan(i, j) {
     if (geo.sd(geo.x0 + (i + 0.5) * cell, geo.z0 + (j + 0.5) * cell) < -30) inland(i, j);
     if (geo.sd(geo.x0 + (i + 0.5) * cell, geo.z0 + (j + 0.5) * cell) < -105) return;
+    const duvarda = mendirekUz(geo.x0 + (i + 0.5) * cell, geo.z0 + (j + 0.5) * cell, 120) < 60;
     for (let b = 0; b < SUB; b++) for (let a = 0; a < SUB; a++) {
-      const gx = i * SUB + a, gz = j * SUB + b, u = hash2(gx, gz, 201); if (u > 0.60) continue; const x = geo.x0 + (gx + hash2(gx, gz, 202)) * st, z = geo.z0 + (gz + hash2(gx, gz, 203)) * st; geo.relief.kiyi(x, z, o); const sd = o[0]; if (sd > 11 || sd < -9 || o[2] > 0.10) continue;
+      const gx = i * SUB + a, gz = j * SUB + b, u = hash2(gx, gz, 201); if (u > 0.60 && !duvarda) continue; const x = geo.x0 + (gx + hash2(gx, gz, 202)) * st, z = geo.z0 + (gz + hash2(gx, gz, 203)) * st; geo.relief.kiyi(x, z, o); const sd = o[0]; if (sd > 11 || sd < -9 || o[2] > 0.10 || (u > 0.60 && !o[3])) continue; if (o[3]) { tasDok(x, z, sd, gx, gz); continue; }
       const kum = 1 - o[1], cl = hash2(Math.floor(x / 23), Math.floor(z / 23), 204), w = sd > 0 ? Math.exp(-sd / (2.2 + 3 * o[1])) : Math.exp(sd / (2.0 + 2.6 * o[1])), p = w * (0.10 + 0.62 * o[1]) * (0.35 + 1.1 * cl) * (1 - 0.55 * kum); if (u > p) continue;
       const g = hash2(gx, gz, 205), big = Math.pow(g, 2.6), S = (0.35 + (1.0 + 2.3 * o[1]) * big) * (sd > 4 ? 0.8 + sd * 0.05 : 1), k = L[Math.floor(hash2(gx, gz, 206) * 0.999 * NS)]; if (k.n >= MAXI) continue; const n = k.n++ * 4;
       k.a[n] = x - job.ox; k.a[n + 1] = z - job.oz; k.a[n + 2] = S; k.a[n + 3] = hash2(gx, gz, 207) * 6.2832; k.b[n] = 0.55 + 0.45 * hash2(gx, gz, 208); k.b[n + 1] = (hash2(gx, gz, 209) - 0.5) * 0.7; k.b[n + 2] = sd > 1 ? -0.10 + 0.25 * hash2(gx, gz, 210) : 0.05 + 0.40 * hash2(gx, gz, 210); k.b[n + 3] = hash2(gx, gz, 211);

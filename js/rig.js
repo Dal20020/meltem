@@ -169,7 +169,7 @@ export function createRig(model, scene) {
     dirMandar: new Rope(root, M.rope.halyard, 0.005, 5),      // mandarın direkten çıkıp direk dibine inen dış parçası: ekip burada asılır
     balanc: new Rope(root, M.rope.back, 0.0035, 12),      // balançina: direk tepesinden bumba cundasına
     furl: new Rope(root, M.rope.furl, 0.004, 12), trav: new Rope(root, M.rope.trav, 0.004, 4),
-    moor: new Rope(scene, M.rope.plain, 0.009, 12),
+    moor: new Rope(scene, M.rope.plain, 0.009, 12), kicH: [new Rope(scene, M.rope.plain, 0.010, 12), new Rope(scene, M.rope.plain, 0.010, 12)], zinc: new Rope(scene, M.steel, 0.011, 14),
   };
   const araba = !!model.d.spec.araba, car = new THREE.Mesh(geo.box, M.black); car.scale.set(0.11, 0.05, 0.07); car.visible = araba; root.add(car); R.trav.mesh.visible = araba;
   // gönder: bir ucu direkte, öbür ucu ön yelkenin ıskota yakasında
@@ -178,6 +178,12 @@ export function createRig(model, scene) {
   const blockGeo = new THREE.CylinderGeometry(0.03, 0.03, 0.022, 12); blockGeo.rotateZ(Math.PI / 2);
   const blocks = new THREE.InstancedMesh(blockGeo, M.steel, 12); blocks.frustumCulled = false; root.add(blocks);
   const dm = new THREE.Object3D();
+  // usturmaçalar: her bordada üç tane, küpeşteden ince halatla sarkar; yalnız limanda asılır
+  const usG = new THREE.CapsuleGeometry(0.115, 0.52, 5, 12), usM = new THREE.MeshStandardMaterial({ color: 0xdedbd2, roughness: 0.52, metalness: 0 }), ustur = new THREE.InstancedMesh(usG, usM, 6), usIp = new THREE.InstancedMesh(geo.cyl6, M.wire, 6); ustur.frustumCulled = usIp.frustumCulled = false; ustur.visible = usIp.visible = false; root.add(ustur, usIp);
+  function usturmaca(k) {      // k: 0 içeride .. 1 asılı
+    const on = k > 0.02; ustur.visible = usIp.visible = on; if (!on) return; const r = 1 / Math.max(kx, 0.5); let i = 0; for (const yan of [1, -1]) for (const q of [0.24, 0.45, 0.66]) { const e = clamp(k * 3 - (0.66 - q) * 4, 0, 1), x = yan * (halfBeam(q) + 0.10 * r), y1 = sheerY(q) + 0.10, y0 = y1 - (0.52 + 0.10) * e - 0.10, z = zOfS(q); dm.position.set(x, y0, z); dm.rotation.set(0, 0, 0); dm.scale.set(1 / kx, 1 / ky, 1 / kz).multiplyScalar(e * Math.cbrt(kx * ky * kz) * 0.95 + 1e-4); dm.updateMatrix(); ustur.setMatrixAt(i, dm.matrix); dm.position.set(x - yan * 0.03, (y0 + y1) / 2 + 0.16, z); dm.scale.set(0.006, Math.max(0.01, y1 - y0 - 0.2), 0.006); dm.updateMatrix(); usIp.setMatrixAt(i, dm.matrix); i++; }
+    dm.scale.set(1, 1, 1); ustur.instanceMatrix.needsUpdate = usIp.instanceMatrix.needsUpdate = true;
+  }
   const setBlock = (i, p) => { dm.position.set(p[0], p[1], p[2]); dm.updateMatrix(); blocks.setMatrixAt(i, dm.matrix); };
   // roda edilmiş halat kuyrukları: instancing
   const coilGeo = new THREE.TorusGeometry(0.085, 0.011, 6, 18); coilGeo.rotateX(Math.PI / 2);
@@ -236,7 +242,7 @@ export function createRig(model, scene) {
   const rig = {
     tut: {}, gonYok: true,      // tut: ekibin elinden geçen halat uçları (gemici.js her karede yazar)
     st, boom, main, jib, P, ropes: R, balon,
-    setMooring(v) { mooringWorld = v; },
+    setMooring(v) { mooringWorld = v; }, bag: null,      // bag: js/bagla.js'in verdiği kıç halatları, zincir ve usturmaça durumu
     update(s, dt, t, wx) {
       const Ln = s.L;
       // yelken şekil durumu
@@ -345,6 +351,11 @@ export function createRig(model, scene) {
         R.moor.sag(0, 12, a, b, clamp(((s.moorLen || 4) + 0.6 - dist) * 0.55, 0.03, 1.2), () => -0.08); R.moor.commit(12);
         R.moor.mesh.visible = true;
       } else R.moor.mesh.visible = false;
+      // rıhtım halatları ve demir zinciri (dünya ekseninde)
+      { const B = rig.bag; usturmaca(B ? B.ust : 0); for (let i = 0; i < 2; i++) { const q = B && B.kic[i], r = R.kicH[i]; r.mesh.visible = !!q; if (!q) continue; const z = zOfS(0.035); w.set(q.yan * halfBeam(0.05) * 0.86, sheerY(0.035) + 0.05, z).applyMatrix4(wx); const d = Math.hypot(w.x - q.b[0], w.z - q.b[2]); r.sag(0, 12, [w.x, w.y, w.z], q.b, clamp(0.02 * d + Math.sqrt(q.bol * d) * 0.55, 0.01, 0.9), () => -0.06); r.commit(12); }
+        const D = B && B.demir; R.zinc.mesh.visible = !!D; if (D) { w.set(0, sheerY(0.985) + 0.05, zOfS(0.985) - 0.10).applyMatrix4(wx); const bx = w.x, by = w.y, bz = w.z, dx = D.x - bx, dz = D.z - bz, u = Math.max(0.05, Math.hypot(dx, dz)), hb = D.D + by;
+          if (D.asili < 1) { for (let k = 0; k < 14; k++) R.zinc.set(k, bx + dx * k / 13 * 0.04, by - hb * D.asili * k / 13, bz + dz * k / 13 * 0.04); R.zinc.commit(14); }
+          else { const a = Math.max(D.H, 4) / D.w, s0 = Math.min(D.L, Math.sqrt(hb * hb + 2 * hb * a)), x0 = Math.min(u, a * Math.acosh(1 + hb / a)); void s0; for (let k = 0; k < 14; k++) { const q = Math.pow(k / 13, 1.5), x = x0 * q, y = a * (Math.cosh((x0 - x) / a) - 1), t0 = a * (Math.cosh(x0 / a) - 1) || 1; R.zinc.set(k, bx + dx / u * x, by - hb + y / t0 * hb, bz + dz / u * x); } R.zinc.commit(14); } } }
 
       // --- kurdeleler ---
       const tp = ttGeo.attributes.position.array, wind = Math.min(1, s.aws / 3);
@@ -392,7 +403,7 @@ export function createRig(model, scene) {
       for (const wh of model.wheels) wh.rotation.z = -s.rudder * 2.4;          // simit: bir yandan öbür yana bir buçuk tur
     },
     // tekne değişirken: sahneye doğrudan eklenenleri ve bu armaya özgü malzemeyi bırak (gerisi tekne kökünün altında)
-    dispose() { scene.remove(R.moor.mesh); R.moor.geo.dispose(); ttMat.dispose(); balon.dispose(); },
+    dispose() { for (const r of [R.moor, R.zinc, ...R.kicH]) { scene.remove(r.mesh); r.geo.dispose(); } usG.dispose(); usM.dispose(); ttMat.dispose(); balon.dispose(); },
     // eğitim: adı verilen halatları parlat ve kalınlaştır (uzaktan seçilsin); null ile eski hâline döner
     highlight(keys, rad = 0.017) {
       const sig = keys ? keys.join() + '|' + rad.toFixed(3) : '';

@@ -6,6 +6,7 @@
 import { THREE, U, uni, pick } from './lib.js';
 import { OCC_SHADOW } from './prims.js';
 import { LAND_GLSL } from './relief.js';
+import { PARCA } from './mendirek.js';
 
 const G = 32, MAXN = 720;
 
@@ -215,7 +216,7 @@ export function createTerrain(geo) {
   const N = geo.N, H = geo.raw.h, D = geo.raw.sd, pyr = [];
   { const a = new Uint8Array(N * N), t = new Uint8Array(N * N);
     for (let i = 0; i < N * N; i++) a[i] = D[i] < 45 ? 2 + Math.ceil(Math.max(0, H[i]) / 8) : 0;
-    for (const k of geo.kayalik.liste) if (k.tepe > -1.7) { const q = 2 + Math.ceil(Math.max(0, k.tepe * 1.35) / 8), i0 = Math.floor((k.x - k.a - 12 - geo.x0) / geo.cell), i1 = Math.floor((k.x + k.a + 12 - geo.x0) / geo.cell), j0 = Math.floor((k.z - k.a - 12 - geo.z0) / geo.cell), j1 = Math.floor((k.z + k.a + 12 - geo.z0) / geo.cell); for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) if (a[j * N + i] < q) a[j * N + i] = q; }
+    for (const k of geo.kayalik.liste.concat(PARCA.map((q) => ({ x: q.x, z: q.z, a: q.a + q.b, tepe: 3 })))) if (k.tepe > -1.7) { const q = 2 + Math.ceil(Math.max(0, k.tepe * 1.35) / 8), i0 = Math.floor((k.x - k.a - 12 - geo.x0) / geo.cell), i1 = Math.floor((k.x + k.a + 12 - geo.x0) / geo.cell), j0 = Math.floor((k.z - k.a - 12 - geo.z0) / geo.cell), j1 = Math.floor((k.z + k.a + 12 - geo.z0) / geo.cell); for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) if (a[j * N + i] < q) a[j * N + i] = q; }
     for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) { const q = j * N + i; let v = a[q]; if (i > 0 && a[q - 1] > v) v = a[q - 1]; if (i < N - 1 && a[q + 1] > v) v = a[q + 1]; t[q] = v; }
     for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) { const q = j * N + i; let v = t[q]; if (j > 0 && t[q - N] > v) v = t[q - N]; if (j < N - 1 && t[q + N] > v) v = t[q + N]; a[q] = v; }
     pyr.push(a);

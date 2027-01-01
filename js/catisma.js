@@ -84,7 +84,7 @@ export function createCatisma(o) {
   }
 
   return {
-    st, kur, govdeler,
+    st, kur, govdeler, dunya, darbe, hizi, kutle: () => m,
     // her fizik adımından sonra (1/120 s)
     adim(dt, ai, marks) {
       if (!B) return; const ax = s.x + o.org.x, az = s.z + o.org.z; if (ai) denizdekiler(ai); gemilerle(ax, az);

@@ -2,6 +2,7 @@
 // Sürükle: kaydır. İki parmak ya da + / −: yakınlaş. Yer adına dokun: hedef seç.
 import { DEG, clamp } from './lib.js';
 import { fmtLatLon } from './geo.js';
+import { MENDIREK } from './mendirek.js';
 
 const $ = (id) => document.getElementById(id);
 const NM = 1852;
@@ -26,6 +27,8 @@ export function initChart(G) {
       ctx.closePath();
     }
   }
+  // mendirekler (js/mendirek.js) ve uçlarındaki yuvarlak
+  function duvar(ctx, fx, fy, k, renk, x, z, R) { ctx.strokeStyle = renk; ctx.lineCap = ctx.lineJoin = 'round'; for (const m of MENDIREK) { if (Math.hypot(m.p[0][0] - x, m.p[0][1] - z) > R + 900) continue; ctx.lineWidth = Math.max(1.6, m.en * 2 * k); ctx.beginPath(); m.p.forEach((p, i) => (i ? ctx.lineTo(fx(p[0]), fy(p[1])) : ctx.moveTo(fx(p[0]), fy(p[1])))); ctx.stroke(); } ctx.lineCap = 'butt'; }
   function size() {
     dpr = Math.min(window.devicePixelRatio || 1, 3); W = Math.max(1, cv.clientWidth); H = Math.max(1, cv.clientHeight);
     cv.width = Math.round(W * dpr); cv.height = Math.round(H * dpr);
@@ -74,7 +77,7 @@ export function initChart(G) {
     c.fillStyle = '#06121c'; c.fillRect(0, 0, W, Math.max(0, Y(geo.z0))); c.fillRect(0, Y(geo.z1), W, Math.max(0, H - Y(geo.z1))); c.fillRect(0, 0, Math.max(0, X(geo.x0)), H); c.fillRect(X(geo.x1), 0, Math.max(0, W - X(geo.x1)), H);
     // kara
     landPath(c, X, Y, x0, z0, x1, z1);
-    c.fillStyle = '#4a4633'; c.fill('evenodd'); c.strokeStyle = '#d9c88f'; c.lineWidth = 1; c.lineJoin = 'round'; c.stroke();
+    c.fillStyle = '#4a4633'; c.fill('evenodd'); c.strokeStyle = '#d9c88f'; c.lineWidth = 1; c.lineJoin = 'round'; c.stroke(); if (view.k > 0.012) duvar(c, X, Y, view.k, '#b5a676', view.x, view.z, (x1 - x0) / 2);
     // enlem / boylam ağı
     const span = Math.max(x1 - x0, z1 - z0) / 1852 / 60;          // derece (yaklaşık)
     const step = [1 / 60, 2 / 60, 5 / 60, 10 / 60, 0.5].find((v) => span / v < 7) || 0.5;
@@ -202,7 +205,7 @@ export function initChart(G) {
   window.addEventListener('resize', () => { if (isOpen) setTimeout(() => { size(); draw(); }, 80); });
 
   const api = {
-    landPath,
+    landPath, duvar,
     get isOpen() { return isOpen; },
     // vardiya: harita tekneyi izler, tekne konumu benzetimden değil görevden gelir
     izle(on) { if (!on) { izl = null; return; } izl = { x: view.x, z: view.z, psi: 0, saat: '' }; view.follow = true; view.k = 0.018; },

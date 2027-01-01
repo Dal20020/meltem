@@ -80,6 +80,7 @@ export function createAudio() {
       else if (type === 'mars') { for (let k = 0; k < 5; k++) setTimeout(() => { burst(0.09, 0.16, 330, 1.5); blip(120, 85, 0.10, 0.10, 'sawtooth'); }, k * 130); setTimeout(() => burst(0.35, 0.22, 150, 0.8), 680); }      // marş
       else if (type === 'carp') { blip(95, 34, 0.45, 0.35 + 0.45 * power); burst(0.28, 0.10 + 0.35 * power, 260, 0.5); if (power > 0.5) burst(0.6, 0.18 * power, 1500, 0.8); }      // gövde darbesi: tok ses, sertse çatırtı
       else if (type === 'kos') { for (let k = 0; k < 5; k++) setTimeout(() => burst(0.07, 0.055 - 0.007 * k, 2300 - k * 180, 0.9), k * 55); }      // koyverilen halat vinçten akıyor
+      else if (type === 'zincir') { for (let k = 0; k < 46; k++) setTimeout(() => { burst(0.045, 0.10 * (1 - k / 60), 1500 + Math.random() * 1400, 2.2); if (k % 3 === 0) blip(520 + Math.random() * 260, 300, 0.05, 0.05, 'square'); }, k * 62 + Math.random() * 25); setTimeout(() => burst(0.5, 0.22, 600, 0.4), 60); }      // zincir baş makaradan akıyor
       else if (type === 'tok') blip(210, 90, 0.16, 0.25);
       else if (type === 'duduk') { blip(415, 410, 0.7, 0.10, 'sawtooth'); }
     },

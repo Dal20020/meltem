@@ -6,6 +6,7 @@ import { THREE, U, pick, clamp } from './lib.js';
 import { CLOUD_SHADOW, OCC_SHADOW } from './prims.js';
 import { limanAg, BORDA_V } from './yelkenliler.js';
 import { BOATS } from './boats.js';
+import { PARCA, YERLER } from './mendirek.js';
 
 const h2 = (i, j, k) => { let h = Math.imul(i, 374761393) + Math.imul(j, 668265263) + Math.imul(k, 1442695041); h = Math.imul(h ^ (h >>> 13), 1274126177); h ^= h >>> 16; return (h >>> 0) / 4294967296; };
 // malzeme: 0 mat, 1 örnek rengi (boya), 2 cam, 3 lamba camı, 4 örnek rengi (kumaş), 5 metal, 6 ikinci örnek rengi (şerit)
@@ -157,6 +158,8 @@ export function createStreet(geo, scene, plan, tk) {
   const sec = (A, u) => A[Math.min(A.length - 1, (u * A.length) | 0)];
 
   const kpB = new Map(), kapali = (x, z) => { const k = Math.round(x / 40) + ',' + Math.round(z / 40); let v = kpB.get(k); if (v === undefined) kpB.set(k, v = geo.sd(x, z) > 0 ? geo.enclosure(x, z) : 0); return v; };
+  // oyuncuya ayrılmış bağlama yerleri: rıhtımda, önünde altmış metreye kadar şerit boş kalır
+  const bosYer = (x, z, en) => { for (const k in YERLER) { const Y = YERLER[k], dx = x - Y.x, dz = z - Y.z, o = dx * Y.nx + dz * Y.nz, y = Math.abs(dz * Y.nx - dx * Y.nz); if (o > -6 && o < 60 && y < (Y.en + en) / 2) return true; } return false; };
   // ---- bir kasabanın eşyası: yollar boyunca bir kez yerleştirilir ----
   const kurulu = new Map();
   function kur(K) {
@@ -176,13 +179,21 @@ export function createStreet(geo, scene, plan, tk) {
           // rıhtıma bağlı tekneler: kıçtan kara yelkenliler ve kayıklar, öbek öbek; liman çevresinde sık
           for (; tk < s + l;) {
             const q0 = at(tk, 0); let t = -geo.sd(q0[0], q0[1]), kx = q0[0] + nx * t, kz = q0[1] + nz * t; for (let r = 0; r < 4; r++) { const e = geo.shore(kx, kz); kx -= nx * e; kz -= nz * e; } let lim = 1e9; for (const c of K.rihtim || []) lim = Math.min(lim, Math.hypot(kx - c[0], kz - c[1]) / c[2]); if (K.kare) { const e = kapali(kx + nx * 60, kz + nz * 60); lim = e > 0.72 ? 0.3 : e > 0.55 ? 0.8 : 9; } const ticari = kx > 10400 && kx < 12720 && kz > -34200 && kz < -32050, dol = ticari ? 0 : lim < 0.55 ? 0.78 : lim < 0.95 ? 0.42 : K.kare ? 0 : 0.06; if (ticari && kapali(kx + nx * 60, kz + nz * 60) > 0.6 && geo.sd(kx + nx * 72, kz + nz * 72) > 14) { tk += 19; let u = 1e9; for (const o of teknem) u = Math.min(u, Math.hypot(o[0] - kx - nx * 37, o[1] - kz - nz * 37)); if (u > 30 && H(tk, 60) < 0.7) { teknem.push([kx + nx * 37, kz + nz * 37, 14, 62, Math.atan2(nx, nz)]); ek('feribot', kx + nx * 37, 0, kz + nz * 37, Math.atan2(nx, nz), BEYAZ, 1, BEYAZ, 2); } continue; } if (tk >= grT) { gr = h2(yi, Math.round(tk), 41); grT = tk + 16 + 30 * h2(yi, Math.round(tk), 42); } const buyuk = gr < (K.kare ? 0.74 : 0.46), tas0 = buyuk && tk ? sec(LIMAN, H(tk, 43)) : null, tas = tas0 === 'b55' && H(tk, 57) > 0.35 ? 'b76' : tas0, ad = tas ? 'y_' + tas : buyuk ? (H(tk, 43) < 0.55 ? 'yat' : 'yatT') : H(tk, 43) < 0.6 ? 'kayik' : 'kayikK', olc = tas ? 1 : buyuk ? 0.86 + 0.30 * H(tk, 44) : 0.86 + 0.42 * H(tk, 44), boy = tas ? TB[tas][0] : (buyuk ? 11.5 : 5.8) * olc, en = (tas ? TB[tas][1] : (buyuk ? 3.8 : 2.05) * olc) + (buyuk ? 0.75 : 0.55);
-            tk += en; if (gr > 0.86 || H(tk, 45) > dol) { tk += 1.5; continue; } const of = boy / 2 + (tas === 'b137' ? 3.2 : buyuk ? 1.9 : 0.9), x = kx + nx * of, z = kz + nz * of; if (geo.sd(x + nx * boy * 0.5, z + nz * boy * 0.5) < 2.5 || geo.shore(x, z) < boy * 0.30) continue; let cak = false; for (const o of teknem) if (Math.hypot(o[0] - x, o[1] - z) < (o[2] + en) * 0.5 + 0.2) { cak = true; break; } if (cak) continue; teknem.push([x, z, en, boy, Math.atan2(nx, nz)]);
+            tk += en; if (gr > 0.86 || H(tk, 45) > dol) { tk += 1.5; continue; } const of = boy / 2 + (tas === 'b137' ? 3.2 : buyuk ? 1.9 : 0.9), x = kx + nx * of, z = kz + nz * of; if (geo.sd(x + nx * boy * 0.5, z + nz * boy * 0.5) < 2.5 || geo.shore(x, z) < boy * 0.30) continue; let cak = bosYer(x, z, en); if (!cak) for (const o of teknem) if (Math.hypot(o[0] - x, o[1] - z) < (o[2] + en) * 0.5 + 0.2) { cak = true; break; } if (cak) continue; teknem.push([x, z, en, boy, Math.atan2(nx, nz)]);
             if (tas) ek(ad, x, 0, z, Math.atan2(nx, nz) + (H(tk, 46) - 0.5) * 0.06, ACIK[tas] ? sec(TINT, H(tk, 47)) : TINT[0], 1, sec(YATS, H(tk, 48)), 2); else if (buyuk) ek(ad, x, 0, z, Math.atan2(nx, nz) + (H(tk, 46) - 0.5) * 0.06, sec(ARABA, 0.1 + 0.05 * H(tk, 47)), olc, sec(YATS, H(tk, 48)), 2); else ek(ad, x, 0, z, Math.atan2(nx, nz) + (H(tk, 46) - 0.5) * 0.12 + (H(tk, 49) < 0.3 ? Math.PI : 0), sec(KAYIK, H(tk, 47)), olc, sec(SERIT, H(tk, 48)), 2);
           }
         } else if (y.tip === 1) for (; bn < s + l; bn += 9) { if (H(bn, 51) > 0.34) continue; const yan = H(bn, 52) < 0.5 ? 1 : -1, q = at(bn, yan * (hw - 0.32)); if (plan.yapida(q[0], q[1], 0.05)) continue; ek('saksi', q[0], geo.height(q[0], q[1]) - 0.04, q[1], H(bn, 53) * 6.28, sec(CICEK, H(bn, 54)), 0.62 + 0.5 * H(bn, 55)); }
         s += l;
       }
     });
+    // mendirek: iç yanında kıçtan kara yelkenliler ve kayıklar, üstünde lambalar, balıkçılar, gezinenler
+    if (!K.kare) for (const m of PARCA) { if (Math.hypot(m.x - K.x, m.z - K.z) > R + 260) continue; let yk = null; for (const k2 of plan.kasabalar) if (k2.tarz !== 'kent' && (!yk || Math.hypot(m.x - k2.x, m.z - k2.z) < Math.hypot(m.x - yk.x, m.z - yk.z))) yk = k2; if (yk !== K) continue;
+      const I = m.m.ic, nx = -m.uz * I, nz = m.ux * I, B0 = m.a * 2, yaw = Math.atan2(m.ux, m.uz), at = (t, o) => [m.ax + m.ux * t + nx * o, m.az + m.uz * t + nz * o], H = (q, j) => h2(Math.round(m.ax + q * 7), Math.round(m.az + q * 5), j), gy = m.kot + 0.02;
+      for (let q = 7; q < B0 - 3; q += 23) { const p = at(q, -(m.b - 1.1) * (m.tas ? -0.2 : 1)); ek('lamba', p[0], gy, p[1], yaw, BEYAZ); }
+      for (let q = 5; q < B0 - 4; q += 8.5) { if (H(q, 71) > 0.34) continue; const kn = H(q, 72) < 0.5, p = at(q, kn ? m.b - 0.6 : (H(q, 73) - 0.5) * m.b); ek('ayakta', p[0], gy, p[1], kn ? Math.atan2(nx, nz) : yaw + (H(q, 74) < 0.5 ? Math.PI : 0), sec(GOMLEK, H(q, 75)), 0.93 + 0.12 * H(q, 76), sec(PANT, H(q, 77)), kn ? 0 : 3); }
+      for (let q = (m.i ? 9 : 16); q < B0 - 9;) { const u = H(q, 80), tas0 = u < 0.72 ? sec(LIMAN, H(q, 81)) : null, tas = tas0 === 'b55' ? 'b76' : tas0, boy = tas && TB[tas] ? TB[tas][0] : 6.2, en = (tas && TB[tas] ? TB[tas][1] : 2.2) + 0.8; q += en / 2; const p = at(q, m.b + boy / 2 + (tas === 'b137' ? 3.2 : tas ? 1.7 : 0.8)), a = Math.atan2(nx, nz); q += en / 2; if (H(q, 82) > 0.80) { q += 2.4; continue; } if (bosYer(p[0], p[1], en) || geo.shore(p[0], p[1]) < boy * 0.42) continue; let c = false; for (const o of teknem) if (Math.hypot(o[0] - p[0], o[1] - p[1]) < (o[2] + en) * 0.5 + 0.3) { c = true; break; } if (c) continue; teknem.push([p[0], p[1], en, boy, a]);
+        if (tas && TB[tas]) ek('y_' + tas, p[0], 0, p[1], a + (H(q, 83) - 0.5) * 0.05, ACIK[tas] ? sec(TINT, H(q, 84)) : TINT[0], 1, sec(YATS, H(q, 85)), 2); else ek('kayik', p[0], 0, p[1], a + (H(q, 83) - 0.5) * 0.1, sec(KAYIK, H(q, 84)), boy / 5.8, sec(SERIT, H(q, 85)), 2); }
+    }
     const o = { K, tekne: teknem }; for (const k in L) o[k] = new Float32Array(L[k]); return o;
   }
   // büyük kentin kıyısı: 900 m'lik kareler, her biri kendi eşyasını taşır; tekneler yalnız kapalı koylarda (yat limanları) bağlanır

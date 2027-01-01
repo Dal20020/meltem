@@ -8,6 +8,7 @@
 // Her tehlike bir elips çekirdekten kurulur; kıyısı ve sırtı gürültüyle girinti çıkıntı kazanır. Aynı biçim iki dilde yazılıdır (GLSL ve JS):
 // göz, omurga, kıyı köpüğü ve harita aynı kayayı görür.
 import { clamp } from './lib.js';
+import { PARCA, HAVUZ, mendirekUz } from './mendirek.js';
 
 const D = (d, m, s = 0) => d + m / 60 + s / 3600;
 // tür: 'ada' (adacık), 'kaya' (su üstünde), 'yalı' (su yüzünde, dalgada kapanıp açılan), 'batık' (su altında kaya), 'sığ' (sığlık)
@@ -41,12 +42,18 @@ export const GRUPLAR = [
 const EGIM = { ada: 0.62, kaya: 0.75, 'yalı': 0.70, 'batık': 0.55, 'sığ': 0.16 };
 
 // GLSL. Doku okunmaz (yalnız tamsayı karma gürültüsü). uKyA: x, z, yarı boy, yarı en · uKyB: eksen x, eksen z, tepe, yamaç
-export const KAYA_MAX = 28;
+export const KAYA_MAX = 36;
 export const KAYA_GLSL = /* glsl */`
 uniform vec4 uKyA[${KAYA_MAX}], uKyB[${KAYA_MAX}]; uniform int uKyN;
 void kayalar(vec2 P, float T, inout vec2 r) {
   for (int i = 0; i < uKyN; i++) {
     vec4 A = uKyA[i], B = uKyB[i]; vec2 d = P - A.xy; float R = A.z * 1.3 + 78.0; if (abs(d.x) > R || abs(d.y) > R) continue;
+    if (B.w < -1.5) { float k = 1.0 - smoothstep(A.z * 0.70, A.z, length(d)); if (r.y > 3.0) r.x = mix(r.x, max(r.x, -(A.w + 1.1 * rGrad(P / 41.0, 72u))), k * smoothstep(3.0, 9.0, r.y)); continue; }      // taranmış liman havuzu
+    if (B.w < 0.0) {      // mendirek: düz üst, yuvarlak uç; taş dökme yanında kaya yamacı
+      vec2 m = vec2(dot(d, B.xy), dot(d, vec2(-B.y, B.x))); float md = length(vec2(max(abs(m.x) - A.z, 0.0), m.y)) - A.w, s = B.w < -1.1 ? 1.0 : B.w > -0.9 ? -1.0 : 0.0, nk = T < 2.5 ? rGrad(P / 4.3, 73u) : 0.0, ek = abs(s) * 4.8 * smoothstep(-1.5, 1.5, m.y * s) * (1.0 + 0.45 * nk), sm = md - ek, dn = -sm, w = max(1.3 * T, 0.7);
+      float h1 = md < 0.0 ? B.z : max((B.z + 0.35) * dn / max(ek, 0.1) + nk * 0.9, 0.3), hm = dn >= 0.0 ? min(h1, dn < w ? 0.9 * dn / w + max(0.0, B.z - 0.9) * step(md, 0.0) : h1) : -(min(1.0, -dn / w) * mix(2.7, 0.5, step(0.5, ek)) - dn * mix(0.90, 0.62, step(0.5, ek)));
+      r = vec2(max(r.x, hm), min(r.y, sm)); continue;
+    }
     vec2 q = vec2(dot(d, B.xy), dot(d, vec2(-B.y, B.x))), e = q / A.zw; float k0 = length(e), de = k0 < 0.02 ? -A.w : k0 * (k0 - 1.0) / length(e / A.zw), b = A.w;
     float L1 = clamp(b * 1.15, 6.0, 46.0), n1 = L1 > 2.0 * T ? rGrad(P / L1, 70u) : 0.0, n2 = L1 * 0.36 > 2.0 * T ? rGrad(P / (L1 * 0.36), 71u) : 0.0;
     float cv = b * (n1 * 0.55 + (abs(n1) * 3.2 - 0.62) * 0.26 + n2 * 0.24), hr, sr;
@@ -76,6 +83,9 @@ export function createKayalar(toLocal, gradN) {
       const R = a * 1.3 + 78; for (let j = Math.floor((r.z - R) / HC); j <= Math.floor((r.z + R) / HC); j++) for (let i = Math.floor((r.x - R) / HC); i <= Math.floor((r.x + R) / HC); i++) { const kk = i * 65536 + j; if (!H.has(kk)) H.set(kk, []); H.get(kk).push(r); }
     });
   }
+  // mendirekler ve liman havuzları: aynı karma çizelgede, ama tehlike listesine girmez (men 1: duvar, 2: havuz)
+  const M = HAVUZ.map(([x, z, r, d]) => ({ men: 2, x, z, a: r, b: d, ux: 1, uz: 0, tepe: 0, eg: -2 })).concat(PARCA.map((k) => ({ men: 1, x: k.x, z: k.z, a: k.a, b: k.b, ux: k.ux, uz: k.uz, tepe: k.kot, tas: k.tas, eg: -1 - 0.25 * k.tas })));
+  for (const r of M) { const R = r.a * 1.3 + 78; for (let j = Math.floor((r.z - R) / HC); j <= Math.floor((r.z + R) / HC); j++) for (let i = Math.floor((r.x - R) / HC); i <= Math.floor((r.x + R) / HC); i++) { const kk = i * 65536 + j; if (!H.has(kk)) H.set(kk, []); H.get(kk).push(r); } }
   const at = (x, z) => H.get(Math.floor(x / HC) * 65536 + Math.floor(z / HC));
   const K = {
     liste: L, gruplar: G, son: null,      // son: ekle çağrısında kıyı uzaklığını belirleyen kaya
@@ -84,6 +94,12 @@ export function createKayalar(toLocal, gradN) {
       const A = at(x, z); if (!A) return out;
       for (const k of A) {
         const dx = x - k.x, dz = z - k.z, R = k.a * 1.3 + 78; if (Math.abs(dx) > R || Math.abs(dz) > R) continue;
+        if (k.men === 2) { const q = 1 - ss(k.a * 0.70, k.a, Math.hypot(dx, dz)); if (out[1] > 3) out[0] += (Math.max(out[0], -(k.b + 1.1 * gradN(x / 41, z / 41, 72))) - out[0]) * q * ss(3, 9, out[1]); continue; }
+        if (k.men) {
+          const mx = dx * k.ux + dz * k.uz, my = dz * k.ux - dx * k.uz, md = Math.hypot(Math.max(Math.abs(mx) - k.a, 0), my) - k.b, nk = T < 2.5 ? gradN(x / 4.3, z / 4.3, 73) : 0, ek = Math.abs(k.tas) * 4.8 * ss(-1.5, 1.5, my * k.tas) * (1 + 0.45 * nk), sm = md - ek, dn = -sm, w = Math.max(1.3 * T, 0.7), es = ek >= 0.5 ? 1 : 0;
+          const h1 = md < 0 ? k.tepe : Math.max((k.tepe + 0.35) * dn / Math.max(ek, 0.1) + nk * 0.9, 0.3), hm = dn >= 0 ? Math.min(h1, dn < w ? 0.9 * dn / w + (md <= 0 ? Math.max(0, k.tepe - 0.9) : 0) : h1) : -(Math.min(1, -dn / w) * (es ? 0.5 : 2.7) - dn * (es ? 0.62 : 0.90));
+          if (hm > out[0]) out[0] = hm; if (sm < out[1]) { out[1] = sm; K.son = k; k.dis = es; } continue;
+        }
         const qx = dx * k.ux + dz * k.uz, qy = -dx * k.uz + dz * k.ux, ex = qx / k.a, ey = qy / k.b, k0 = Math.hypot(ex, ey), de = k0 < 0.02 ? -k.b : k0 * (k0 - 1) / Math.hypot(ex / k.a, ey / k.b), b = k.b, f = k.eg - Math.floor(k.eg);
         const L1 = clamp(b * 1.15, 6, 46), n1 = L1 > 2 * T ? gradN(x / L1, z / L1, 70) : 0, n2 = L1 * 0.36 > 2 * T ? gradN(x / (L1 * 0.36), z / (L1 * 0.36), 71) : 0, cv = b * (n1 * 0.55 + (Math.abs(n1) * 3.2 - 0.62) * 0.26 + n2 * 0.24); let hr, sr;
         if (k.tepe > 0.35) {
@@ -102,7 +118,7 @@ export function createKayalar(toLocal, gradN) {
     },
     // seyir için: en yakın tehlikenin kenarına kaba uzaklık (m). Su üstündekiler ve 3,5 m'den sığ olanlar sayılır.
     uzaklik(x, z, menzil = 900) {
-      let m = 1e9; for (const g of G) { if (Math.abs(x - g.x) > g.r + menzil || Math.abs(z - g.z) > g.r + menzil) continue; for (const k of g.uye) { if (k.tepe < -3.5) continue; const d = Math.hypot(x - k.x, z - k.z) - k.a; if (d < m) m = d; } } return m;
+      let m = mendirekUz(x, z, menzil); for (const g of G) { if (Math.abs(x - g.x) > g.r + menzil || Math.abs(z - g.z) > g.r + menzil) continue; for (const k of g.uye) { if (k.tepe < -3.5) continue; const d = Math.hypot(x - k.x, z - k.z) - k.a; if (d < m) m = d; } } return m;
     },
     // en yakın adlı grup: { g, d }
     yakin(x, z, menzil = 1200) { let e = null, b = menzil; for (const g of G) { const d = Math.hypot(x - g.x, z - g.z) - g.r; if (d < b) { b = d; e = g; } } return e ? { g: e, d: b } : null; },
@@ -114,7 +130,7 @@ export function createKayalar(toLocal, gradN) {
     },
     // verilen kareye düşen ve o çözünürlükte seçilen kayalar: ekran kartı dizilerine yazar, sayısını döndürür
     yaz(x0, z0, S, T, A, B) {
-      let n = 0; for (const k of L) { if (k.a < T * 0.6) continue; const R = k.a * 1.3 + 78; if (k.x + R < x0 || k.x - R > x0 + S || k.z + R < z0 || k.z - R > z0 + S) continue; if (n >= KAYA_MAX) break; A[n].set(k.x, k.z, k.a, k.b); B[n].set(k.ux, k.uz, k.tepe, k.eg); n++; } return n;
+      let n = 0; for (const q of [M, L]) for (const k of q) { if ((k.men ? k.men === 1 ? k.b * 2 : k.a : k.a) < T * 0.6) continue; const R = k.a * 1.3 + 78; if (k.x + R < x0 || k.x - R > x0 + S || k.z + R < z0 || k.z - R > z0 + S) continue; if (n >= KAYA_MAX) break; A[n].set(k.x, k.z, k.a, k.b); B[n].set(k.ux, k.uz, k.tepe, k.eg); n++; } return n;
     },
   };
   return K;

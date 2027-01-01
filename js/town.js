@@ -10,6 +10,7 @@ import { THREE, U, uni, clamp, canRender } from './lib.js';
 import { boxGeometry, plainBoxGeometry, balconyGeometry, cylGeometry, primMaterial, PRIM_LOCAL } from './prims.js';
 import { openPlan } from './kasaba.js';
 import { anitCiz } from './anit.js';
+import { PARCA } from './mendirek.js';
 
 const OCC_N = 2048, OCC_S = 2867.2;        // gölge ve sokak haritası: 2,9 km'lik kare, 1,4 m çözünürlük
 const CH = 1092, R_APT = 2200, R_UZAK = 9500, R_EK = 950, R_BALK = 520;
@@ -130,9 +131,10 @@ export function createTowns(geo, scene, renderer, planJson) {
 
   // ---- parçalar: planın yapıları, duvarları ve anıtları parçalara dağıtılır ----
   const chunks = new Map(), N0 = Math.floor(geo.x0 / CH), N1 = Math.ceil((geo.x0 + geo.size) / CH), M0 = Math.floor(geo.z0 / CH), M1 = Math.ceil((geo.z0 + geo.size) / CH), KUME = [], kova = new Map();
-  const kv = (x, z) => { const k = Math.floor(x / CH) + ',' + Math.floor(z / CH); let q = kova.get(k); if (!q) kova.set(k, q = { ev: [], du: [], an: [], ri: [] }); return q; };
+  const kv = (x, z) => { const k = Math.floor(x / CH) + ',' + Math.floor(z / CH); let q = kova.get(k); if (!q) kova.set(k, q = { ev: [], du: [], an: [], ri: [], me: [] }); return q; };
   plan.kasabalar.forEach((K, ki) => { for (let i = 0; i < K.Y.n; i++) kv(K.Y.x[i], K.Y.z[i]).ev.push(ki * 65536 + i); for (let i = 0; i < K.D.n; i++) kv(K.D.x[i], K.D.z[i]).du.push(ki * 65536 + i); for (const a of K.anit) kv(a.x, a.z).an.push(a); });
   plan.yollar.forEach((y) => { if (y.sahil) for (let k = 0; k + 1 < y.n; k++) { const x0 = y.p[k * 2], z0 = y.p[k * 2 + 1], x1 = y.p[k * 2 + 2], z1 = y.p[k * 2 + 3], m = Math.max(1, Math.round(Math.hypot(x1 - x0, z1 - z0) / 6)); for (let q = 0; q < m; q++) kv(x0 + (x1 - x0) * (q + 0.5) / m, z0 + (z1 - z0) * (q + 0.5) / m).ri.push(x0 + (x1 - x0) * q / m, z0 + (z1 - z0) * q / m, x0 + (x1 - x0) * (q + 1) / m, z0 + (z1 - z0) * (q + 1) / m); } });
+  for (const k of PARCA) { const m = Math.max(1, Math.round(k.a * 2 / 11)); for (let q = 0; q < m; q++) { const f = (q + 0.5) / m, x = k.ax + (k.bx - k.ax) * f, z = k.az + (k.bz - k.az) * f; kv(x, z).me.push({ k, x, z, L: k.a * 2 / m, son: k.son && q === m - 1, bas: q === 0 && k.i > 0 }); } }
   // rıhtım duvarı: yol çizgisinden kıyıya inilir, su kenarı boyunca kesme taş duvar ve harpuşta taşı örülür (arazi ağının yumuşattığı köşe keskinleşir)
   const kiyiya = (x, z) => { for (let k = 0; k < 6; k++) { const d = geo.shore(x, z); if (Math.abs(d) < 0.12) break; const e = 3, gx = geo.sd(x + e, z) - geo.sd(x - e, z), gz = geo.sd(x, z + e) - geo.sd(x, z - e), l = Math.hypot(gx, gz); if (l < 0.5) return null; x -= gx / l * d; z -= gz / l * d; } return Math.abs(geo.shore(x, z)) < 0.8 ? [x, z, 0] : null; };
   function rihtim(B, ox, oz, ax, az, bx, bz) {
@@ -141,6 +143,15 @@ export function createTowns(geo, scene, renderer, planJson) {
     B.kutu.koy(mx - nx * 0.95 - ox, -1.7, mz - nz * 0.95 - oz, L + 0.5, 2.86, 2.6, 0, T0, yaw, T0, 1 + h * 96, 3); B.kutu.koy(mx + nx * 0.12 - ox, 1.12, mz + nz * 0.12 - oz, L + 0.35, 0.17, 0.62, 0, T1, yaw, T1, 1 + h * 60, 3);
     if (h < 0.55) { B.kutu.koy(mx - nx * 0.55 - ox, 1.2, mz - nz * 0.55 - oz, 0.24, 0.42, 0.24, 0, [0.045, 0.045, 0.05], yaw, T1, 1, 2); B.kutu.koy(mx - nx * 0.55 - ox, 1.58, mz - nz * 0.55 - oz, 0.36, 0.10, 0.36, 0, [0.045, 0.045, 0.05], yaw, T1, 1, 2); }      // iskele babası
     if (h > 0.45 && h < 0.7) B.kutu.koy(mx + nx * 0.42 - ox, 0.18, mz + nz * 0.42 - oz, 0.62, 0.62, 0.2, 0, [0.03, 0.03, 0.032], yaw, T1, 1, 2);      // lastik usturmaça
+  }
+  // mendirek: kesme taş ve beton gövde, iki kenarda harpuşta, taş dökme yanında dalga duvarı, iç yanında babalar ve lastikler
+  function mendirek(B, ox, oz, J) {
+    const { k, x, z, L } = J, nx = -k.uz, nz = k.ux, yaw = Math.atan2(nx, nz), h = hash2(Math.round(x * 2), Math.round(z * 2), 91), t = 0.90 + 0.18 * h, T0 = [0.40 * t, 0.385 * t, 0.35 * t], T1 = [0.52 * t, 0.50 * t, 0.455 * t], BT = [0.46 * t, 0.45 * t, 0.42 * t], en = k.b, kot = k.kot, KY = [0.045, 0.045, 0.05];
+    const at = (o, u, y, sx, sy, sz, w, f, a = yaw) => B.kutu.koy(x + nx * o + k.ux * u - ox, y, z + nz * o + k.uz * u - oz, sx, sy, sz, 0, w, a, w, 1 + ((h * 96 + Math.abs(o) * 7 + u * 3) % 95), f);
+    at(0, 0, -3.0, L + 0.06, 3.0 + kot - 0.02, 2 * en, T0, 3); at(0, 0, kot - 0.03, L + 0.04, 0.05, 2 * en - 0.9, BT, 3); if (J.bas) at(0, -L / 2, -3.0, en * 1.55, 3.0 + kot - 0.04, en * 1.55, T0, 3, yaw + 0.6);
+    for (const s of [1, -1]) { if (k.tas === s) { at(s * (en - 0.30), 0, kot - 0.05, L + 0.08, 1.30, 0.60, T1, 3); continue; } at(s * (en - 0.22), 0, kot - 0.06, L + 0.08, 0.17, 0.60, T1, 3); for (const u of [-0.25, 0.25]) { at(s * (en - 0.72), u * L, kot + 0.02, 0.24, 0.42, 0.24, KY, 2); at(s * (en - 0.72), u * L, kot + 0.40, 0.36, 0.10, 0.36, KY, 2); at(s * (en + 0.10), u * L + 1.6, 0.25, 0.62, 0.62, 0.20, [0.03, 0.03, 0.032], 2); } }
+    if (k.tas) { const K1 = [0.34 * t, 0.325 * t, 0.29 * t], K2 = [0.27 * t, 0.258 * t, 0.23 * t]; at(k.tas * (en + 1.15), 0, -2.0, L + 0.1, 2.0 + 1.05, 2.7, K1, 7); at(k.tas * (en + 3.25), 0, -2.0, L + 0.1, 2.0 + 0.42, 2.2, K2, 7); if (J.son) for (let i = 0; i < 4; i++) { const a = 0.35 + i * 0.52, c = Math.cos(a) * k.tas, s = Math.sin(a); at(c * (en + 1.1), L / 2 + s * (en + 1.1), -2.0, 4.2, 2.0 + 1.0, 2.6, K1, 7, yaw - a * k.tas); at(c * (en + 3.0), L / 2 + s * (en + 3.0), -2.0, 5.0, 2.0 + 0.40, 2.2, K2, 7, yaw - a * k.tas); } }
+    if (J.son) { for (const a of [0, 0.7854]) at(0, L / 2, -3.0, en * 1.66, 3.0 + kot - 0.05, en * 1.66, T0, 3, yaw + a); if (k.tas) for (let i = 0; i < 3; i++) { const a = i * 0.62 - 0.1, c = Math.cos(a) * k.tas, s = Math.sin(a); at(c * (en * 0.92), L / 2 + s * en * 0.92, kot - 0.05, 2.9, 1.30, 0.6, T1, 3, yaw - a * k.tas); } }
   }
   for (let j = M0; j < M1; j++) for (let i = N0; i < N1; i++) {
     const kq = kova.get(i + ',' + j); let kent = 0; for (let b = 0; b < 7; b++) for (let a = 0; a < 7; a++) { const x = (i + (a + 0.5) / 7) * CH, z = (j + (b + 0.5) / 7) * CH; if (geo.sd(x, z) > 40 || geo.urban(x, z) < 0.06) continue; if (plan.kentte(x, z)) kent++; }
@@ -158,14 +169,14 @@ export function createTowns(geo, scene, renderer, planJson) {
   function step(limit) {      // limit: bitiş zamanı (ms). İş biterse true
     const J = job, ox = J.q.i * CH, oz = J.q.j * CH, B = J.B;
     if (J.kind === EV) {
-      const Q = J.q.ev, ne = Q.ev.length, nd = Q.du.length, na = Q.an.length, T = ne + nd + na + Q.ri.length / 4;
+      const Q = J.q.ev, ne = Q.ev.length, nd = Q.du.length, na = Q.an.length, nr = Q.ri.length / 4, T = ne + nd + na + nr + Q.me.length;
       for (; J.i < T; J.i++) {
         if ((J.i & 7) === 7 && performance.now() > limit) return false;
         if (J.i < ne) { const v = Q.ev[J.i], K = plan.kasabalar[(v / 65536) | 0], Y = K.Y, i = v & 65535; emitEv(B, ox, oz, STYLES[K.tarz], Y.x[i], Y.z[i], Y.w[i], Y.d[i], Y.a[i], Y.kat[i], Y.fl[i]); }
         else if (J.i < ne + nd) {
           const v = Q.du[J.i - ne], K = plan.kasabalar[(v / 65536) | 0], D = K.D, i = v & 65535, st = STYLES[K.tarz], x = D.x[i], z = D.z[i], L = D.L[i], a = D.a[i], c = Math.cos(a), s = Math.sin(a), h0 = geo.height(x - c * L * 0.48, z + s * L * 0.48), h1 = geo.height(x + c * L * 0.48, z - s * L * 0.48), m = Math.min(h0, h1), M = Math.max(h0, h1), hh = hash2(Math.round(x * 2), Math.round(z * 2), 21); if (m < 0.3 || M - m > 4) continue;
           const tasM = hh < st.tasD, w = tasM ? TASR : BEYAZ, par = Math.max(1, Math.ceil((M - m) / 0.9)); for (let k = 0; k < par; k++) { const f = (k + 0.5) / par - 0.5, px = x + c * L * f, pz = z - s * L * f, g = Math.min(geo.height(px - c * L / par / 2, pz + s * L / par / 2), geo.height(px + c * L / par / 2, pz - s * L / par / 2)); B.kutu.koy(px - ox, g - 0.7, pz - oz, L / par + 0.04, D.h[i] + 0.7 + (M - m) / par, 0.34, 0, w, a, w, 1 + hh * 96, tasM ? 7 : 2); }      // yamaçta basamak basamak duvar
-        } else if (J.i < ne + nd + na) anitCiz(Q.an[J.i - ne - nd], geo, B, ox, oz); else { const i = (J.i - ne - nd - na) * 4; rihtim(B, ox, oz, Q.ri[i], Q.ri[i + 1], Q.ri[i + 2], Q.ri[i + 3]); }
+        } else if (J.i < ne + nd + na) anitCiz(Q.an[J.i - ne - nd], geo, B, ox, oz); else if (J.i >= ne + nd + na + nr) mendirek(B, ox, oz, Q.me[J.i - ne - nd - na - nr]); else { const i = (J.i - ne - nd - na) * 4; rihtim(B, ox, oz, Q.ri[i], Q.ri[i + 1], Q.ri[i + 2], Q.ri[i + 3]); }
       }
     } else {
       for (; J.i < BOL * BOL; J.i++) {
