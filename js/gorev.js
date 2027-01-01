@@ -160,7 +160,7 @@ export function createGorev(G) {
 
   // ---- adım denetimi (saniyede iki kez) ----
   function gec(ad) { V.adim = ad; yeni(); }
-  const hizSor = (z0) => { const kn = s.sog / KN; if (kn > 3.9 && z0 < 150 && t - uyariT > 14) { uyariT = t; V.hizU++; G.say(`Liman içinde hız sınırı 3 knot, sen ${kn.toFixed(1).replace('.', ',')} yapıyorsun. Gazı kes.`, 'warn', 3.5); } };
+  const hizSor = (z0) => { const kn = s.sog / KN; if (kn > 3.9 && z0 < 150 && t - uyariT > 14 && !V.oto) { uyariT = t; V.hizU++; G.say(`Liman içinde hız sınırı 3 knot, sen ${kn.toFixed(1).replace('.', ',')} yapıyorsun. Gazı kes.`, 'warn', 3.5); } };
   function denetle(sessiz) {
     if (V.olay) return; const [x, z] = abs(), h = hedef(), d = Math.hypot(h.x - x, h.z - z), n = V.rota[V.idx + 1], gecti = n && d < Math.max(2600, h.r * 3) && (x - h.x) * (n.x - h.x) + (z - h.z) * (n.z - h.z) > 0 && !h.dar && d < h.r * 6, vardi = d < h.r || gecti, ba = B().asama;
     if (V.adim === 'bagli') { if (ba !== 'bagli' && ba !== 'coz') { if (!V.rota.length || V.rota[V.rota.length - 1].bagla === V.liman) { const i = V.liman === 'Zea' ? 0 : SIRA.indexOf(V.liman) + 1; V.bacak = SIRA[Math.min(2, i)]; V.rota = BACAK[V.bacak].map((r) => ({ ...r })); planla(); } V.idx = 0; yaz(`${LIMANLAR[V.liman].ad} limanından ayrıldık.`); gec('cik'); } }
