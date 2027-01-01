@@ -69,6 +69,7 @@ export function initUI(G) {
         const p = key === 'mainP', ad = p ? 'İskele' : 'Sancak', b = Math.round(Math.abs(s.boom) / DEG), yer = b < 3 ? 'ortada' : `${b}° ${s.boom > 0 ? 'sancakta' : 'iskelede'}`;
         if (!mainUp) return `${ad} ana ıskota · yelken inik`;
         if (s.ikiGergin) return `${ad} ana ıskota · iki ıskota da gergin: bumba ${yer} kilitli`;
+        if (key === s.mainKey && b > 82 && durum(s, key) === 'lacka') return `${ad} ana ıskota · bumba çarmıha dayandı, ıskota boşta: bir karış kas`;
         if (key === s.mainKey) return `${ad} ana ıskota · yelkeni tutuyor, bumba ${yer} · ` + (s.bosGergin && s.luffMain > 0.5 ? `${p ? 'sancaktakini' : 'iskeledekini'} kas` : trimWord(s.sheetIdeal - L[key], 0.07, s.luffMain));
         return `${ad} ana ıskota · laçka: yelkeni ${p ? 'sancaktaki' : 'iskeledeki'} tutuyor`;
       }
@@ -173,7 +174,7 @@ export function initUI(G) {
         st.last = v; const h = st.rt.clientHeight || 100;
         st.rm.style.transform = `translateY(${(pulled * (h - 3)).toFixed(1)}px)`;
         st.rt.style.backgroundPositionY = (pulled * 220).toFixed(0) + 'px';
-        const txt = (st.d === 'lacka' || st.d === 'akiyor') && CIFT.includes(key) ? 'laçka' : LINE_UI[key].fmt(v); if (txt !== st.lastTxt) { st.rv.textContent = txt; st.lastTxt = txt; }
+        const txt = (key === 'jibP' || key === 'jibS') && key === s.jibKey && s.ort > 0.5 && s.areaJib > 0 ? 'sönük' : (st.d === 'lacka' || st.d === 'akiyor') && CIFT.includes(key) ? 'laçka' : LINE_UI[key].fmt(v); if (txt !== st.lastTxt) { st.rv.textContent = txt; st.lastTxt = txt; }
         st.el.setAttribute('aria-valuenow', Math.round(pulled * 100));
       }
       st.el.classList.toggle('load', s.load[key] > 0.55);

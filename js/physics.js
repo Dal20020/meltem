@@ -147,6 +147,8 @@ export function bestBoomAngle(awaAbsDeg) {
 const c01 = (x) => Math.min(Math.max(x, 0), 1);
 function sm(a, b, x) { const t = c01((x - a) / (b - a)); return t * t * (3 - 2 * t); }
 // ---- ana ıskota ----
+// Geniş apazda ve pupada da yelkeni ıskota tutar: bumba çarmıha değmeden önce durdurulur (değerse yelken çarmıhta aşınır, ıskota boşa düşer).
+export const BUMBA_EN = 75, CARMIH = 84;
 // Çift ıskota: iki ayrı palanga, biri iskelede biri sancakta. Her biri bumbayı kendi yanındaki bağlantı noktasına (B0 derece) çeker ve boyu
 // kadar uzaklaşmasına izin verir. Yelken sancaktayken onu iskeledeki tutar (kasınca bumba ortaya, sonra rüzgârüstüne gelir); sancaktaki kasılırsa
 // bumba sancakta aşağı çekilir ve orada tutulur. İkisi birden kasılınca bumba ortada kilitlenir. Açmak için ikisi de boşlanır.
@@ -384,7 +386,7 @@ function stepModel(s, env, dt, t) {
   // rüzgârın kıçtan ne kadar uzakta olduğu; ana yelken rüzgâr yanında kaldıysa eksi (kaçma)
   const lam = 180 - awaAbs, bSide = Math.abs(s.boom) > 0.03 ? Math.sign(s.boom) : s.tackSide || side; s.kacma = awaAbs > 90 && bSide !== side ? lam : 0;
   // bumbayı o an tutan ıskota: daha az açılmasına izin veren. wkA: rüzgârüstündeki, baA: rüzgâraltındaki
-  const wkA = bSide > 0 ? 'mainP' : 'mainS', baA = digerAna(wkA), hedefA = Math.max(2, bestBoom - travDeg), ekA = depower + 0.3 * stuck;
+  const wkA = bSide > 0 ? 'mainP' : 'mainS', baA = digerAna(wkA), hedefA = Math.min(BUMBA_EN, Math.max(2, bestBoom - travDeg)), ekA = depower + 0.3 * stuck + 0.6 * (1 - sm(20, 34, Math.abs(twa) / DEG)) * (1 - sm(1.3, 2.6, s.sog / KN));      // rüzgârda durmuş teknede ana yelken boşlanır: kasılırsa pruvayı rüzgârda tutar
   s.mainKey = anaAci(baA, L[baA], bSide) < anaAci(wkA, L[wkA], bSide) + (s.mainKey === baA ? 0.8 : -0.8) ? baA : wkA;
   s.sheetIdeal = Math.min(1, anaIskota(s.mainKey, hedefA, bSide) + ekA);
   if (s.autoMain && s.areaMain > 0) {
@@ -400,7 +402,7 @@ function stepModel(s, env, dt, t) {
     }
   }
   // çalışan flok ıskotasının o anki en iyi yeri (eğitimde şeritteki hedef çizgisi de bunu gösterir)
-  const wantDeg = Math.min(85, Math.max(9, bestBoom + 5));
+  const wantDeg = Math.min(79, Math.max(9, bestBoom + 5));
   const jSd = Math.abs(s.jib) > 0.05 ? Math.sign(s.jib) : side, kelebek = awaAbs > 115 && jSd !== side;      // flok rüzgârüstünde duruyor (ayı bacağı)
   const tgt = s.areaJib > 0 ? jibSlackInv(kelebek ? 62 : wantDeg - 12) : 1;
   s.jibIdeal = tgt; s.jibKey = jSd > 0 ? 'jibS' : 'jibP';

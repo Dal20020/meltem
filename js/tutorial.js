@@ -3,7 +3,7 @@
 // Kartta geçen her denizci kelimesi dokununca açıklanır (sozluk.js). Her adım tek bir iş ister ve tamamlandığını teknenin durumundan anlar. Öğrenci yalnız gösterilen halatla uğraşır: öbür halatlar kilitlidir,
 // dümeni (dümen dersleri dışında) mürettebat tutar. "Göster" adımı teknenin kendisine yaptırır.
 import { DEG } from './lib.js';
-import { KN, LINE_DEF, REEF_MARK, boomDegToSheet } from './physics.js';
+import { KN, LINE_DEF, REEF_MARK, boomDegToSheet, digerAna } from './physics.js';
 import { gonderIdeal } from './balon.js';
 
 const val = (x) => (typeof x === 'function' ? x() : x);
@@ -58,7 +58,7 @@ export function createTutorial(G) {
   const dirTo = (key, target, tol) => { const d = toP(key, target) - Pv(key); return Math.abs(d) < tol ? 0 : Math.sign(d); };
   // ana yelken / flok yeşil çizgiye getirilir
   const trimMain = (o) => Object.assign({ key: 'mainSheet', dir: () => dirTo('mainSheet', G.s.sheetIdeal, 0.05), goal: () => G.s.sheetIdeal, check: mainOK, hold: 1.5, show: 'trim',
-    task: () => (G.s.luffMain > 0.5 ? 'Çırpıyor: kas' : L().mainSheet < G.s.sheetIdeal - 0.07 ? 'Fazla kasılı: boşla' : L().mainSheet > G.s.sheetIdeal + 0.07 ? 'Açık: biraz daha kas' : 'İyi: böyle tut') + ` · ${kn().toFixed(1)} kn`,
+    task: () => (Math.abs(G.s.twa) < 32 * DEG && kn() < 2 ? 'Rüzgârda kaldık: ıskotayı boşla' : G.s.luffMain > 0.5 ? 'Çırpıyor: kas' : L().mainSheet < G.s.sheetIdeal - 0.07 ? 'Fazla kasılı: boşla' : L().mainSheet > G.s.sheetIdeal + 0.07 ? 'Açık: biraz daha kas' : 'İyi: böyle tut') + ` · ${kn().toFixed(1)} kn`,
     auto: (dt) => { pullTo('mainSheet', G.s.sheetIdeal, dt); } }, o);
   const trimJib = (o) => Object.assign({ key: lee, dir: () => dirTo(lee(), G.s.jibIdeal, 0.06), goal: () => G.s.jibIdeal, check: jibOK, hold: 1.5, show: 'trim',
     task: () => (G.s.luffJib > 0.5 ? 'Çırpıyor: kas' : L()[lee()] < G.s.jibIdeal - 0.09 ? 'Fazla kasılı: boşla' : L()[lee()] > G.s.jibIdeal + 0.09 ? 'Açık: biraz daha kas' : 'İyi: böyle tut') + ` · ${kn().toFixed(1)} kn`,
@@ -228,11 +228,11 @@ export function createTutorial(G) {
         { do: () => `Bekle: pruva ${YE[ot]} düşüyor`, why: () => `Kadrandaki turuncu ok ${YE[bk]} kayıyor. Tekne hâlâ şamandıraya bağlı.`, spot: 'dial', rope: () => [bk],
           check: () => bkSide() * G.s.twa / DEG > 9, hold: 0.3, task: () => { const v = Math.round(bkSide() * G.s.twa / DEG); return v >= 0 ? `Rüzgâr ${v}° ${DE[bk]} · 10° olunca hazır` : `Rüzgâr ${-v}° öbür yanda: pruva ters düşüyor`; }, fail: (dt) => wrongSide(dt) },
         { key: 'action', cam: ['bowCleat', 2.65, 0.3, 6.5], rope: ['moor'], label: ['bowCleat', 'Baş halatı'], do: 'Baş halatını mola et', why: 'Mola etmek, bağlı halatı çözüp bırakmaktır. Bu halat tekneyi şamandıraya bağlıyor. Soldaki turuncu düğmeye dokun: bırakınca serbestsin.', check: () => !G.s.moored, task: () => 'Düğmeye dokun', auto: () => { G.castOff(); } },
-        { cam: ['jibMid', 2.6, 0.3, 12], rope: () => [bk], label: ['jibClew', 'Flok faça'], do: 'Bekle: pruva 50° düşsün', why: 'Faça flok tekneyi döndürmeye devam ediyor. Erken bırakırsan pruva rüzgâra geri döner.', spot: 'dial', check: () => twa() >= 48, hold: 0.2, task: () => `${Math.round(twa())}° · 50° olunca sıra sende` },
+        { cam: ['jibMid', 2.6, 0.3, 12], rope: () => [bk], label: ['jibClew', 'Flok faça'], bekler: 26, do: 'Bekle: pruva 50° düşsün', why: 'Faça flok tekneyi döndürmeye devam ediyor. Erken bırakırsan pruva rüzgâra geri döner.', spot: 'dial', check: () => twa() >= 48, hold: 0.2, task: () => `${Math.round(twa())}° · 50° olunca sıra sende` },
         laska(() => bk, 1, { pilot: 60, cam: ['jibMid', 2.6, 0.3, 12], label: () => ['jibClew', YAN2[bk] + ' flok ıskotası'], do: () => `${YAN2[bk]} ıskotayı boşla`, why: () => `Faça bitti. Flok rüzgâraltına, ${YE[ot]} geçsin.`, check: () => L()[bk] >= 0.9 }),
         trimJib({ key: () => ot, dir: () => dirTo(ot, G.s.jibIdeal, 0.06), label: () => ['jibClew', YAN2[ot] + ' flok ıskotası'], check: () => G.s.luffJib < 0.4 && Math.abs(L()[ot] - G.s.jibIdeal) < 0.09, auto: (dt) => { pullTo(ot, G.s.jibIdeal, dt); },
           show: '', do: () => `${YAN2[ot]} flok ıskotasını kas`, why: 'Çırpma bitene kadar, turuncu çizgiye. Flok doldu: tekne yürümeye başlıyor.' }),
-        trimMain({ show: '', cam: ['sheetBoom', 0.45, 0.5, 7.5, -1], label: ['sheetBoom', 'Ana ıskota'], do: 'Ana ıskotayı kas', why: 'Ana yelken de dolsun. Turuncu çizgi o anki en iyi yeri gösterir.', check: () => mainOK() && kn() > 1.8 }),
+        trimMain({ show: '', cam: ['sheetBoom', 0.45, 0.5, 7.5, -1], label: ['sheetBoom', 'Ana ıskota'], do: 'Ana ıskotayı kas', why: 'Ana yelken de dolsun. Turuncu çizgi o anki en iyi yeri gösterir.', check: () => mainOK() && Math.abs(twa()) > 34 && kn() > 1.5 }),
       ] },
 
     { id: 'dumen', ad: 'Dümen: orsa ve boca', alt: 'Dümen', grup: 'Seyir', kur: { yer: 'seyir', twa: 90, wind: 11, oto: 'ana flok ince' },
@@ -616,6 +616,27 @@ export function createTutorial(G) {
     return false;
   }
 
+  // ---- rüzgârda kalma ----
+  // Derste tekne rüzgâra dönüp durursa adım tamamlanamaz. Ekip floku ters tutar, ana yelkeni boşlar, pruvayı açar; tekne yol alınca adım yeniden başlar.
+  const KR = { t: 0, on: 0, y: 1, sn: 0 };
+  function gozBekci(st, k, dt) {
+    const sv = G.s, a = Math.abs(sv.twa) / DEG, L0 = L(), yurur = sv.areaJib > 0 || sv.areaMain > 0;
+    if (!KR.on) {
+      const kaldi = !sv.moored && !sv.motor.on && yurur && k.yer !== 'liman' && !k.ozel && !st.slowOK && !st.info && !st.soru && a < 31 && kn() < 2.1;
+      KR.t = kaldi ? KR.t + dt : Math.max(0, KR.t - dt * 2); if (KR.t < (st.bekler || 5)) return false;
+      KR.on = 1; KR.sn = 0; KR.y = G.pilot && G.pilot.side ? G.pilot.side : a > 3 ? Math.sign(sv.twa) : sv.tackSide < 0 ? 1 : -1; for (const q in sv.emir) delete sv.emir[q];
+      G.say('Rüzgârda kaldık. Ekip floku ters tutup pruvayı açıyor.', 'crew', 4);
+    }
+    KR.sn += dt; const y = KR.y, v = y * sv.twa / DEG, ust = y > 0 ? 'jibS' : 'jibP', alt = y > 0 ? 'jibP' : 'jibS', git = (q, h, hz) => { L0[q] += Math.sign(h - L0[q]) * Math.min(Math.abs(h - L0[q]), hz * dt); };
+    git(digerAna(sv.mainKey), 1, 1.2); git(sv.mainKey, 0.95, 0.8); if (v < 42) { git(alt, 1, 1.6); if (L0[alt] > 0.6) git(ust, 0.03, 0.9); } else { git(ust, 1, 1.8); if (L0[ust] > 0.6) git(alt, sv.jibIdeal, 0.8); }
+    const w = Math.min(1, KR.sn / 1.5) * Math.max(0, Math.min(1, (64 - v) / 18)) * 13 * DEG; sv.psi -= y * w * dt; sv.om *= 0.9; sv.rudderCmd = 0;
+    if ((v > 56 && L0[ust] > 0.9) || KR.sn > 14) {
+      KR.on = 0; KR.t = 0; sv.u = Math.max(sv.u, 1.1); const key = val(st.key), jb = (Array.isArray(key) ? key[0] : key); if (jb === 'jibP' || jb === 'jibS') L0[jb] = 1; if (!sv.autoMain && !(Array.isArray(key) ? key : [key]).includes('mainSheet') && jb !== 'mainP' && jb !== 'mainS') L0[sv.mainKey] = Math.min(0.95, sv.sheetIdeal + 0.05);
+      if (!(st.check && st.check())) showStep(); if (!st.helm) G.pilot = { twa: Math.max(58, st.pilot ? val(st.pilot) : k.yer === 'seyir' ? Math.min(k.twa, 120) : 60), side: y };
+    }
+    return true;
+  }
+
   // ---- akış ----
   let yanlis = [], soruD = false, active = false, ci = 0, si = 0, held = 0, doneT = 0, demo = false, idleT = 0, idleSaid = false, infoT = 0, slowT = 0, shoreT = 0, wind0 = null, bound = false, autoplay = false, ready = true, readyT = 0, waitT = 0;
   const prog = Object.assign({ done: {}, last: '' }, G.store('ders') || {});
@@ -644,7 +665,7 @@ export function createTutorial(G) {
     cam.focus = c[0]; cam.yaw = c[1] * (c[4] && !G.s.moored ? c[4] * side() : 1); cam.pitch = c[2]; cam.dist = c[3];          // c[4]: +1 rüzgâraltı yandan, -1 rüzgârüstü yandan
   }
   function openChapter(i, force) {
-    leaveStep();
+    leaveStep(); KR.on = 0; KR.t = 0;
     ci = i; si = 0; const c = CH[ci], k = c.kur, sv = G.s;
     if (k.wind && G.set.windKn !== k.wind) { G.set.windKn = k.wind; G.apply.wind(!!force); }
     for (const key in pend) delete pend[key];
@@ -700,7 +721,7 @@ export function createTutorial(G) {
   function render(done) {
     const st = cur(), c = CH[ci], n = c.steps.length, sr = st.soru;
     G.ui.lesson({ title: `${ci + 1} · ${c.ad}`, dots: st.final ? '' : `${si + 1} / ${n}`, frac: Math.min(1, (si + (done ? 1 : 0)) / n),
-      do: val(st.do), why: sr ? (soruD ? 'Doğru. ' + st.neden : yanlis.length ? 'Değil. ' + st.neden : '') : val(st.why), fig: val(st.fig) || '', kart: st.kart || '', geri: geriVar(), soru: sr ? { s: sr.s, y: yanlis, d: soruD ? sr.d : -1, sec } : null, task: !ready ? `Mürettebat tekneyi rotaya getiriyor: ${SEYIR(c.kur.twa)} · rüzgâr ${Math.round(twa())}° → ${c.kur.twa}°` : st.info || sr ? '' : (done ? 'Tamam' : (st.task ? st.task() : '')), done, final: !!st.final,
+      do: val(st.do), why: sr ? (soruD ? 'Doğru. ' + st.neden : yanlis.length ? 'Değil. ' + st.neden : '') : val(st.why), fig: val(st.fig) || '', kart: st.kart || '', geri: geriVar(), soru: sr ? { s: sr.s, y: yanlis, d: soruD ? sr.d : -1, sec } : null, task: KR.on ? `Ekip pruvayı açıyor: rüzgâr ${Math.round(Math.abs(twa()))}° · 55° olunca sıra sende` : !ready ? `Mürettebat tekneyi rotaya getiriyor: ${SEYIR(c.kur.twa)} · rüzgâr ${Math.round(twa())}° → ${c.kur.twa}°` : st.info || sr ? '' : (done ? 'Tamam' : (st.task ? st.task() : '')), done, final: !!st.final,
       next: (!!st.info || soruD) && ready, nextLabel: st.nextLabel, demo: !st.info && !st.izle && !!st.auto && !done, demoOn: demo, show: st.show !== undefined ? st.show : (c.show || '') });
   }
   function advance() {
@@ -762,6 +783,7 @@ export function createTutorial(G) {
         if (readyT > 1.2) { ready = true; applyOto(); }
         pushGuide(); render(false); return;
       }
+      if (!(doneT > 0) && gozBekci(st, k, dt)) { G.lock = { keys: [], tiller: true, action: true, gaz: true, ad: '' }; render(false); return; }
       if (st.tick) st.tick(dt);
       if (doneT > 0) { doneT -= dt; if (doneT <= 0) advance(); else pushGuide(); return; }
       pushGuide();

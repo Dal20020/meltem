@@ -203,7 +203,7 @@ void main() {
     } else { alb = far; dn *= 1.0 - quay; }
     float lamp = step(1.0 - urb * 0.16, fract(hash * 29.3 + 0.7)) * step(0.06, urb), tw = 0.8 + 0.2 * sin(uTime * 1.7 + hash * 40.0), nf = 1.0 - smoothstep(4.0, 14.0, fp);
     vec3 lc = mix(vec3(1.0, 0.70, 0.36), vec3(0.85, 0.92, 1.0), step(0.86, fract(hash * 3.3)));
-    emis = lc * (uNight * mix(urb * (0.25 + 0.75 * bl) * (0.5 + nC.g) * 0.16, (yv ? 0.0 : 1.0) * lamp * step(length(cf), 0.2) * 2.4, nf) * tw * 0.42) + vec3(1.0, 0.62, 0.30) * alb * uNight * yolN * 0.10;
+    emis = lc * (uNight * mix(urb * (0.25 + 0.75 * bl) * (0.5 + nC.g) * 0.10, (yv ? 0.0 : 1.0) * lamp * step(length(cf), 0.2) * 2.4, nf) * tw * 0.42) + vec3(1.0, 0.62, 0.30) * alb * uNight * yolN * 0.10;
     alb *= 1.0 - 0.55 * uNight;
     // rıhtım duvarı: su kenarında kesme taş, altı yosunlu, üstünde harpuşta
     if (quay > 0.01) { float jo = max(1.0 - smoothstep(0.02, 0.06, abs(fract(hgt * 2.2 + 0.5) - 0.5)), 0.0) * (1.0 - smoothstep(0.05, 0.3, fp)); vec3 q = vec3(0.33, 0.31, 0.275) * (0.75 + 0.5 * nE.r) * (1.0 - 0.45 * jo * smoothstep(0.2, 0.5, slope)); q = mix(q, vec3(0.47, 0.45, 0.41) * (0.84 + 0.32 * nE.g), smoothstep(0.92, 1.02, hgt)); q *= mix(vec3(0.34, 0.36, 0.28), vec3(1.0), smoothstep(0.15, 0.65, hs)); alb = mix(alb, q, quay * (1.0 - smoothstep(1.05, 1.20, din))); }

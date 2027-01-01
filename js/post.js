@@ -153,7 +153,10 @@ void main() {
   vec3 tauH = vec3(0.80, 1.0, 1.28) * max(uFog.x - 1.2e-5, uFog.x * 0.3) * expInt(uCamPos.y, rd.y, tS, uFog.y);
   if (d < 0.999999) tauH += vec3(0.58, 1.35, 3.31) * 1e-5 * expInt(uCamPos.y, rd.y, tS, 8000.0);
   vec3 aH = 1.0 - exp(-tauH);
-  ins = ins * (1.0 - aH * 0.5) + hazeSrc * aH * mix(1.0, T, 0.5);
+  // Sis alçak bir tabakadır. Yukarı bakan ışın onu hemen geçer: pusun çoğu sisin arkasında kalır ve sisle birlikte söner. Yatay ışında ikisi iç içedir.
+  // q: pus yolunun sis içinde kalan oranı (bu ayrım olmadan siste kıyının üst kenarı göğe karşı çizgi gibi kesilirdi)
+  float q = uFog.z > 1e-6 ? min(1.0, min(tS, uFog.w * 3.0 / max(rd.y, 1e-3)) / min(tS, uFog.y / max(rd.y, 1e-3))) : 1.0;
+  ins = ins * (1.0 - aH * 0.5 * q) + hazeSrc * aH * mix(T, mix(1.0, T, 0.5), q);
   vec3 T3 = T * (1.0 - aH);
 
   // yerel ışıkların sis içindeki halesi ve fener hüzmesi
@@ -195,10 +198,12 @@ vec3 histCR(vec2 uv) {
 }
 void main() {
   vec2 isz = 1.0 / uLitTexel, q = (vUv + uJitter) * isz, c0 = floor(q) + 0.5; float up = uLitTexel.x / uOutTexel.x;          // up: iç / çıkış piksel oranı (1'den büyük)
+  // iki süzgeç: dar olan birikim için (keskin), geniş olan geçmişin tutmadığı yer için (yoksa düşük iç çözünürlükte deniz piksel piksel görünür)
+  vec3 gen = vec3(0.0); float gs = 0.0;
   vec3 sum = vec3(0.0), m1 = vec3(0.0), m2 = vec3(0.0), mn = vec3(1e3), mx = vec3(-1e3); float ws = 0.0, dn = 2.0, cl = 0.0, wm = 0.0; vec2 tn = c0;
   for (int j = -1; j <= 1; j++) for (int i = -1; i <= 1; i++) {
     vec2 c = c0 + vec2(float(i), float(j)), d = c - q; vec4 s4 = textureLod(uLit, c * uLitTexel, 0.0); vec3 s = toY(tm(s4.rgb));
-    float w = exp(-2.1 * dot(d, d) * mix(1.0, up * up, 0.6)); sum += s * w; ws += w; m1 += s; m2 += s * s; mn = min(mn, s); mx = max(mx, s);
+    float w = exp(-2.1 * dot(d, d) * mix(1.0, up * up, 0.6)); sum += s * w; ws += w; float w2 = exp(-1.55 * dot(d, d)); gen += s * w2; gs += w2; m1 += s; m2 += s * s; mn = min(mn, s); mx = max(mx, s);
     float z = textureLod(uDepth, c * uLitTexel, 0.0).r; if (z < dn) { dn = z; tn = c; } if (w > wm) { wm = w; cl = s4.a; }
   }
   vec3 cur = sum / ws, mu = m1 / 9.0, sg = sqrt(max(m2 / 9.0 - mu * mu, vec3(0.0)));
@@ -213,14 +218,14 @@ void main() {
   }
   vec4 pc = uPrevViewProj * wq; vec2 puv = vUv + (pc.xy / pc.w * 0.5 + 0.5) - (t - uJitter);
   bool su = cl > 0.25 && cl < 0.75; float conf = clamp(wm * 1.15, 0.0, 1.0), blend = uBlend * mix(0.35, 1.25, conf); if (su) blend = max(blend, 0.15);
-  vec3 o = cur;
+  gen /= gs; vec3 o = gen; if (su) cur = mix(cur, gen, 0.85);
   if (uPhoto > 0.5) { if (uReset < 0.5) o = mix(toY(tm(textureLod(uHist, vUv, 0.0).rgb)), cur, uBlend); }
   else if (uReset < 0.5 && pc.w > 0.0 && puv.x > 0.0 && puv.x < 1.0 && puv.y > 0.0 && puv.y < 1.0) {
     vec3 h = toY(histCR(puv)); float g = su ? 1.05 : 1.30; vec3 lo = max(mn, mu - g * sg), hi = min(mx, mu + g * sg), ce = 0.5 * (lo + hi), ex = 0.5 * (hi - lo) + 1e-4, v = h - ce, u = abs(v / ex); float k = max(u.x, max(u.y, u.z));
     vec3 hc = k > 1.0 ? ce + v / k : h;
     // titreşim: geçmişle bugünün parlaklığı yakınsa geçmişe daha çok güven
     float df = abs(cur.x - hc.x) / max(max(cur.x, hc.x), 0.06), tr = 1.0 - clamp(df, 0.0, 1.0); blend *= mix(1.35, 0.75, tr * tr); if (k > 1.0) blend = min(blend * 1.25 + 0.01, 0.4);
-    o = mix(hc, cur, blend);
+    cur = mix(cur, gen, clamp((k - 1.0) * 1.2, 0.0, 1.0)); o = mix(hc, cur, blend);
   }
   gl_FragColor = vec4(itm(clamp(toR(o), 0.0, 0.9995)), cl);      // alfa: yüzey sınıfı (sudaki yansıma tekneyi ayırır)
 }`;

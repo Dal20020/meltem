@@ -167,8 +167,8 @@ void main() {
 
       if (govde && uTexOn > 0.5) {
         float nC = max(1.0, floor((W - 1.0) / (ev ? 2.6 + fract(sd * 1.31) * 0.8 : 3.5))), cw = (W - (ev ? 0.9 : 0.3)) / nC, gx = (hz + 0.5 * cw * nC) / cw, ci = floor(gx), dx = (gx - ci - 0.5) * cw; bool ic = ci >= 0.0 && ci < nC;
-        vec2 hc = vec2(ci + yk, r) + vec2(sd * 7.0, sd * 3.0); float h1 = hash(hc), h2 = hash(hc + 5.3), h3 = hash(hc + 11.9), lit = step(ev ? 0.60 : 0.66, h3) * (0.35 + 0.65 * fract(h3 * 71.0));
-        vec3 isik = mix(vec3(1.0, 0.66, 0.34), vec3(0.88, 0.92, 1.0), step(0.86, fract(h3 * 37.3))) * uNight * lit;
+        vec2 hc = vec2(ci + yk, r) + vec2(sd * 7.0, sd * 3.0); float h1 = hash(hc), h2 = hash(hc + 5.3), h3 = hash(hc + 11.9), lit = step(ev ? 0.64 : 0.69, h3) * mix(0.10, 0.80, pow(fract(h3 * 71.0), 1.8));      // her evde başka ışık: kiminde gece lambası, kiminde avize
+        vec3 isik = mix(mix(vec3(1.0, 0.50, 0.19), vec3(1.0, 0.70, 0.40), fract(h3 * 53.7)), vec3(0.52, 0.66, 0.92) * 0.7, step(0.90, fract(h3 * 37.3))) * uNight * lit;
         float yakin = 1.0 - smoothstep(0.22, 0.60, fw), gece = 1.0 - smoothstep(1.4, 3.0, fw);      // gece: uzakta da ışık yalnız pencerenin kendisinden gelir
         if (ev) {
           float sk = fract(sd * 3.71), kc = floor(fract(sd * 9.7) * nC), oc = floor(nC * 0.5); vec3 pan = sk < 0.38 ? vec3(0.055, 0.12, 0.25) : sk < 0.62 ? vec3(0.05, 0.14, 0.09) : sk < 0.84 ? vec3(0.17, 0.10, 0.055) : vec3(0.34, 0.37, 0.38), dog = sk < 0.5 ? vec3(0.72) : pan;

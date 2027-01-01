@@ -95,7 +95,7 @@ vec4 tekneYansi(vec3 p, vec3 R, vec3 keyCol, vec3 amb) {
   float y0 = lo.y + ld.y * t; bool dolu = false; vec3 q = lo;
   if (y0 < 1.30) for (int i = 0; i < 11; i++) {
     q = lo + ld * t; float s = (3.55 - q.z) / 7.6, sc = clamp(s, 0.006, 0.994); if (q.y > hullSheer(sc) + 0.05 || abs(q.x) > 1.6 || q.x * yn < -0.02) break;
-    float w = hullHalfWidth(sc, max(q.y, 0.0)), d = max(w > 0.0 ? abs(q.x) - w : abs(q.x) + 0.05, max(s - 0.994, 0.006 - s) * 7.6);      // gövdenin olmadığı yerde (eğik başın önü) orta çizgi duvar sayılmaz if (d < 0.014) { dolu = true; break; } t += d * uBoatK * 0.92;
+    float w = hullHalfWidth(sc, max(q.y, 0.0)), d = max(w > 0.0 ? abs(q.x) - w : abs(q.x) + 0.05, max(s - 0.994, 0.006 - s) * 7.6); if (d < 0.014) { dolu = true; break; } t += d * uBoatK * 0.92;      // gövdenin olmadığı yerde (eğik başın önü) orta çizgi duvar sayılmaz
   }
   if (dolu) {
     vec4 e = ekranTekne(p + R * t); if (e.a > 0.5) return e; vec3 nw = normalize(vec3(yn, -0.30, 0.0) * mat3(uBoatInv)), alb = q.y > 0.145 ? uHullCol : vec3(0.05, 0.09, 0.17);
@@ -256,7 +256,7 @@ void main() {
   vec2 gsl = slope + vec2(cos(gra), sin(gra)) * (grr * sqrt(a2 * 0.5));
   vec3 Ng = normalize(vec3(-gsl.x, max(1.0 - pinch, 0.25), -gsl.y));
   float specG = ggxSpec(Ng, V, uKeyDir, 0.0010, max(dot(Ng, V), 0.03));
-  vec3 spec = uKeyColor * mix(specB, specG, 0.72 * uNormalOn) * sh;
+  vec3 spec = uKeyColor * mix(specB, specG, 0.72 * uNormalOn) * sh * (1.0 - 0.38 * uNight);      // ay yakamozu güneşinki kadar keskin patlamaz
   if (uNight > 0.02) {
     for (int i = 0; i < 6; i++) {
       vec4 pl = uPLPos[i];
