@@ -626,8 +626,9 @@ function stepModel(s, env, dt, t) {
   if (s.phi < -1.25) { s.phi = -1.25; s.dphi = Math.max(0, s.dphi); }
 
   // --- baş-kıç vurma, dalma ---
-  // kaldırma momenti + yelkenin öne yatıran momenti (kuvvet yukarıda, direnç aşağıda) + hızla kıçın oturması
-  const Mp = dl.My - DL.M0 - Math.max(-400, s.driveN || 0) * (ceAvg + B.clrDepth) * 0.9 + DL.kTheta * 0.007 * Math.min(fr * fr, 1.6) + s.ekipP / (K * K * K * K) * eW;
+  // kaldırma momenti + yelkenin öne yatıran momenti (kuvvet yukarıda, direnç aşağıda) + hızla başın kalkması: gövde kendi baş dalgasına tırmanır,
+  // suyun basıncı başı kaldırır (gövde hızının üstünde 3–4°). Yelkenin başa bastırması bununla dengelenir, tekne burnuna dikilmez.
+  const Mp = dl.My - DL.M0 - Math.max(-400, s.driveN || 0) * (ceAvg + B.clrDepth) * 0.9 + DL.kTheta * (0.002 + 0.062 * sm(0.6, 1.3, fr)) + s.ekipP / (K * K * K * K) * eW;
   s.dpitch += Mp / (mTot * 6.8) * dt; s.dpitch = Math.max(-2, Math.min(2, s.dpitch)); s.pitch += s.dpitch * dt; if (Math.abs(s.pitch) > 0.6) { s.pitch = Math.sign(s.pitch) * 0.6; s.dpitch = 0; }
   s.dy += (dl.Fz - mTot * 9.81) / (mTot * 1.9) * dt; s.y += s.dy * dt;
   s.slam = Math.max(s.slam * Math.exp(-7 * dt), Math.min(1.5, dl.vur / (mTot * 9.81) * 1.6)); s.basHiz = dl.basHiz; s.guverte = Math.max(0, dl.guverte);

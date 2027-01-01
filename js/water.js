@@ -158,8 +158,8 @@ void main() {
   float fgs = (texture(uNoiseTex, p * 0.011 + uPA[5]).a + texture(uNoiseTex, p * 0.023 - uPA[5] * 1.3 + 0.37).g - 1.0) * 4.5;
   float dCap = 0.8 * smoothstep(uFoamJ - 0.08, uFoamJ + 0.04, pinch + 0.76 * sqrt(oc.w) * fgs);
   vec2 fuv = (p - uWakeOrigin) / uWakeSize + 0.5;
-  float fin = 1.0 - smoothstep(0.42, 0.49, max(abs(fuv.x - 0.5), abs(fuv.y - 0.5)));
-  if (fin > 0.0) dCap = mix(dCap, texture(uWakeTex, fuv).g, fin);
+  float fin = 1.0 - smoothstep(0.10, 0.46, length(fuv - 0.5));      // daire biçiminde, geniş geçiş: haritanın sınırı seçilmez
+  if (fin > 0.0) dCap = max(dCap, texture(uWakeTex, fuv).g * (0.9 - 0.45 * smoothstep(18.0, 40.0, uWindKn)) * fin);      // kırılan tepe her yerde aynı ölçüyle çizilir; harita yakında ardında kalan izi ekler
 
   vec3 N = normalize(vec3(-slope.x, max(1.0 - pinch, 0.25), -slope.y));
   float NoV = dot(N, V);
@@ -311,7 +311,7 @@ void main() {
 }`;
 
 const WAKE_FRAG = OCEAN_COMP_GLSL + /* glsl */`
-uniform sampler2D uPrev, uGeoTex; uniform vec4 uGeoUV; uniform vec2 uShift, uOrigin; uniform float uDecay, uSize, uFrame, uFoamJ, uFoamFade; uniform vec2 uBlur;
+uniform sampler2D uPrev, uGeoTex; uniform vec4 uGeoUV; uniform vec2 uShift, uOrigin; uniform float uDecay, uSize, uFrame, uFoamJ, uFoamE, uFoamFade; uniform vec2 uBlur;
 uniform vec4 uStamp[8];
 varying vec2 vUv;
 void main() {
@@ -338,7 +338,7 @@ void main() {
   float v = max(prev, add) + dth;
   // kırılan tepelerin köpüğü (yeşil kanal): sıkışma eşiği aşılınca doğar, birkaç saniyede söner
   float att = mix(uAtt.x, 1.0, smoothstep(8.0, uAtt.y, texture(uGeoTex, wp * uGeoUV.z + uGeoUV.xy).g));
-  float gen = smoothstep(uFoamJ, uFoamJ + 0.10, ocComp(wp, uSize / 1024.0, att));      // harita noktasından ince dalgalar da sayılır: küçük kırılmalar benek benek köpük bırakır
+  float fj = uFoamJ + uFoamE, gen = smoothstep(fj, fj + 0.10, ocComp(wp, uSize / 1024.0, att));      // harita noktasından ince dalgalar da sayılır: küçük kırılmalar benek benek köpük bırakır
   float foam = max(pf * (1.0 - uFoamFade) - uFoamFade * 0.04, gen) + dth;
   gl_FragColor = vec4(clamp(v, 0.0, 1.0), clamp(foam, 0.0, 1.0), 0.0, 1.0);
 }`;
@@ -382,7 +382,7 @@ export function createWater(renderer) {
   let wa = mk(), wb = mk();
   const stamps = []; for (let i = 0; i < 8; i++) stamps.push(new THREE.Vector4(0, 0, 1, 0));
   const wakeMat = new THREE.ShaderMaterial({
-    uniforms: Object.assign({ uPrev: { value: null }, uShift: { value: new THREE.Vector2() }, uOrigin: { value: new THREE.Vector2() }, uDecay: { value: 0 }, uFoamFade: { value: 0 }, uBlur: { value: new THREE.Vector2() }, uSize: U.uWakeSize, uFrame: U.uFrame, uStamp: { value: stamps } },
+    uniforms: Object.assign({ uPrev: { value: null }, uShift: { value: new THREE.Vector2() }, uOrigin: { value: new THREE.Vector2() }, uDecay: { value: 0 }, uFoamFade: { value: 0 }, uFoamE: { value: 0 }, uBlur: { value: new THREE.Vector2() }, uSize: U.uWakeSize, uFrame: U.uFrame, uStamp: { value: stamps } },
       pick('uOcO', 'uOcW', 'uOcD0', 'uOcD1', 'uOcD2', 'uWkD', 'uWkO', 'uWkC', 'uAtt', 'uFoamJ', 'uGeoTex', 'uGeoUV')),
     vertexShader: FS_VERT, fragmentShader: WAKE_FRAG, depthTest: false, depthWrite: false,
   });
@@ -443,7 +443,7 @@ export function createWater(renderer) {
       origin.set(ox, oz);
       wakeMat.uniforms.uOrigin.value.copy(origin);
       wakeMat.uniforms.uDecay.value = Math.min(0.2, dt / 10);
-      wakeMat.uniforms.uFoamFade.value = Math.min(0.3, dt / (3.2 + 2.6 * Math.min(1, Math.max(0, (U.uWindKn.value - 17) / 16))));      // sert havada köpük suya daha derin karışır, geç söner
+      { const sert = Math.min(1, Math.max(0, (U.uWindKn.value - 17) / 16)), ust = Math.min(1, Math.max(0, (U.uWindKn.value - 22) / 20)); wakeMat.uniforms.uFoamFade.value = Math.min(0.3, dt / (3.2 + 1.4 * sert - 1.2 * ust)); wakeMat.uniforms.uFoamE.value = (window.__fe === undefined ? 0.07 : window.__fe) * ust; }      // sert havada köpük geç söner; fırtınada devrilen tepe çoktur ama denizin yarısından fazlası ak olmaz (Monahan: 45 knotta beşte bir dolayı)
       wakeMat.uniforms.uBlur.value.set(Math.min(0.2, 0.05 * dt / (texel * texel)), Math.min(0.2, 0.06 * dt / (texel * texel)));
       wakeMat.uniforms.uPrev.value = wa.texture;
       pass.render(renderer, wakeMat, wb);
