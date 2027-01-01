@@ -44,10 +44,10 @@ const FEATS = [['model', '3D model', 'Kapalıyken tel kafes görünür: bütün 
   ['volfog', 'Volumetric fog', 'Hacim içinde yürütülen sis; güneş, fener ve seyir fenerleri sisi aydınlatır.'], ['rt', 'Ray tracing', 'Sudaki tekne yansıması, gölgeler, su altı karinası ve sis hüzmeleri ışın izlenir.'],
   ['pt', 'Seken ışık (path tracing)', 'Yelkenden güverteye ve bordaya seken ışık. Oyunda kapalı formülle hesaplanır (karıncasız); fotoğraf kipinde rastgele ışınlarla, kare kare birikerek.'], ['taa', 'Zamansal yeniden oluşturma', 'Düşük çözünürlükte çizilir, kareler biriktirilerek tam çözünürlüğe çıkar (DLSS mantığı).']];
 
-// eğitimde 'mainSheet' iki ana ıskotayı birden gösterir
-const ac = (keys) => keys.flatMap((k) => (k === 'mainSheet' ? ['mainP', 'mainS'] : [k])), ANA = ['mainSheet', 'mainP', 'mainS', 'jibP', 'jibS'], BALON = ['balMandar', 'balP', 'balS', 'gonUst', 'gonAlt', 'tack'];
+// 'mainSheet': o an bumbayı tutan ana ıskota (yalnız o yanar, öbürü laçka durur)
+let S0 = null; const ac = (keys) => keys.map((k) => (k === 'mainSheet' ? S0.mainKey : k)), ANA = ['mainSheet', 'mainP', 'mainS', 'jibP', 'jibS'], BALON = ['balMandar', 'balP', 'balS', 'gonUst', 'gonAlt', 'tack'];
 export function initUI(G) {
-  const s = G.s, body = document.body;
+  const s = S0 = G.s, body = document.body;
   const strips = {};
   let gd = null;                 // eğitimin o anki yönlendirmesi (hangi halat, hangi yön, hedef)
   // Çekilen halatın o an tekneye ne yaptığı: şeride dokunulurken ve bıraktıktan kısa süre sonra bildirim satırında yazar.
@@ -68,10 +68,9 @@ export function initUI(G) {
       case 'mainP': case 'mainS': {
         const p = key === 'mainP', ad = p ? 'İskele' : 'Sancak', b = Math.round(Math.abs(s.boom) / DEG), yer = b < 3 ? 'ortada' : `${b}° ${s.boom > 0 ? 'sancakta' : 'iskelede'}`;
         if (!mainUp) return `${ad} ana ıskota · yelken inik`;
-        if (BOAT.araba) return `Ana ıskota (${p ? 'iskele' : 'sancak'} ucu) · bumba ${yer} · ${trimWord(s.sheetIdeal - L[key], 0.07, s.luffMain)}`;
         if (s.ikiGergin) return `${ad} ana ıskota · iki ıskota da gergin: bumba ${yer} kilitli`;
-        if (key === s.mainKey) return `${ad} ana ıskota · bumba ${yer} · ${trimWord(s.sheetIdeal - L[key], 0.07, s.luffMain)}`;
-        return s.bosGergin ? `${ad} ana ıskota · bumbayı ${p ? 'iskelede' : 'sancakta'} tutuyor: açılması için boşla` : `${ad} ana ıskota · boşta · bumba ${yer}`;
+        if (key === s.mainKey) return `${ad} ana ıskota · yelkeni tutuyor, bumba ${yer} · ` + (s.bosGergin && s.luffMain > 0.5 ? `${p ? 'sancaktakini' : 'iskeledekini'} kas` : trimWord(s.sheetIdeal - L[key], 0.07, s.luffMain));
+        return `${ad} ana ıskota · laçka: yelkeni ${p ? 'sancaktaki' : 'iskeledeki'} tutuyor`;
       }
       case 'jibP': case 'jibS': {
         const ad = key === 'jibP' ? 'İskele' : 'Sancak';
@@ -163,7 +162,8 @@ export function initUI(G) {
   let balDz = -1, durT = 0; const CIFT = ['mainP', 'mainS', 'jibP', 'jibS', 'balP', 'balS'];
   // halat şu an ana sırada mı (balon basılıyken flok ıskotaları çekmecededir)
   const anaSira = (k) => { const u = s.bal.disari > 0.02 || s.L.balMandar > 0.02; return k === 'jibP' || k === 'jibS' ? !u : k === 'balP' || k === 'balS' ? u : ANA.includes(k); };
-  function refreshStrips(dt = 0) {
+  let gMk = ''; function refreshStrips(dt = 0) {
+    if (gd && gd.keys.includes('mainSheet') && gMk !== s.mainKey) { gMk = s.mainKey; G.ui.guide(gd); }      // yükü öbür ıskota aldı: yanan şerit de değişir
     if (onceT > 0) { onceT -= dt; if (onceT <= 0) onceSil(); } if (G.sonRed && G.sonRed.yeni && s.engel) { G.sonRed.yeni = false; const st = (strips[G.sonRed.key] || []).find((q) => q.el.offsetParent); if (st) durGoster(st.el); }
     // halatın durumu: laçka olan dalgalı, yüklü olan parlak, sırası gelmeyen kilitli görünür (saniyede sekiz kez bakılır)
     durT -= dt; if (durT <= 0) { durT = 0.12; for (const key in strips) { const d = durum(s, key), v = s.L[key], bos = d === 'lacka' || d === 'akiyor'; for (const st of strips[key]) if (st.d !== d || (bos && st.last === -1)) { if (st.d !== d) st.last = -1; st.d = d; st.el.classList.toggle('lacka', bos); st.el.classList.toggle('kilit', d === 'kilit'); } void v; } }
@@ -178,7 +178,7 @@ export function initUI(G) {
       }
       st.el.classList.toggle('load', s.load[key] > 0.55);
       // emir: parmağın bıraktığı yer çizgiyle durur, halat ona doğru gider; başında kimse yoksa "gidiyor"
-      const em = s.emir[key] || (gd && gd.keys.includes('mainSheet') && (key === 'mainP' || key === 'mainS') ? s.emir[s.mainKey] : null), eh = em ? (LINE_DEF[key].pull > 0 ? em.h : 1 - em.h) : -1; if (Math.abs(eh - st.em) > 0.002) { if ((eh < 0) !== (st.em < 0)) st.el.classList.toggle('emir', eh >= 0); st.em = eh; if (eh >= 0) st.re.style.transform = `translateY(${(eh * ((st.rt.clientHeight || 100) - 3)).toFixed(1)}px)`; }
+      const em = s.emir[key], eh = em ? (LINE_DEF[key].pull > 0 ? em.h : 1 - em.h) : -1; if (Math.abs(eh - st.em) > 0.002) { if ((eh < 0) !== (st.em < 0)) st.el.classList.toggle('emir', eh >= 0); st.em = eh; if (eh >= 0) st.re.style.transform = `translateY(${(eh * ((st.rt.clientHeight || 100) - 3)).toFixed(1)}px)`; }
       const gid = !!em && !!s.elde && !s.elde(key); if (gid !== st.gid) { st.gid = gid; st.el.classList.toggle('gid', gid); st.last = -1; if (gid) { st.rv.textContent = st.lastTxt = 'gidiyor'; st.last = v; } } if (gid) continue;
       if (gd && gd.goal !== null && ac(gd.keys).includes(key) && (gd.keys[0] === key || gd.keys[0] === 'mainSheet')) {
         const gp = LINE_DEF[key].pull > 0 ? gd.goal : 1 - gd.goal;
@@ -532,7 +532,7 @@ export function initUI(G) {
     guide(g) {
       gd = g;
       body.classList.toggle('les-gaz', !!g && !!g.liman); gkol.classList.toggle('hl', !!g && !!g.gaz);
-      const sig = g ? [g.keys.join(), g.dir, g.goal === null ? '' : 1, g.tiller, g.tdir, g.action, g.spot, g.cam, g.crew, g.drawer].join('|') : '';
+      const sig = g ? [g.keys.join(), g.dir, g.goal === null ? '' : 1, g.tiller, g.tdir, g.action, g.spot, g.cam, g.crew, g.drawer, g.keys.includes('mainSheet') ? s.mainKey : ''].join('|') : '';
       if (sig === gSig) return;
       const keysSig = g ? g.keys.join() : '', oldKeys = gSig.split('|')[0];
       gSig = sig;

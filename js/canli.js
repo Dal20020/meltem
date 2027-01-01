@@ -92,6 +92,7 @@ export function createCanli(G) {
 
   const M = {
     // adaların otu: ekim yağmurlarıyla yeşerir, kışın ve ilkbaharda yeşildir, mayısta sararır, haziran–ekim kurudur (0 kuru … 1 yeşil)
+    ayNo: () => atina(simdi()).ay,
     yesil() { const a = atina(simdi()), g = (a.ay - 1) * 30.4 + a.tarih, K = [[0, 0.72], [45, 0.95], [95, 1], [122, 0.62], [146, 0.15], [162, 0], [285, 0], [315, 0.35], [345, 0.62], [366, 0.72]]; for (let i = 1; i < K.length; i++) if (g <= K[i][0]) return K[i - 1][1] + (K[i][1] - K[i - 1][1]) * (g - K[i - 1][0]) / (K[i][0] - K[i - 1][0]); return 0.72; },
     get aktif() { return acik; }, V, simdi, oku, indir, uygula, saat: () => atina(simdi()).saat,
     basla() { acik = true; G.world.yelkenSay = 9; document.body.classList.add('canli-on'); V.gun = -1; if (V.hava) oranHesap(); uygula(true); indir().then((t) => { if (acik && t) uygula(false); }); hud(); },

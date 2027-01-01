@@ -73,7 +73,7 @@ void main() {
   vec2 sl = L.zw; float din = -L.y, hgt = vWorld.y, urb = nc.a;
   // uzakta kabartma karesi kabadır (27 m ve ötesi); 190 m'den başlayan su yarıklarının o karede bulunmayan katları ve çalı, kaya benekleri
   // piksel büyüklüğüne kadar burada kurulur. Yakındaki kabartmayla aynı işlev, aynı tohum: yaklaşınca yarıklar yerinde kalır.
-  float uzA = smoothstep(1300.0, 2600.0, dist) * (1.0 - smoothstep(0.02, 0.12, urb)) * smoothstep(12.0, 50.0, din), hf = 0.0, ince = 0.0, yum = 0.0;
+  float uzA = smoothstep(1300.0, 2600.0, dist) * (1.0 - smoothstep(0.10, 0.32, urb)) * smoothstep(12.0, 50.0, din), hf = 0.0, ince = 0.0, yum = 0.0;
   if (uzA > 0.01) {
     vec2 P = p + uGeoUV.xy / uGeoUV.z + vec2(-56000.0, -52000.0); float Tk = 54.7; for (int l = 0; l < ${REL_L}; l++) if (relEdge(p, l) < 0.98) { Tk = 1.0 / (uRelO[l].z * ${REL_N}.0); break; }
     float mk = smoothstep(0.04, 0.38, length(sl)) * uzA, a = 13.0 * smoothstep(3.0, 130.0, hgt), Lg = 190.0; vec2 gr = sl;
@@ -150,7 +150,9 @@ void main() {
   float cov = clamp(veg0 * 1.15 + 0.16 * wild - ridge * 0.045 + (nC.b - 0.5) * 0.35, 0.0, 0.96) * (1.0 - 0.80 * bare) * mix(1.0, saltz, sea) * (1.0 - quay) * step(0.02, din) * mix(1.0, 0.40 + 0.95 * obek, farU);
   cov = clamp(cov * (1.0 + ince * 1.5) + ince * 0.30 * uzA, 0.0, 0.97);      // çalı öbekleri ve aralarındaki açıklık
   float pine = smoothstep(0.30, 0.55, ot.x + (nC.a - 0.5) * 0.20) * smoothstep(0.25, 0.5, veg0), farP = smoothstep(1100.0, 2100.0, dist);
-  float covM = cov * mix(1.0, 0.55, pine) * mix(0.34, 1.0, farM), covP = clamp(cov * 1.25, 0.0, 0.97) * pine * farP, gsh = 1.0; vec2 so = uKeyDir.xz / max(uKeyDir.y, 0.22);
+  float covM = cov * mix(1.0, 0.55, pine) * mix(0.34, 1.0, farM), covP = clamp(cov * 1.25, 0.0, 0.97) * pine * farP, gsh = 1.0;
+  // tek tek dikilen ağaçların menzili bitince (js/flora.js) onların örtüsü zemine geçer: orman yaklaşınca birden belirmesin
+  covP = max(covP, clamp((veg0 * 1.45 - 0.08) * (ot.x * 1.35 + ot.y * 0.34 + ot.w * 0.20 + 0.04) * (0.75 + 0.90 * obek) * (1.0 + 1.1 * ince), 0.0, 0.92) * 0.90 * step(0.02, din) * (1.0 - 0.6 * bare) * (1.0 - quay) * farP); vec2 so = uKeyDir.xz / max(uKeyDir.y, 0.22);
   float wd = clamp(fp * 0.16, 0.05, 0.5);
   if (covM > 0.02) {
     vec2 u1 = p * 0.025, u2 = rot(p, vec2(0.020, 0.015)) + 0.43, x1 = px * 0.025, y1 = py * 0.025, x2 = rot(px, vec2(0.020, 0.015)), y2 = rot(py, vec2(0.020, 0.015)); float sel = smoothstep(0.47, 0.53, nB.g);
@@ -177,7 +179,8 @@ void main() {
   if (urb > 0.015 || yl.r + yl.g + yl.a > 0.0) {
     vec2 cp = p / 15.625, ci = floor(cp), cf = fract(cp) - 0.5; vec4 rnd = textureLod(uNoiseTex, (ci + 0.5) / 256.0, 0.0);
     float hash = fract(rnd.r * 7.31 + rnd.a * 3.17 + rnd.g * 5.03), near = yv ? 1.0 - smoothstep(6.0, 18.0, fp) : 0.0, bl = smoothstep(0.38, 0.60, nC.a * 0.55 + nB.g * 0.45), ukent = smoothstep(0.05, 0.28, urb);
-    vec3 far = mix(alb, mix(vec3(0.115, 0.125, 0.065), vec3(0.42, 0.39, 0.34), bl * 0.7 + 0.15), ukent * 0.85);
+    float evUz = smoothstep(5000.0, 9000.0, dist);      // evler çizildiği sürece araları bahçedir; ev çizilmeyecek uzaklıkta evin rengi zemine karışır
+    vec3 far = mix(alb, mix(mix(vec3(0.070, 0.086, 0.040), vec3(0.115, 0.125, 0.065), evUz), vec3(0.42, 0.39, 0.34), bl * mix(0.40, 0.7, evUz) + mix(0.06, 0.15, evUz)), ukent * 0.85);
     if (near > 0.0) {
       vec3 iy = (yl.rga - 0.5) * 16.0; vec3 va = step(0.001, yl.rga); float duv = (1.0 - yl.b) * 5.0, vd = step(0.001, yl.b), aa = max(fp * 0.55, 0.035), lt = clamp(dot(alb, vec3(0.333)) / 0.24, 0.45, 1.6), yk = 1.0 - smoothstep(0.10, 0.32, fp);
       float kAs = smoothstep(-aa, aa, iy.x) * va.x, kTa = smoothstep(-aa, aa, iy.y) * va.y, kRi = smoothstep(-aa, aa, iy.z) * va.z, kKa = smoothstep(-2.5 - aa, -2.5 + aa, iy.x) * va.x * smoothstep(0.18, 0.36, urb);
@@ -207,7 +210,7 @@ void main() {
   }
   if (uTexOn < 0.5) alb = mix(vec3(0.34, 0.31, 0.26), vec3(0.08, 0.10, 0.05), cov * 0.6);
 
-  alb *= 1.0 + 0.30 * ince;
+  alb *= 1.0 + 0.30 * ince; alb = mix(alb, dot(alb, vec3(0.30, 0.55, 0.15)) * vec3(1.05, 1.0, 0.90), 0.38 * uzA);      // uzakta taş, kuru ot ve çalı tek piksele karışır: toprağın kızılı söner
 
   // ---- ışık ----
   vec2 cuv = (p - cameraPosition.xz) / 1500.0 + uKeyDir.xz / max(uKeyDir.y, 0.12) + uCloudWind * uTime; float cn = texture(uNoiseTex, cuv * 0.11).r * 0.56 + 0.215, covT = mix(0.80, 0.30, uCloud);

@@ -10,7 +10,7 @@
 //
 // Emir ve el: oyuncu şeridi çekince halat hemen kıpırdamaz, bu bir emirdir (s.emir). Biri halatın başına gider, kilidi açar, insan hızında çeker
 // ya da boşlar. Bir kişi aynı anda tek halatla uğraşır. s.elde(key): o an o halatın başında biri var mı (gemici.js söyler); yoksa s.istek ile çağrılır.
-import { BOAT, LINE_DEF, REEF_MARK, DEG, B0, acM, acMi, jibSlack, jibSlackInv, sheetToBoomDeg, boatScale, haulLine } from './physics.js';
+import { BOAT, LINE_DEF, REEF_MARK, DEG, B0, acM, acMi, jibSlack, jibSlackInv, sheetToBoomDeg, anaAci, digerAna, boatScale, haulLine } from './physics.js';
 
 const c01 = (x) => Math.min(Math.max(x, 0), 1), P = (v) => '%' + Math.round(v * 100);
 export const AD = { mainP: 'iskele ana ıskota', mainS: 'sancak ana ıskota', jibP: 'iskele flok ıskotası', jibS: 'sancak flok ıskotası', halyard: 'mandar', furl: 'sarma halatı', reef1: '1. camadan halatı', reef2: '2. camadan halatı', vang: 'pupa palangası', balanc: 'balançina', backstay: 'kıç ıstralya gergisi', outhaul: 'alt yaka gergisi', cunningham: 'kaningam', traveler: 'araba', flokAraba: 'flok arabası', preventer: 'bumba önleyici', balMandar: 'balon mandarı', balP: 'iskele balon ıskotası', balS: 'sancak balon ıskotası', gonUst: 'gönder üst baskı', gonAlt: 'gönder alt baskı', tack: 'tack halatı' };
@@ -40,7 +40,7 @@ const alinmis = (s, key) => (LINE_DEF[key].pull > 0 ? s.L[key] : 1 - s.L[key]);
 export function gergin(s, key) {
   const L = s.L, b = s.boom / DEG, j = s.jib / DEG, ana = s.areaMain > 0, flok = s.areaJib > 0;
   switch (key) {
-    case 'mainP': case 'mainS': if (BOAT.araba) return ana ? c01(1 - s.luffMain * 0.8) : L[key] < 0.4 ? 1 : 0; return ana ? c01(1 - (acM(L[key]) - Math.abs(b + (key === 'mainP' ? B0 : -B0))) / 4) : L[key] < 0.4 ? 1 : 0;
+    case 'mainP': case 'mainS': if (BOAT.araba) return ana ? c01(1 - (sheetToBoomDeg(L[key]) + (L.traveler || 0) * 14 - Math.abs(b)) / 4) * (key === s.mainKey ? 1 : 0) : L[key] < 0.4 ? 1 : 0; return ana ? c01(1 - (acM(L[key]) - Math.abs(b + (key === 'mainP' ? B0 : -B0))) / 4) : L[key] < 0.4 ? 1 : 0;
     case 'jibP': case 'jibS': return flok ? c01(1 - (jibSlack(L[key]) - Math.abs(j + (key === 'jibP' ? 12 : -12))) / 5) : 0;
     case 'halyard': return L.halyard > 0.05 ? 1 : 0;
     case 'furl': return L.furl > 0.02 ? (L.furl > 0.97 ? 0.6 : 1) : 0;
@@ -75,7 +75,7 @@ export function yukKg(s, key) {
 export function kisit(s, key, yon) {
   const L = s.L, b = s.bal; let en = null;
   const ekle = (sinir, m, coz) => { const d = LINE_DEF[key].pull * yon; if (!en || (d > 0 ? sinir < en.sinir : sinir > en.sinir)) en = { sinir, m, coz: coz || null }; };      // en dar sınır geçerlidir
-  const siki = [], anaBagli = () => { siki.length = 0; if (BOAT.araba) { if (L.mainP < 0.40) siki.push('mainP'); } else for (const k of ['mainP', 'mainS']) if (L[k] < 0.42) siki.push(k); return siki.length > 0; }, anaCoz = () => (siki.length ? Object.fromEntries(siki.map((k) => [k, -1])) : null);
+  const siki = [], anaBagli = () => { siki.length = 0; for (const k of ['mainP', 'mainS']) if (L[k] < 0.42) siki.push(k); return siki.length > 0; }, anaCoz = () => (siki.length ? Object.fromEntries(siki.map((k) => [k, -1])) : null);
   switch (key) {
     case 'halyard':
       if (yon > 0) {
@@ -127,12 +127,13 @@ function karsiKoyver(s, key) {      // çekilen halat gerildi: karşısında ger
   const L = s.L, o = KARSI[key];
   if ((key === 'jibP' || key === 'jibS')) { if (s.areaJib <= 0) return; const lo = Math.max(-12 - jibSlack(L.jibP), 12 - jibSlack(L.jibS)), hi = Math.min(-12 + jibSlack(L.jibP), 12 + jibSlack(L.jibS)); if (lo > hi - 1.5) koyver(s, o, key); return; }
   if (key === 'mainP' || key === 'mainS') {
+    const y = Math.sign(s.boom) || 1; if (L[o] < 0.97 && (anaAci(key, L[key], y) <= anaAci(o, L[o], y) + 0.6 || (s.areaMain > 0 ? gergin(s, key) > 0.6 : L[key] < 0.3))) koyver(s, o, key);      // bumbanın yükü çekilen ıskotaya geçti: öbürü bırakılır
     if (!BOAT.araba) { const p = acM(L.mainP), q = acM(L.mainS), lo = Math.max(-B0 - p, B0 - q), hi = Math.min(-B0 + p, B0 + q); if (lo > hi - 1.2) koyver(s, o, key); }
-    if (L.preventer > 0.5 && s.prevYan && (BOAT.araba || key === s.mainKey) && sheetToBoomDeg(L[key]) < s.prevAci - 40 * (1 - L.preventer) + 0.5) koyver(s, 'preventer', key);      // bumba içeri çekilirken önleyici onu dışarıda tutamaz
+    if (L.preventer > 0.5 && s.prevYan && key === s.mainKey && sheetToBoomDeg(L[key]) < s.prevAci - 40 * (1 - L.preventer) + 0.5) koyver(s, 'preventer', key);      // bumba içeri çekilirken önleyici onu dışarıda tutamaz
     return;
   }
   if (key === 'balP' || key === 'balS') { if (!s.bal.sim && s.bal.disari > 0.5 && L[key] < 0.62 && L[o] < 0.80) koyver(s, o, key); return; }
-  if (key === 'vang') { if (L.balanc > 0.25 && L.vang > 0.2) koyver(s, 'balanc', key); return; }
+  if (key === 'vang') { if (s.areaMain > 0 && L.balanc > 0.25 && L.vang > 0.2) koyver(s, 'balanc', key); return; }      // yelken inikken bumbayı balançina taşır: bırakılmaz, bumba ikisinin arasında sabitlenir
   if (key === 'balanc') { if (L.vang > 0.15) koyver(s, 'vang', key); return; }
   if (key === 'gonUst' || key === 'gonAlt') { const k = key === 'gonUst' ? 'gonAlt' : 'gonUst', f = L.gonUst + L.gonAlt - 1.35; if (f > 0) L[k] = Math.max(0, L[k] - f); return; }
   if (key === 'furl' && s.areaJib > 0) for (const k of ['jibP', 'jibS']) if (L[k] < 0.8 && (s.load[k] > 0.15 || L.furl > 0.5)) koyver(s, k, key);
@@ -152,11 +153,22 @@ export function cek(s, key, amt, g) {
   if (yon > 0) karsiKoyver(s, key);
 }
 
+// Karşılıklı iki halat aynı anda aynı yöne gitmez: biri gelirken öbürü gider ya da durur. Bütün yollardan (parmak, ekip, ders, komut) gelen hareket burada
+// denetlenir; ikisi birden kasılıyor ya da birden boşalıyorsa biri bekler. Önce koyverilen biter, sonra yükü taşıyan yürür.
+const CIFT = [['mainP', 'mainS'], ['jibP', 'jibS'], ['vang', 'balanc'], ['gonUst', 'gonAlt'], ['balP', 'balS']];
+export function ciftBekci(s, dt = 1 / 60) {
+  const L = s.L, E = s.ciftE || (s.ciftE = {});
+  for (const [a, b] of CIFT) {
+    const da = L[a] - E[a], db = L[b] - E[b];
+    if (da * db > 0 && Math.abs(da) > 1e-6 && Math.abs(db) > 1e-6 && !(a === 'balP' && s.bal.sim)) { const k = s.kos[a] ? b : s.kos[b] ? a : a === 'mainP' ? digerAna(s.mainKey) : a === 'jibP' ? (s.jibKey === a ? b : a) : Math.abs(da) > Math.abs(db) ? b : a; L[k] = E[k]; }
+    if (s.ciftIzle) s.ciftIzle(a, b, L[a] - E[a], L[b] - E[b], dt);
+    E[a] = L[a]; E[b] = L[b];
+  }
+}
 // Her fizik adımında: koyverilen halatlar akar, boyunduruk takılır
 export function halatAdim(s, dt) {
-  s.cekT += dt; if (s.bos > 0) s.bos -= dt;
+  ciftBekci(s, dt); s.cekT += dt; if (s.bos > 0) s.bos -= dt;
   for (const k in s.kos) { if (!elVar(s, k)) { iste(s, k, -1); continue; } const u = bosUc(k), d = u - s.L[k], r = (KOS[k] || 1.5) * dt; if (Math.abs(d) <= r) { s.L[k] = u; delete s.kos[k]; } else s.L[k] += Math.sign(d) * r; }
-  if (BOAT.araba && (s.kos.mainP || s.kos.mainS)) s.L.mainP = s.L.mainS = Math.max(s.L.mainP, s.L.mainS);
   // camadan: mandar işaretin biraz altında durunca direkteki kişi ön yakayı boyunduruğa takar; mandar yeniden gerilince işarette durur
   const h = s.L.halyard; let n = 0; if (s.areaMain > 0 && s.L.vang < 0.4) for (const i of [1, 2]) if (h > REEF_MARK[i] - 0.075 && h < REEF_MARK[i] - 0.008) n = i;
   if (n && n !== s.kanca && Math.abs(h - s.kancaH) < 0.002) { s.kancaS += dt; if (s.kancaS > 1.1) { s.kanca = n; s.kancaG = false; s.kancaS = 0; s.events.push({ type: 'kanca', n }); } } else s.kancaS = 0; s.kancaH = h;
@@ -175,13 +187,13 @@ export function emirAdim(s, dt, moral = 1) {
     const e = s.emir[key], P1 = LINE_DEF[key].pull, d = (e.h - s.L[key]) * P1; e.yas += dt; e.son += dt; if (e.son > 0.12) e.el = 0; e.yon = Math.sign(d) || e.yon;
     if (Math.abs(d) < 0.006) { if (!e.el) { delete s.emir[key]; bit.push({ key, ok: true, yon: e.yon }); } else if (elVar(s, key)) iste(s, key, e.yon); continue; }
     if (e.yas < tepki) continue; iste(s, key, d); if (!elVar(s, key)) { e.vardi = 0; continue; } e.vardi += dt; if (e.vardi < (s.elde ? KILIT[key] || 0.5 : 0)) continue;      // kilidi açar, halatı kavrar
-    const v = elHizi(s, key, d, moral), once = s.L[key]; haulLine(s, s.cift && (key === 'mainP' || key === 'mainS') ? 'mainSheet' : key, Math.sign(d) * Math.min(v * dt, Math.abs(d) + 0.0005), 1);      // s.cift: derste iki ana ıskota birlikte
+    const v = elHizi(s, key, d, moral), once = s.L[key]; haulLine(s, key, Math.sign(d) * Math.min(v * dt, Math.abs(d) + 0.0005), 1);
     if ((e.h - s.L[key]) * P1 * d < 0) s.L[key] = e.h;      // hedefi geçmez
     if (Math.abs(s.L[key] - once) < 1e-5 && s.engel && s.engel.key === key) { e.durdu += dt; if (e.durdu > 0.5 && !e.el) { delete s.emir[key]; bit.push({ key, ok: false }); } else if (e.durdu > 0.5) e.h = s.L[key]; } else e.durdu = 0;
   }
   return bit;
 }
-export function halatSifir(s) { s.emir = {}; s.emirNo = s.emirNo || 0; s.istek = {}; s.istekY = {}; s.tutulan = {}; if (s.moral === undefined) s.moral = 1; if (s.elde === undefined) s.elde = null; s.kos = {}; s.engel = null; s.bos = 0; s.cekT = s.cekT || 0; s.kanca = 0; s.kancaG = false; s.kancaT = -9; s.kancaS = 0; s.kancaH = 0; s.vurulu = 0; }
+export function halatSifir(s) { s.ciftE = { ...s.L }; s.emir = {}; s.emirNo = s.emirNo || 0; s.istek = {}; s.istekY = {}; s.tutulan = {}; if (s.moral === undefined) s.moral = 1; if (s.elde === undefined) s.elde = null; s.kos = {}; s.engel = null; s.bos = 0; s.cekT = s.cekT || 0; s.kanca = 0; s.kancaG = false; s.kancaT = -9; s.kancaS = 0; s.kancaH = 0; s.vurulu = 0; }
 
 // ---- arayüz için: halatın o anki durumu ----
 // d: 'kilit' (sırası değil), 'akiyor' (koyverildi), 'yuk' (yüklü, vinçte), 'gergin', 'lacka'

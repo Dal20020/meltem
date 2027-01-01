@@ -29,7 +29,7 @@ void main() {
   gl_Position = projectionMatrix * viewMatrix * vec4(vWorld, 1.0);
 }`;
 
-const FRAG = 'precision highp sampler2DArray;\n' + OCEAN_FRAG_GLSL + RT_GLSL + /* glsl */`
+const FRAG = 'precision highp sampler2DArray;\n#define TEKNE_YANSI\n' + OCEAN_FRAG_GLSL + RT_GLSL + /* glsl */`
 uniform float uTime, uNight, uHs, uCapMss, uFoamJ, uGustScale, uWakeSize, uBoatSpeed, uWindKn;
 uniform float uReflOn, uNormalOn, uPBROn, uTexOn, uCloud, uCloudK;
 uniform vec3 uKeyDir, uKeyColor, uSkyAmb, uWaterAlb, uShallowAlb;
@@ -80,6 +80,29 @@ vec4 landRefl(vec3 P, vec3 R, vec3 keyC, float jit) {
     }
     tp = t; t *= 1.47;
   }
+  return vec4(0.0);
+}
+// Kendi teknemiz: yansıyan ışın gerçek gövde formuna kadar yürütülür, borda suya değdiği yerde yansımaya başlar. Rengi önceki karede o noktanın
+// ekrandaki yerinden okunur: isim, su hattı, bordadaki ışık ağı, vardavela ve ekip de suda görünür. Ekranda yoksa boyasıyla aydınlatılır.
+vec4 ekranTekne(vec3 q) {
+  if (uEkranOn < 0.5) return vec4(0.0); vec4 c = uEkranVP * vec4(q, 1.0); vec2 u = c.xy / max(c.w, 1e-3) * 0.5 + 0.5; if (c.w <= 0.0 || min(u.x, u.y) < 0.002 || max(u.x, u.y) > 0.998) return vec4(0.0);
+  vec4 s = textureLod(uEkran, u, 0.0); return s.a > 0.75 ? vec4(s.rgb, 1.0) : vec4(0.0);
+}
+vec4 tekneYansi(vec3 p, vec3 R, vec3 keyCol, vec3 amb) {
+  if (uRTOn < 0.5 || !rtNearBoat(p, R, 0.0)) return vec4(0.0);
+  vec3 lo = (uBoatInv * vec4(p, 1.0)).xyz, ld = mat3(uBoatInv) * R; float yn = lo.x >= 0.0 ? 1.0 : -1.0, yx = -ld.x * yn, t = 0.02 * uBoatK;      // yx: bordaya yaklaşma
+  if (abs(lo.x) > 1.34) { if (yx <= 1e-4) return vec4(0.0); t = max(t, (abs(lo.x) - 1.34) / yx); }
+  float y0 = lo.y + ld.y * t; bool dolu = false; vec3 q = lo;
+  if (y0 < 1.30) for (int i = 0; i < 11; i++) {
+    q = lo + ld * t; float s = (3.55 - q.z) / 7.6, sc = clamp(s, 0.006, 0.994); if (q.y > hullSheer(sc) + 0.05 || abs(q.x) > 1.6 || q.x * yn < -0.02) break;
+    float w = hullHalfWidth(sc, max(q.y, 0.0)), d = max(w > 0.0 ? abs(q.x) - w : abs(q.x) + 0.05, max(s - 0.994, 0.006 - s) * 7.6);      // gövdenin olmadığı yerde (eğik başın önü) orta çizgi duvar sayılmaz if (d < 0.014) { dolu = true; break; } t += d * uBoatK * 0.92;
+  }
+  if (dolu) {
+    vec4 e = ekranTekne(p + R * t); if (e.a > 0.5) return e; vec3 nw = normalize(vec3(yn, -0.30, 0.0) * mat3(uBoatInv)), alb = q.y > 0.145 ? uHullCol : vec3(0.05, 0.09, 0.17);
+    return vec4(alb * (keyCol * (max(dot(nw, uKeyDir), 0.0) * 0.30 + 0.05) + amb * 1.5), 1.0);
+  }
+  // güverte üstü: kamara, vardavela, ekip. Borda hizasındaki düşey düzlemde okunur
+  if (yx > 0.02) { float tp = (abs(lo.x) - 0.55) / yx; vec3 k = lo + ld * tp; if (tp > 0.0 && k.y > 0.7 && k.y < 2.5 && k.z > -4.1 && k.z < 3.6) { vec4 e = ekranTekne(p + R * tp); return vec4(e.rgb, e.a * 0.96); } }
   return vec4(0.0);
 }
 // yapıların ve bağlı teknelerin suya düşen gölgesi
@@ -167,10 +190,12 @@ void main() {
   }
   if (uReflOn > 0.5 && dist < 900.0) {
     // tekne, yelken ve nesnelerin yansıması: piksel altında kalan çırpıntı yansıyan ışını koni gibi dağıtır (js/rt.js)
-    vec4 rr = rtTrace(vWorld + vec3(0.0, 0.03, 0.0), R, uKeyDir, uKeyColor * cloudSh, uSkyAmb, sig * (0.40 + 0.45 * NoV));
-    refl = refl * (1.0 - rr.a) + rr.rgb;
-  }
-  refl *= ao;
+    // En ince kırışıklar tek tek ayna gibi davranmaz, yansımayı bulandırır: ışın onlarsız eğimden çıkar, varyansları koniye eklenir (yoksa yelkenin yansıması kum gibi benek benek olur)
+    vec2 kaba = slope - ocInce * 0.9; vec3 Ry = reflect(-V, normalize(vec3(-kaba.x, max(1.0 - pinch, 0.25), -kaba.y))); if (Ry.y < 0.02) { Ry.y = 0.04 - Ry.y; Ry = normalize(Ry); }
+    float sgy = sqrt(min(a2 + ocInceV * 0.8, 0.45));
+    vec4 rr = rtTrace(vWorld + vec3(0.0, 0.03, 0.0), Ry, uKeyDir, uKeyColor * cloudSh, uSkyAmb, sgy * (0.55 + 0.55 * NoV));
+    refl = refl * ao * (1.0 - rr.a) + rr.rgb; vec4 tk = tekneYansi(vWorld + vec3(0.0, 0.015, 0.0), normalize(mix(Ry, R, 0.25)), uKeyColor * cloudSh, uSkyAmb); refl = mix(refl, tk.rgb, tk.a);
+  } else refl *= ao;
 
   // su gövdesi: derin/sığ su rengi, alt yüzey saçılması
   // kıyı: sığ su rengi ve kıyı köpüğü (kıyıya uzaklık alanından; derinlik gerçek harita derinliği değil, uzaklıktan türetilir)

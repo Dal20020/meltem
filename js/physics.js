@@ -150,16 +150,24 @@ function sm(a, b, x) { const t = c01((x - a) / (b - a)); return t * t * (3 - 2 *
 // Çift ıskota: iki ayrı palanga, biri iskelede biri sancakta. Her biri bumbayı kendi yanındaki bağlantı noktasına (B0 derece) çeker ve boyu
 // kadar uzaklaşmasına izin verir. Yelken sancaktayken onu iskeledeki tutar (kasınca bumba ortaya, sonra rüzgârüstüne gelir); sancaktaki kasılırsa
 // bumba sancakta aşağı çekilir ve orada tutulur. İkisi birden kasılınca bumba ortada kilitlenir. Açmak için ikisi de boşlanır.
-// Raylı teknede (BOAT.araba) ıskota tek halattır: iki ucundan hangisi çekilirse çekilsin aynı palanga kısalır, yeri araba belirler.
+// Raylı teknede (BOAT.araba) iki ıskota da arabaya iner: bumbayı hangisi kısaysa o tutar, yeri araba belirler.
+// Her teknede kural aynıdır: yelkeni bir ıskota taşır (s.mainKey), öbürü laçka durur. Öbürü kasılıp yükü alınca eskisi koyverilir (halat.js).
 export const B0 = 13;
 export const acM = (v) => 1 + 101 * Math.pow(c01(v), 1.5); export const acMi = (d) => Math.pow(c01((d - 1) / 101), 1 / 1.5);
 // bumbayı tutan ıskotanın izin verdiği açı ve tersi
 export function sheetToBoomDeg(v) { return BOAT.araba ? 2 + 88 * Math.pow(c01(v), 1.6) : acM(v) - B0; }
 export function boomDegToSheet(d) { return BOAT.araba ? Math.pow(c01((d - 2) / 88), 1 / 1.6) : acMi(d + B0); }
+// k ıskotası v kadar boşken bumba y yanına (+ sancak) en çok kaç derece açılır; ve tersi. Rüzgâraltındaki ıskota bumbayı ortaya getiremez.
+const anaKay = (k, y) => ((k === 'mainP') === (y > 0) ? -B0 : B0);
+export const digerAna = (k) => (k === 'mainP' ? 'mainS' : 'mainP');
+export function anaAci(k, v, y) { return BOAT.araba ? sheetToBoomDeg(v) : acM(v) + anaKay(k, y); }
+export function anaIskota(k, d, y) { return BOAT.araba ? boomDegToSheet(d) : acMi(d - anaKay(k, y)); }
+// bumba y yanında d derece: rüzgârüstündeki ıskota tutar, öbürü laçka
+export function anaKur(s, d, y) { const k = y > 0 ? 'mainP' : 'mainS'; s.mainKey = k; s.L[k] = anaIskota(k, d, y); s.L[digerAna(k)] = 1; }
 const _lim = { lo: 0, hi: 0 };
 function anaSinir(s, trav) {      // iki ıskotanın (ve önleyicinin) bumbaya bıraktığı aralık, derece (+ sancak)
   const L = s.L, o = _lim;
-  if (BOAT.araba) { o.hi = sheetToBoomDeg(L.mainP) + trav; o.lo = -o.hi; }
+  if (BOAT.araba) { o.hi = sheetToBoomDeg(Math.min(L.mainP, L.mainS)) + trav; o.lo = -o.hi; }
   else { const p = acM(L.mainP), q = acM(L.mainS); o.lo = Math.max(-B0 - p, B0 - q); o.hi = Math.min(-B0 + p, B0 + q); if (o.lo > o.hi) o.lo = o.hi = (o.lo + o.hi) / 2; }
   if (L.preventer > 0.5 && s.prevYan) { const a = s.prevAci - 40 * (1 - L.preventer); if (s.prevYan > 0) { o.lo = Math.max(o.lo, a); o.hi = Math.max(o.hi, o.lo); } else { o.hi = Math.min(o.hi, -a); o.lo = Math.min(o.lo, o.hi); } }
   return o;
@@ -201,9 +209,9 @@ export function createBoatState() {
     gonder: 0,                             // gönder: 0 yok, -1 iskelede, +1 sancakta flokun ıskota yakasını dışarıda tutar
     prevYan: 0, prevAci: 0, ort: 0, kacma: 0,      // önleyicinin yanı ve açısı; ana yelkenin floku örtmesi; rüzgârın kıçtan öbür yana kaçması (derece)
   };
-  // iki ana ıskota birlikte: okununca bumbayı tutan, yazılınca ikisi
+  // 'mainSheet': bumbayı o an tutan ana ıskota; yazılınca öbürü laçka olur
   halatSifir(s);
-  Object.defineProperty(L, 'mainSheet', { get() { return L[s.mainKey]; }, set(v) { L.mainP = L.mainS = v; }, enumerable: false });
+  Object.defineProperty(L, 'mainSheet', { get() { return L[s.mainKey]; }, set(v) { const k = s.mainKey; L[k] = v; L[digerAna(k)] = 1; }, enumerable: false });
   return s;
 }
 
@@ -212,9 +220,7 @@ export function reefBlocked(s, level) { return s.L.halyard > REEF_MARK[level] + 
 
 // Halat çekme / laşka. amt > 0: çek (al), amt < 0: laşka. Yük altında çekmek ağırlaşır (vinç). Halatların birbirine bağlılığı halat.js'tedir.
 export function haulLine(s, key, amt, elG) {      // elG: hız dışarıda hesaplandıysa (halat.js elHizi) yol çarpanı 1
-  if (key === 'mainSheet') {      // iki ana ıskota birlikte (derste ve klavyede): bumbayı tutan çekilir, öbürünün boşunu ekip alır verir
-    const k = s.mainKey, o = k === 'mainP' ? 'mainS' : 'mainP', v = s.L[o]; s.L[o] = 1; haulLine(s, k, amt, elG); s.L[o] = v; delete s.kos[o]; s.L.mainP = s.L.mainS = s.L[k]; return;
-  }
+  if (key === 'mainSheet') key = s.mainKey;      // bumbayı tutan
   if ((BALON_LINES[key] && !s.bal.hazir) || (key === 'balanc' && !BOAT.balanc)) return;                    // balon donatılmadan halatları takılı değildir
   let g = 1;
   if (amt > 0) g = 1 / (1 + 6 * s.load[key]);
@@ -222,7 +228,6 @@ export function haulLine(s, key, amt, elG) {      // elG: hız dışarıda hesap
   g *= amt > 0 ? 1 / K : 1 / RK; if (elG) g = elG;          // büyük teknede halat uzundur: aynı el hareketi yelkeni daha az oynatır
   const prev = s.L.preventer; cek(s, key, amt, g);
   if (key === 'preventer' && prev <= 0.5 && s.L.preventer > 0.5) { s.prevYan = Math.sign(s.boom) || s.tackSide; s.prevAci = Math.abs(s.boom) / DEG; }      // bumbanın o anki yerinde bağlanır
-  if (BOAT.araba && (key === 'mainP' || key === 'mainS')) s.L.mainP = s.L.mainS = s.L[key];      // tek halatın iki ucu
 }
 
 function sailForce(af, ar, beta, area, clK, cdK, extraCD, out) {
@@ -375,17 +380,24 @@ function stepModel(s, env, dt, t) {
   const depower = sm(24, 38, heelDeg) * 0.35;
   // Dümen rüzgârdan kaçmaya basılı ama tekne yol alıp dönemiyorsa (tramola sonrası, dalgada) ana yelken
   // tekneyi orsaya çekiyordur: mürettebat ıskotayı boşaltır, tekne düşüp yol alınca geri alır.
-  const stuck = sm(0.5, 0.95, -Math.sign(twa || 1) * s.rudder) * (1 - sm(2.0, 4.0, s.sog / KN));
-  s.sheetIdeal = Math.min(1, boomDegToSheet(Math.max(2, bestBoom - travDeg)) + depower + 0.3 * stuck);
+  const stuck = sm(0.5, 0.95, -Math.sign(twa || 1) * s.rudder) * (1 - sm(2.0, 4.0, s.sog / KN)) * (1 - sm(48, 66, Math.abs(twa) / DEG));
   // rüzgârın kıçtan ne kadar uzakta olduğu; ana yelken rüzgâr yanında kaldıysa eksi (kaçma)
   const lam = 180 - awaAbs, bSide = Math.abs(s.boom) > 0.03 ? Math.sign(s.boom) : s.tackSide || side; s.kacma = awaAbs > 90 && bSide !== side ? lam : 0;
-  s.mainKey = bSide > 0 ? 'mainP' : 'mainS';      // sancağa açılmış yelkeni iskeledeki ıskota tutar
-  const lz = bSide > 0 ? 'mainS' : 'mainP';
+  // bumbayı o an tutan ıskota: daha az açılmasına izin veren. wkA: rüzgârüstündeki, baA: rüzgâraltındaki
+  const wkA = bSide > 0 ? 'mainP' : 'mainS', baA = digerAna(wkA), hedefA = Math.max(2, bestBoom - travDeg), ekA = depower + 0.3 * stuck;
+  s.mainKey = anaAci(baA, L[baA], bSide) < anaAci(wkA, L[wkA], bSide) + (s.mainKey === baA ? 0.8 : -0.8) ? baA : wkA;
+  s.sheetIdeal = Math.min(1, anaIskota(s.mainKey, hedefA, bSide) + ekA);
   if (s.autoMain && s.areaMain > 0) {
-    // kavançaya dönülüyorsa ekip bumbayı önceden ortaya alır: üç saniye sonra rüzgâr öbür yana geçecek mi
-    const lamS = bSide === side ? lam : -lam, dl = -s.om * bSide / DEG, hazir = awaAbs > 120 && lamS < 28 && lamS + dl * 3 < 1 && !s.ayi, hedef = s.bos > 0 ? Math.max(0.85, s.sheetIdeal) : hazir ? boomDegToSheet(8) : s.sheetIdeal;      // mandar ya da camadan halatı çekilirken ekip ıskotayı boşlar
-    ekipAl(s, s.mainKey, hedef, 1.6, 0.5 / (1 + 2 * s.load[s.mainKey]), dt);
-    if (B.araba) L[lz] = L[s.mainKey]; else ekipAl(s, lz, hazir ? boomDegToSheet(8) : acMi(Math.abs(Math.abs(s.boom) / DEG - B0) + 9), 1.6, 1.2, dt);      // boştaki ıskotanın boşu alınır, bumbaya engel olmaz
+    // kavançaya dönülüyorsa ekip bumbayı önceden ortaya alır: üç saniye sonra rüzgâr öbür yana geçecek mi. Tramolaya dönülüyorsa yeni ıskotanın boşu önceden alınır
+    const lamS = bSide === side ? lam : -lam, dl = -s.om * bSide / DEG, hazir = awaAbs > 120 && lamS < 28 && lamS + dl * 3 < 1 && !s.ayi, don = !B.araba && -side * s.om > 0.05 && Math.abs(twa) < 62 * DEG && Math.abs(twa) < -side * s.om * 7 && !s.bos;
+    // rüzgâr pruvadan geçtiyse yelkeni artık yeni yandaki ıskota alacak: o alınırken eskisi koyverilir
+    const yA = awaAbs < 90 ? side : bSide, tut = B.araba ? s.mainKey : yA > 0 ? 'mainP' : 'mainS', bos = digerAna(tut), ideal = Math.min(1, anaIskota(tut, hedefA, yA) + ekA), hedef = s.bos > 0 ? Math.max(0.85, ideal) : hazir ? boomDegToSheet(8) : ideal;      // mandar ya da camadan halatı çekilirken ekip ıskotayı boşlar
+    if (don) ekipAl(s, bos, boomDegToSheet(14), 1.6, 1.4, dt);
+    else {
+      if (!(s.kos[bos] && hedef > L[tut])) ekipAl(s, tut, hedef, 1.6, 0.5 / (1 + 2 * s.load[tut]), dt);
+      if (hazir && !B.araba && L[tut] < hedef + 0.06) ekipAl(s, bos, boomDegToSheet(8), 1.6, 1.4, dt);      // bumba ortada: karşı ıskota da hazır
+      else if (!hazir && L[bos] < 0.97 && !s.tutulan[bos] && (yA !== bSide || L[tut] < hedef + 0.05 || anaAci(tut, L[tut], yA) < anaAci(bos, L[bos], yA) + 1.5)) { if (s.elde) koyver(s, bos, tut); else L[bos] = Math.min(1, L[bos] + 1.5 * dt); }      // yükü yeni ıskota aldı: eskisi laçka
+    }
   }
   // çalışan flok ıskotasının o anki en iyi yeri (eğitimde şeritteki hedef çizgisi de bunu gösterir)
   const wantDeg = Math.min(85, Math.max(9, bestBoom + 5));
@@ -447,7 +459,7 @@ function stepModel(s, env, dt, t) {
 
   // arayüz için: ayı bacağı mı, boştaki ana ıskota bumbayı tutuyor mu, ikisi birden gergin mi
   s.kelebek = s.areaMain > 0 && s.areaJib > 0 && awaAbs > 115 && !ayni && Math.abs(s.jib) > 0.35 && Math.abs(s.boom) > 0.35;
-  { const b = s.boom / DEG, bp = acM(L.mainP) - Math.abs(b + B0) < 1.2, bq = acM(L.mainS) - Math.abs(b - B0) < 1.2; s.ikiGergin = !B.araba && bp && bq; s.bosGergin = !B.araba && (b > 0 ? bq : bp); }
+  { const b = s.boom / DEG, bp = acM(L.mainP) - Math.abs(b + B0) < 1.2, bq = acM(L.mainS) - Math.abs(b - B0) < 1.2; s.ikiGergin = !B.araba && bp && bq; s.bosGergin = !B.araba && s.areaMain > 0 && s.mainKey === baA; }
 
   // --- yelken kuvvetleri ---
   // faça flok: rüzgârüstüne gerilen flokun kırdığı akış ana yelkenin rüzgâraltı yüzüne vurur, itişini keser (eğlendirme bununla olur)
@@ -486,7 +498,7 @@ function stepModel(s, env, dt, t) {
 
   // halat yükleri (arayüz ve çekme ağırlığı için)
   const ld = s.load;
-  { const y = c01(_m.mag / 1500) * (1 - luffM), sn = bSide > 0; ld.mainP = B.araba ? y : y * (sn ? 1 : 0.6 * gP); ld.mainS = B.araba ? y : y * (sn ? 0.6 * gS : 1); ld.preventer = L.preventer > 0.5 ? 0.2 + 0.8 * (s.kacma > 0 ? y : 0) : 0; }
+  { const y = c01(_m.mag / 1500) * (1 - luffM); ld.mainP = s.mainKey === 'mainP' ? y : 0; ld.mainS = s.mainKey === 'mainS' ? y : 0; ld.preventer = L.preventer > 0.5 ? 0.2 + 0.8 * (s.kacma > 0 ? y : 0) : 0; }
   const wkLoad = c01(_j.mag / 1000) * (1 - luffJ * 0.8);
   ld.jibS = s.jib > 0.02 ? wkLoad : 0; ld.jibP = s.jib < -0.02 ? wkLoad : 0;
   ld.halyard = c01(0.12 + _m.mag / 420);

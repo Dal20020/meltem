@@ -199,8 +199,9 @@ function fragC(c, last) {
     + `    r.xy += ${g}(wa * (a.xy * OC_RA${c}) + wb * (b.xy * OC_RB${c})); r.z += ${g}(wa * a.z + wb * b.z);\n`
     + `    r.w += ${g2}(m * max(a.w - dot(a.xy, a.xy), 0.0) + (1.0 - m) * max(b.w - dot(b.xy, b.xy), 0.0)); }\n`;
 }
-let frag = consts + CASC.map((_, c) => `uniform sampler2D uOcD${c};`).join(' ') + `\nvec4 ocWaves(vec2 p, float gk, float att) {\n  vec4 r = vec4(0.0);\n`;
-for (let c = 0; c < NOC; c++) frag += fragC(c);
+let frag = consts + CASC.map((_, c) => `uniform sampler2D uOcD${c};`).join(' ') + `\nvec2 ocInce; float ocInceV;      // en ince kırışıkların payı: tekne ve yelken yansıması bunları eğim değil bulanıklık olarak alır\nvec4 ocWaves(vec2 p, float gk, float att) {\n  vec4 r = vec4(0.0);\n`;
+for (let c = 0; c < NOC; c++) frag += (c === NOC - 1 ? '  ocInce = r.xy;\n' : '') + fragC(c);
+frag += `  ocInce = (r.xy - ocInce) * att; ocInceV = gk * gk * att * att * max(textureLod(uOcD${NOC - 1}, vec2(0.5), 12.0).w, 0.0);\n`;
 // (doku koşulsuz okunur: dallanmanın içinde türev tanımsızdır, yanlış kademe seçilir)
 frag += `  r.xyz *= att; r.w *= att * att;\n  r.xyz += texture(uWkD, p * uWkO.z + uWkO.xy).xyz * wkMask(p);\n  return r;\n}\n`;
 // köpük haritası için: yalnız sıkışma (ilk üç ölçek), verilen kademede

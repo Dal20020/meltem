@@ -171,6 +171,18 @@ export function createParticles(sprite) {
         else emit(px, y + 0.3, pz, wv.x * 0.35, up * 0.7, wv.z * 0.35, 0.5 + 0.8 * rng(), 1.0 + 1.2 * rng(), 1, 1, 1, 0.06 + 0.06 * g, 0.02, 0.3, 2.2, 2.2);
       }
     },
+    // suyu yarıp çıkan ya da dalan gövde (yunus): yanlara açılan ince su perdesi, iri damlalar, üstünde kısa süren buğu. g: 0..1, cik: çıkış
+    yarilma(x, y, z, vx, vz, g, cik) {
+      if (n > MAX - 200) return; const v = Math.hypot(vx, vz) || 1, ux = vx / v, uz = vz / v, m = Math.round((cik ? 9 : 22) * (0.45 + g));
+      for (let k = 0; k < m; k++) {
+        const yn = rng() < 0.5 ? 1 : -1, q = rng(), b = (rng() - 0.5) * 0.9, px = x + ux * b - uz * yn * 0.16, pz = z + uz * b + ux * yn * 0.16, up = (0.5 + 1.9 * rng() * rng()) * (0.55 + 0.95 * g), d = (0.25 + 0.9 * rng()) * (0.5 + 0.8 * g) * yn;
+        if (q < 0.55) emit(px, y, pz, -uz * d + vx * 0.35, up, ux * d + vz * 0.35, (0.07 + 0.16 * rng()) * (0.7 + 0.6 * g), 0.35 + 0.45 * rng(), 1, 1, 1, 0.42, 0.05, 0.1, 9.8, 1.2);
+        else if (q < 0.85) emit(px, y, pz, -uz * d * 1.3 + vx * 0.30, up * 1.2, ux * d * 1.3 + vz * 0.30, 0.006 + 0.012 * rng(), 0.5 + 0.5 * rng(), 1, 1, 1, 0.8, 0.05, 0, 9.8, 0.4);
+        else emit(px, y + 0.1, pz, vx * 0.25, up * 0.5, vz * 0.25, 0.28 + 0.34 * rng(), 0.5 + 0.5 * rng(), 1, 1, 1, 0.07 + 0.07 * g, 0.02, 0.3, 2.0, 2.4);
+      }
+    },
+    // soluk: başın arkasından eğik fışkıran buğu
+    soluk(x, y, z, vx, vz) { for (let k = 0; k < 9; k++) emit(x, y + 0.05, z, vx * 0.75 + (rng() - 0.5) * 0.5, 0.7 + rng() * 1.1, vz * 0.75 + (rng() - 0.5) * 0.5, 0.05 + 0.10 * rng(), 0.3 + 0.4 * rng(), 1, 1, 1, 0.13, 0.04, 0.3, 3.0, 2.6); },
     burst(x, y, z, count, power) { for (let k = 0; k < count; k++) emit(x, y, z, (rng() - 0.5) * power, rng() * power, (rng() - 0.5) * power, 0.06 + rng() * 0.16, 0.5 + rng() * 0.6, 1, 1, 1, 0.55, 0.05, rng() < 0.6 ? 0.1 : 0.2, 9.8, 0.8); },
   };
 }

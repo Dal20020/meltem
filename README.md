@@ -68,9 +68,25 @@ Sitenin adresini Safari'de aç → Paylaş → Ana Ekrana Ekle → Ekle. Simgede
 - Pusun ve sisin rengi bulutsuz göğün küçük haritasından okunur (`uHavaTex`). Uzaklık pusu renge göre ayrıdır: havanın kendisi maviyi kırmızıdan altı kat çok saçar, uzak ada mavileşir (`js/post.js`).
 - Ekibin gölgesi (`js/golge.js`): güneşten bakan 1024² derinlik haritası yalnız insanları çizer; şapka yüze, kol gövdeye, insan güverteye gölge düşürür.
 - Parlak metal çevresini görür: paslanmaz boru ve vinç altta denizi değil güverteyi yansıtır. Direk ve bumba mat eloksaldır.
+- Teknenin sudaki yansıması (`tekneYansi`, `js/water.js`): yansıyan ışın gerçek gövde formuna kadar yürütülür, yansıma bordanın suya değdiği yerde başlar; rengi önceki karede o noktanın ekrandaki yerinden okunur (isim, su hattı, vardavela, ekip). Ekranda görünmüyorsa boyasıyla aydınlatılır.
+- Sudan bordaya yansıyan ışık, dalga sırtlarının topladığı ince ve kıvrılan bir ağdır (`js/boatmodel.js`). Bordadaki çizikler kıl inceliğinde ve ucu silinerek biter, usturmaça izi onlarca ince izden oluşur, su hattında yosun tüyleri vardır (`makeHullTex`, `js/textures.js`).
 - Gece: ay gerçek boyundadır (yarım derece), yüzünde karanlık düzlükler vardır, evresi güneşin yönünden çıkar. Yıldızlar gerçektir (`js/yildiz.js`): 6. kadire kadar 5044 yıldız, Venüs, Mars, Jüpiter ve Satürn o anın ve o enlemin göğünde durur; Kutup Yıldızı kuzeyi gösterir, gök onun çevresinde döner. Ay, kentin ışığı ve ufkun havası sönükleri örter; ay yokken açık denizde samanyolu seçilir. Pozlama güneşin yüksekliğiyle iner: gün batımında yarıya yakın, denizci tanında dörtte bire, gecede onda bire; bu yüzden ayın aydınlattığı yelken seçilir, gök koyu kalır. Güneş battıktan sonra batış yönünde kızıl bir kuşak kalır.
 - Ekran Display P3 gösterebiliyorsa çizim tamponu P3 olur ve sRGB'ye sığmayan renkler kırpılmaz (`?srgb` ile kapatılır).
 - İç çözünürlük kare hızına göre ayarlanır: hedef tutmuyorsa iner; tam tutuyorsa basamak basamak, ekranın kendi çözünürlüğüne kadar yükselir (`adaptQuality`). Düzey düştükçe arazi üçgeni, bitki menzili ve bulut adımı da azalır.
+
+## Yunuslar
+
+- Açıkta, gündüz, 3,5 knottan hızlı giderken dört ile on beş dakikada bir üç ile beş yunusluk bir sürü pruvaya gelir (`js/yunus.js`): sırayla sırt gösterip nefes alır, arada biri sıçrar, bir buçuk dakika kadar sonra ayrılır. Eğitimde, yağmurda ve gece gelmez; görevde zaman atlanınca sürü geride kalır. Ekip görünce biri eliyle gösterir, ötekiler bakar (`goster`, `js/gemici.js`).
+- Gövde 2,5 m'lik şişe burunlu yunustur (kesitler `KESIT`); kendi izlediği yolun üstünde bükülür, kuyruğu dikine vurur. Suya girip çıktığı yerde su perdesi, köpük lekesi, soluk buğusu ve sesi vardır. Sınama: `t_yunus.py ETİKET b76 12`.
+
+## Ses
+
+- Paket `assets/ses.bin` (`tools/assets/ses.py` üretir; kaynaklar ve lisanslar `assets/NOTICE.txt`), çalan `js/audio.js`. Açılıştan sonra iner ve arka planda çözülür.
+- Gerçek kayıt: bağlı teknede ve akıntıda su, kıyıda dalga, rüzgâr, yağmur, gök gürültüsü, iki dizel, martı, çan, cırcır böceği, rıhtımda kalabalık. Fizik modelinden: vinç tırnağı, direğe vuran mandar (alüminyum borunun halka kipleri), yapraklayan bez, bumba, zincir, marş, gemi düdüğü, ayak sesi, kasnakta inleyen halat, ağustos böceği korosu.
+- Dinleyen kameradır: her ses dünyadaki yerinden gelir, yönüne göre sağa sola, uzaklığına göre kısılıp boğuklaşır. Kamera tekneden uzaklaşınca teknenin sesi azalır.
+- Arma telinin sesi rüzgârla yükselir (Strouhal: f = 0,2 V / çap). Motorun sesi devrine göre (üç silindir: ateşleme devir/40). Her yelken çırpışı ayrı vuruştur, sıklığı rüzgâra ve yelkenin boyuna bağlıdır.
+- Limanda komşu teknelerin mandarları rüzgârda direğe vurur; yazın gündüz kıyıda ağustos böceği, gece cırcır böceği; Hydra ve Poros'ta çan kulesi saat başını vurur, ses uzaklığa göre gecikir.
+- Sınama: `t_ses.py` (sekiz sahnenin sesini kaydeder, düzeyini yazar).
 
 ## Adalar: kaya ve bitki örtüsü
 
@@ -188,6 +204,8 @@ On tekne, on ayrı tasarım (`js/boats.js`): gövde yapımı, güverte planı, k
 ## Halatların mantığı (`js/halat.js`)
 
 - Karşı halat: aynı parçayı ters yöne çeken iki halattan yalnız biri yük taşır. Çekilen halat boşunu alıp gerilince öbürü koyverilir ve laçka olur. Çiftler: iki flok ıskotası, iki ana ıskota, bastonlu balonun iki ıskotası, pupa palangası ile balançina, gönderin üst ve alt baskısı, sarma halatı ile flok ıskotaları, ana ıskota ile bumba önleyici. Boşta duran ıskotanın boşunu almak karşıya dokunmaz.
+- Ana ıskotalar: yelkeni her an yalnız biri taşır (`s.mainKey`: bumbayı en kısa tutan), öbürü laçkadır; raylı teknelerde de böyle. `L.mainSheet` yalnız taşıyan ıskotayı okur ve yazar, öbürünü laçka eder. Ekip tramolada yeni yandakinin boşunu önceden alır, rüzgâr pruvadan geçince onu kasarken eskisini koyverir. Komutlar ve dersler yalnız taşıyan ıskotaya dokunur, ekranda yalnız o yanar.
+- Bekçi (`ciftBekci`): karşılıklı iki halat hiçbir yoldan (parmak, ekip, ders, komut) aynı anda aynı yöne gidemez; biri bekler. Simetrik balonun ıskotası ile yekesi bunun dışındadır, ikisi de yük taşır. Sınama: `node tools/tests/t_karsi.mjs` (on tekne), `python3 tools/tests/t_karsi.py b76,b55` ve `t_karsi.py ders` (gerçek ekiple).
 - Sıra: bir halat, başka bir halat boşlanmadan ya da kasılmadan gelmiyorsa `kisit()` nereye kadar geleceğini, nedenini ve önce ne yapılacağını (`coz`) döndürür. Örnek: ana ıskota ya da palanga kasılıyken mandar yelkeni tepeye çıkaramaz; balançina boşken yelken indirilmez; camadan halatı, mandar işarete inmeden gelmez. Şeritte kilit görünür, önce el atılacak halat parlar.
 - Yük: yelken kuvvetinden kilogram olarak hesaplanır (`yukKg`), bildirim satırında yazar. Yüklü halat vinçle ağır ağır gelir; sınırın üstünde hiç gelmez, önce yelken boşaltılır.
 - Emir: şeridi kaydırmak emirdir (`emirVer`); hedef kesik çizgiyle durur. Biri halatın başına gider (`s.elde(key)`), kilidi açar, halatı insan hızıyla çeker ya da boşlar. Bir kişi aynı anda tek halatla uğraşır; eli boş olan yoksa emir sırada bekler. `s.moral` (0-1) düşükse ekip geç kalkar, ağır çeker.
@@ -272,6 +290,9 @@ MELTEM_ROOT="$(pwd)" python3 tools/tests/t_ui.py       # dokunma ve menü etkile
 MELTEM_ROOT="$(pwd)" python3 tools/tests/t_denet.py ETİKET ogle,gurup,hydra 1.4 16   # saat, hava ve yerlere göre toplu görüntü (sahneler betiğin başında)
 MELTEM_ROOT="$(pwd)" python3 tools/tests/t_insan.py ETİKET on2,k1_20_0.9_0 b76 12 gunduz   # ekibe yakından bakış
 MELTEM_ROOT="$(pwd)" python3 tools/tests/t_rihtim.py ETİKET Hydra:24:0:2.4:44         # rıhtıma yakından bakış
+MELTEM_ROOT="$(pwd)" python3 tools/tests/t_borda.py ETİKET b76,b116 altin   # bordaya ve sudaki yansımasına yakından bakış
+MELTEM_ROOT="$(pwd)" python3 tools/tests/t_yunus.py ETİKET b76 12   # yunuslar: sürüyü çağırır, art arda kareler
+MELTEM_ROOT="$(pwd)" python3 tools/tests/t_ses.py ETİKET orsa,liman   # sesi kaydeder (/tmp/ses), düzeyini yazar
 MELTEM_ROOT="$(pwd)" python3 tools/tests/t_uzak.py ETİKET 8000:24000:214:30 acik altin   # denizden uzak dağlar (x:z:yön:açı; PUS=0 pussuz)
 MELTEM_ROOT="$(pwd)" python3 tools/tests/t_sinir.py     # gölgelendiriciler iPhone sınırına (aşama başına 16 doku) uyuyor mu
 MELTEM_ROOT="$(pwd)" python3 tools/tests/t_bellek.py    # ekran kartı belleği (JS yığını için: t_yigin.py ab)

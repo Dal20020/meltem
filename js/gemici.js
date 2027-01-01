@@ -22,6 +22,7 @@ const HALAT = { jibP: 'iskele flok ıskotasını', jibS: 'sancak flok ıskotası
 const PIYANO = ['halyard', 'balMandar', 'reef1', 'reef2', 'vang', 'balanc', 'cunningham', 'outhaul', 'tack', 'gonUst', 'gonAlt'];
 
 export function createGemici(C) {
+  const adimlar = [];      // yere basan ayaklar: ses buradan alır (js/audio.js)
   // C: { K kişiler, S gösterilen duruşlar, up (dünya düşeyi), ge (geçici vektör) }
   const { K, S, up, ge } = C, Y = v(0, 1, 0); let M = null, kx = 1, ky = 1, kz = 1, n = 1, yer = [], Q = [], rig = null, kollar = [], z0 = 0, z1 = 3, hwc = 0.6, ic = 0.3, zm = -0.7, sonS = null, saat = 0;
   const ist = {}, act = {}, ozel = []; let koruk = null, engel = [];      // engel: havuzlukta çevresinden dolaşılan kutular [x yarı, z baş, z kıç] (masa, simit ayağı)
@@ -194,7 +195,7 @@ export function createGemici(C) {
     const J = q.jest || (q.jest = { ad: '', u: 0, t: 4 + Math.random() * 10, el: 1 }), H = q.H, uygun = m === 'otur' || m === 'nobet' || m === 'hazir'; if (dikkat.t > 0 && dikkat.kim !== q.i && uygun && dikkat.p) bakis(q, dikkat.p, dt * 0.9);
     if (!uygun || !k.bas.lengthSq()) { J.ad = ''; J.u = 0; return; }
     if (!J.ad) { J.t -= dt; if (J.t > 0) return; const L = m === 'otur' ? ['gozluk', 'sapka', 'siper', 'ense', 'isaret', 'kol'] : ['sapka', 'siper', 'isaret']; J.ad = L[(Math.random() * L.length) | 0]; J.u = 0; J.el = q.i % 2 && m !== 'otur' ? 0 : 1; if (J.ad === 'isaret') { J.p = J.p || v(); const y = Math.random() < 0.6 ? nokta('jibMid') || nokta('mainMid') : null; if (y) J.p.copy(y); else J.p.set((Math.random() - 0.5) * 14, 1.2, zm - 14); } }
-    J.u += dt / JEST[J.ad]; if (J.u >= 1) { J.ad = ''; J.t = 7 + Math.random() * 17; return; }
+    J.u += dt / JEST[J.ad]; if (J.u >= 1) { J.ad = ''; J.canli = null; J.t = 7 + Math.random() * 17; return; } if (J.canli) J.p.copy(J.canli);
     const w = smoothstep(0, 0.24, J.u) * (1 - smoothstep(0.76, 1, J.u)), i = J.el, sg = i ? 1 : -1, f = ge().copy(H.bak).normalize(), r = ge().crossVectors(f, H.bup).normalize(), B = k.bas, T = ge(), A = ge(), E = ge().copy(r).multiplyScalar(-sg), kip = Math.sin(J.u * 34);
     if (J.ad === 'gozluk') { T.copy(B).addScaledVector(H.bup, -0.135).addScaledVector(f, 0.105).addScaledVector(r, sg * (0.055 + 0.004 * kip)); A.copy(H.bup).addScaledVector(r, -sg * 0.55).addScaledVector(f, -0.25); }
     else if (J.ad === 'sapka') { T.copy(B).addScaledVector(H.bup, -0.055 + 0.006 * kip).addScaledVector(f, 0.165).addScaledVector(r, sg * 0.045); A.copy(H.bup).addScaledVector(r, -sg * 0.5).addScaledVector(f, -0.35); }
@@ -242,9 +243,9 @@ export function createGemici(C) {
   function isListesi(s, ruz) {
     const L = [], b = s.bal, ekle = (id, rol, on, I, yap, key) => L.push({ id, rol, on, I, yap, key });
     // ön yelken ve balon ıskotaları: aynı vinç
-    for (const sg of [-1, 1]) { const j = sg < 0 ? 'jibP' : 'jibS', bl = sg < 0 ? 'balP' : 'balS', bv = b.hazir && s.L.balMandar > 0.1, k = bv && sure(bl) < sure(j) + 0.5 ? bl : j, t = sure(k), kas = act[k] && act[k].y * (TERS[k] || 1) > 0; if (t < (kas ? 4.5 : 2.2)) ekle('vinc' + sg, 'trim', (t < 0.6 ? (kas ? 7 : 6) : 2.5) + act[k].kos, ist.vinc[sg], 'vinc', k); }
+    for (const sg of [-1, 1]) { const j = sg < 0 ? 'jibP' : 'jibS', bl = sg < 0 ? 'balP' : 'balS', bv = b.hazir && (s.L.balMandar > 0.1 || sure(bl) < 4.5), k = bv && sure(bl) < sure(j) + 0.5 ? bl : j, t = sure(k), kas = act[k] && act[k].y * (TERS[k] || 1) > 0; if (t < (kas ? 4.5 : 2.2)) ekle('vinc' + sg, 'trim', (t < 0.6 ? (kas ? 7 : 6) : 2.5) + act[k].kos, ist.vinc[sg], 'vinc', k); }
     // ana ıskotalar
-    { const kP = sure('mainP'), kS = sure('mainS'), k = M.d.spec.araba ? (ruz < 0 ? 'mainP' : 'mainS') : kP < kS - 0.05 ? 'mainP' : kS < kP - 0.05 ? 'mainS' : ruz < 0 ? 'mainP' : 'mainS', t = Math.min(kP, kS); if (t < 3.2 && !C.anaDumencide()) ekle('ana', 'ana', (t < 0.6 ? 5.5 : 2.2) + act[k].kos, ist.ana[k === 'mainP' ? -1 : 1], 'elel', k); }
+    { const kP = sure('mainP'), kS = sure('mainS'), k = kP < kS - 0.05 ? 'mainP' : kS < kP - 0.05 ? 'mainS' : ruz < 0 ? 'mainP' : 'mainS', t = Math.min(kP, kS); if (t < 3.2 && !C.anaDumencide()) ekle('ana', 'ana', (t < 0.6 ? 5.5 : 2.2) + act[k].kos, ist.ana[k === 'mainP' ? -1 : 1], 'elel', k); }
     // mandarlar: direkte asılan, kamara üstünde kuyruğu alan
     for (const k of ['halyard', 'balMandar']) { const t = sure(k); if (t > 2.4) continue; const cik = act[k].y > 0; if (n > 2 || !cik) { if (cik) ekle('direk', 'bas', t < 0.6 ? 8 : 3, ist.direk[ruz], 'mandar', k); else if (k === 'halyard') ekle('boyun', 'bas', t < 0.6 ? 8 : 3, ist.boyun[ruz], 'boyun', k); } ekle('piyano', 'piyano', (t < 0.6 ? 7.5 : 2.8) + act[k].kos, ist.piyano, 'vinc', k); }
     { let k = null; for (const q of PIYANO) if (q !== 'halyard' && q !== 'balMandar' && sure(q) < 1.6 && (!k || sure(q) < sure(k) - 0.02 || (sure(q) < sure(k) + 0.02 && act[q].sira < act[k].sira))) k = q; if (k && !L.some((q) => q.id === 'piyano')) ekle('piyano', 'piyano', (sure(k) < 0.6 ? 7 : 2.6) + act[k].kos, ist.piyano, k === 'reef1' || k === 'reef2' ? 'vinc' : 'elel', k); if ((k === 'reef1' || k === 'reef2') && n > 2) ekle('boyun', 'bas', 7.2, ist.boyun[ruz], 'boyun', k); }
@@ -291,7 +292,7 @@ export function createGemici(C) {
   function ayaklar(q, dt, yuru) {
     const H = q.H, sp = S[q.i]; for (let i = 0; i < 2; i++) {
       const F = q.ay[i], D = q.ay[1 - i], h = H.ay[i]; if (F.kur !== true) { F.p.copy(h); F.on.copy(H.ayOn[i]); F.kur = true; }
-      if (F.t < 1) { F.t = Math.min(1, F.t + dt / F.sn); if (yuru) { F.b.x = h.x + q.vx * 0.27; F.b.z = h.z + q.vz * 0.27; F.b.y = gv(F.b.x, F.b.z) + (h.y - gv(h.x, h.z)); } else F.b.copy(h); const e = yum(F.t); F.p.lerpVectors(F.a, F.b, e); F.p.y += F.yuk * 4 * F.t * (1 - F.t); F.on.lerpVectors(F.a0, H.ayOn[i], e); }
+      if (F.t < 1) { F.t = Math.min(1, F.t + dt / F.sn); if (F.t === 1 && F.yuk > 0.06 && adimlar.length < 8) adimlar.push([F.p.x, F.p.y, F.p.z, yuru ? 1 : 0.5]); if (yuru) { F.b.x = h.x + q.vx * 0.27; F.b.z = h.z + q.vz * 0.27; F.b.y = gv(F.b.x, F.b.z) + (h.y - gv(h.x, h.z)); } else F.b.copy(h); const e = yum(F.t); F.p.lerpVectors(F.a, F.b, e); F.p.y += F.yuk * 4 * F.t * (1 - F.t); F.on.lerpVectors(F.a0, H.ayOn[i], e); }
       else { const d = Math.hypot(F.p.x - h.x, F.p.y - h.y, F.p.z - h.z), es = yuru ? 0.27 : q.ist && (q.ist.otur || q.ist.diz) ? 0.05 : 0.11, dn = F.on.angleTo(H.ayOn[i]) > 0.5; if ((d > es || dn) && (D.t > 0.62 || (q.ist && q.ist.otur && !yuru)) && !(D.t >= 1 && Math.hypot(D.p.x - H.ay[1 - i].x, D.p.z - H.ay[1 - i].z) > d + 0.02)) { F.a.copy(F.p); F.a0.copy(F.on); F.b.copy(h); F.t = 0; F.sn = (clamp(0.27 + 0.22 * d, 0.27, 0.46) + 0.55 * Math.min(0.45, Math.abs(h.y - F.p.y))) / (yuru ? clamp(Math.hypot(q.vx, q.vz) / 1.1, 0.85, 1.35) : 1); F.yuk = 0.045 + 0.05 * Math.min(1, d) + 0.34 * Math.abs(h.y - F.p.y); } }
       sp.ay[i].copy(F.p); sp.ayOn[i].copy(F.on);
     }
@@ -299,7 +300,9 @@ export function createGemici(C) {
 
   // ---- her kare ----
   const api = {
-    get isler() { return Q.map((q) => q.gorev ? q.gorev.id : 'otur'); }, get Q() { return Q; }, ist,
+    // denizde görülen bir şey (yunus): boştaki biri eliyle gösterir, ötekiler oraya bakar. p: tekne ekseninde, her kare yenilenen nokta
+    goster(p, sn = 3) { const L = Q.filter((q) => q.jest && !q.jest.ad && !q.gorev && Math.abs(sarA(Math.atan2(p.x - q.x, -(p.z - q.z)) - q.yaw)) < 2.1), q = L[(Math.random() * L.length) | 0]; dikkat.t = Math.max(dikkat.t, sn); dikkat.p = p; dikkat.kim = -1; if (q) { const J = q.jest; J.ad = 'isaret'; J.u = 0; J.canli = p; J.p = (J.p || v()).copy(p); J.el = p.x > q.x ? 1 : 0; dikkat.kim = q.i; } },
+    adimlar, get isler() { return Q.map((q) => q.gorev ? q.gorev.id : 'otur'); }, get Q() { return Q; }, ist,
     kur,
     // çarpma ya da oturma: herkes sendeler, dizleri kırılır, tutunur
     sars(g) { sarsG = Math.min(1.6, Math.max(sarsG, g)); sarsT = 0; },
@@ -309,7 +312,7 @@ export function createGemici(C) {
       const T = { direk: ['bas', 'hazir', () => ist.direk[sonR]], boyun: ['bas', 'hazir', () => ist.boyun[sonR]], piyano: ['piyano', 'hazir', () => ist.piyano], torba: ['bas', 'torba', () => torbaYeri(y)], topla: ['bas', 'torba', () => torbaYeri(y)], gonder: ['bas', 'gonder', gonderYeri], onleyici: ['bas', 'hazir', () => onleyiciYeri(sonD)], koc: ['bas', 'koc', () => ist.bas], kicHalat: ['ana', 'hazir', () => ist.kic] }[ad]; for (let i = ozel.length - 1; i >= 0; i--) if (n < 3 || ozel[i].rol === T[0]) ozel.splice(i, 1); ozel.push({ id: ad, sn, rol: T[0], yap: T[1], I: T[2] });      // yeni emir eskisinin yerine geçer
     },
     // ana ıskota: hangi ucu, ne hızla, nereden (dümenci kendi alıyorsa murettebat.js sorar)
-    anaIs() { if (!act.mainP) return null; const kP = sure('mainP'), kS = sure('mainS'), k = M.d.spec.araba ? (sonR < 0 ? 'mainP' : 'mainS') : kP < kS - 0.05 ? 'mainP' : kS < kP - 0.05 ? 'mainS' : sonR < 0 ? 'mainP' : 'mainS'; return { t: Math.min(kP, kS), hiz: metre(k), W: ist.ana[k === 'mainP' ? -1 : 1].W, key: k }; },
+    anaIs() { if (!act.mainP) return null; const kP = sure('mainP'), kS = sure('mainS'), k = kP < kS - 0.05 ? 'mainP' : kS < kP - 0.05 ? 'mainS' : sonR < 0 ? 'mainP' : 'mainS'; return { t: Math.min(kP, kS), hiz: metre(k), W: ist.ana[k === 'mainP' ? -1 : 1].W, key: k }; },
     // mürettebat menüsü: kim ne yapıyor
     durum() {
       const R = ROL_AD[Math.min(4, Math.max(2, n))], D = [{ rol: 'Dümenci', is: '' }]; for (let i = 1; i < n; i++) { const q = Q[i], g = q.gorev, h = g && HALAT[g.key]; let is = 'rüzgârüstünde oturuyor, ağırlığıyla tekneyi dengeliyor';

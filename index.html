@@ -7,7 +7,7 @@
 <meta name="claude:search" content="Üç boyutlu gerçekçi yelkenli simülatörü. Şamandıradan ayrılır, mandarla yelken basar, ıskota, bumba baskısı, kıç ıstralya gibi her halatı parmağınla çekerek tekneyi rüzgârda yürütürsün; başında adım adım yelken eğitimi var. Okyanus, gökyüzü, sis ve ışın izlemeli yansımalarla sinematik görünür. Yelken oyunu, sailing simulator, tekne simülasyonu.">
 <!-- pwa:start  Bu blok yalnızca bağımsız sitede vardır; Claude içindeki sürüm için tools/artifact.py çıkarır. -->
 <meta name="description" content="Üç boyutlu gerçekçi yelkenli simülatörü: her halat elinde, başında adım adım yelken eğitimi var.">
-<meta name="meltem-version" content="01.01.2027 07:57" data-build="2ea503165840b3cb-010120270757">
+<meta name="meltem-version" content="01.01.2027 10:10" data-build="b23694c575f5fce7-010120271010">
 <meta name="theme-color" content="#06121c">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -386,7 +386,7 @@ body.photo #photo-exit { display: block; }
   <button class="tg" id="cr-jib"><span class="sw"></span><span><b>Flok mürettebatta</b><small>Tramolada eski ıskotayı laşka eder, yenisini alır, floku kurdelelere göre trim eder.</small></span></button>
   <button class="tg" id="cr-balon"><span class="sw"></span><span><b>Balon ıskotaları mürettebatta</b><small>Gönderi rüzgâra dik tutar, ıskotayı yaka kıvrılana dek boşlayıp geri alır, kavançada gönderi öbür yana takar.</small></span></button>
   <button class="tg" id="cr-tune"><span class="sw"></span><span><b>İnce ayar mürettebatta</b><small>Pupa palangası, kıç ıstralya, alt yaka, kaningam ve arabayı rüzgâra göre ayarlar.</small></span></button>
-  <button class="tg" id="cr-main"><span class="sw"></span><span><b>Ana ıskotalar mürettebatta</b><small>İskele ve sancak ana ıskotayı birlikte kullanır, yelkeni en iyi açıda tutar, kavançada bumbayı ortaya alır.</small></span></button>
+  <button class="tg" id="cr-main"><span class="sw"></span><span><b>Ana ıskotalar mürettebatta</b><small>Yelkeni bir ıskotayla en iyi açıda tutar, öbürü laçka durur. Tramolada ve kavançada yük öbürüne geçer.</small></span></button>
   <h4>Komutlar</h4>
   <div class="chips"><button class="chip" id="cr-motor">Motoru çalıştır</button><button class="chip" id="cr-demir">Demir at</button><button class="chip" data-crew="hoist">Yelkenleri bas</button><button class="chip" data-crew="balon" id="cr-bas">Balonu bas</button><button class="chip" data-crew="balonKavanca" id="cr-kav">Balonla kavança</button><button class="chip" data-crew="balonDonat" id="cr-hazir">Balonu donat</button><button class="chip" data-crew="ayi" id="cr-ayi">Ayı bacağı yap</button><button class="chip" data-crew="gonder" id="cr-gonder">Gönderi tak</button><button class="chip" data-crew="onleyici" id="cr-on">Bumba önleyici bağla</button><button class="chip" data-crew="eglen" id="cr-eglen">Eğlen (tekneyi durdur)</button><button class="chip" data-crew="reef1">1. camadan vur</button><button class="chip" data-crew="reef2">2. camadan vur</button><button class="chip" data-crew="shake">Camadanı çöz</button><button class="chip" data-crew="douse">Yelkenleri indir</button></div>
   <p class="note">Bir halatı elle çektiğinde o iş mürettebattan sana geçer; buradan geri verebilirsin.</p>
@@ -413,6 +413,7 @@ body.photo #photo-exit { display: block; }
     <p class="note">Saronik Körfezi: Pire'den Hydra yaklaşık 36 mil. Haritada bir limanı hedef seçince kerteriz, mesafe ve varış süresi görünür. Konumun kendiliğinden kaydedilir; açılışta kaldığın yerden devam edebilirsin.</p>
     <h4>Dümen</h4><div class="chips" id="c-tiller"><button class="chip" data-v="simit">Simit: sağa çek, sancağa dön</button><button class="chip" data-v="yeke">Yeke: sağa it, iskeleye dön</button></div>
     <h4>Ses</h4><div class="chips" id="c-sound"><button class="chip" data-v="1">Açık</button><button class="chip" data-v="0">Kapalı</button></div>
+    <p class="note">Ses gelmiyorsa telefonun yanındaki sessiz tuşunu kontrol et. Kayıtlar: Falcet, gluckose, felix.blume, Luftrum, alex36917, digifishmusic, stephan, Lisa Redfern, fastson, ibirdfilm, Ohrwurm, hazure, qubodup (CC0, CC BY 3.0, kamu malı; düzenlendi). Yıldızlar: d3-celestial. Ayrıntı depoda, <code>assets/NOTICE.txt</code>.</p>
     <h4>Tekne</h4><div class="chips" id="c-boat"></div>
     <p class="note" id="c-boat-txt"></p>
     <h4>Eğitim</h4><div class="chips"><button class="chip" id="b-dersler">Dersleri aç</button></div>

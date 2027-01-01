@@ -140,6 +140,7 @@ vec4 rtTrace(vec3 p, vec3 R, vec3 keyDir, vec3 keyCol, vec3 amb, float rg) {
     }
     float mr = 0.075 * uBoatK, mg = mr + rg * length(0.5 * (uMastA + uMastB) - p) * 0.5, tm = rayCapsule(p, R, uMastA, uMastB, mg);
     if (tm > 0.0) { float w = min(1.0, 1.4 * mr / mg); col = col * (1.0 - w) + vec3(0.60, 0.62, 0.66) * (keyCol * 0.14 + amb * 1.4) * w; al = w + al * (1.0 - w); }
+#ifndef TEKNE_YANSI
     vec3 n; vec3 lo = (uBoatInv * vec4(p, 1.0)).xyz, ld = mat3(uBoatInv) * R;
     float th = rayEllipsoid(lo, ld, uHullC, uHullR, n);
     if (th > 0.0 && th < tBest) {
@@ -147,6 +148,7 @@ vec4 rtTrace(vec3 p, vec3 R, vec3 keyDir, vec3 keyCol, vec3 amb, float rg) {
       vec3 alb = hp.y > 0.16 ? uHullCol : vec3(0.05, 0.09, 0.17);                         // borda boyası, altında su hattı şeridi
       col = alb * (keyCol * (max(dot(nw, keyDir), 0.0) * 0.30 + 0.05) + amb * 1.5); al = 1.0;
     }
+#endif
   }
   for (int i = 0; i < 6; i++) {
     vec4 s = uObjSph[i];

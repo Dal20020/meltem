@@ -71,7 +71,7 @@ export function createWorld(scene, renderer, landDist, tk) {
   U.uBeam.value.w = 0;
   const Wd = {
     M, moor, ai, lampPos: new THREE.Vector3(0, -100, 0), lampGlow: 0,
-    counts: { marks: NM, boats: NAI, gulls: NGULL }, filo,
+    counts: { marks: NM, boats: NAI, gulls: NGULL }, filo, marti: (i) => gull[i % NGULL].p || null,
     setVisible(inst) { for (const m of [marks, markLights, gulls]) m.visible = inst; if (filo) filo.grup.visible = inst; },
     // oyuncunun teknesinin eşi denizde dolaşmaz
     oyuncu(id) { const i = ai.findIndex((b) => b.id === id); if (i < 0) return; const y = FILO.find((q) => q !== id && !ai.some((b) => b.id === q)); if (!y) return; ai[i].id = y; ai[i].sp *= Math.sqrt(BOY[y] / 7.6 / ai[i].k); ai[i].k = BOY[y] / 7.6; if (filo) filo.sec(i, y); },
@@ -167,7 +167,7 @@ export function createWorld(scene, renderer, landDist, tk) {
         g.cx += (hx - g.cx) * Math.min(1, dt * 0.25); g.cz += (hz - g.cz) * Math.min(1, dt * 0.25);
         g.a += g.w * dt;
         const x = g.cx + Math.cos(g.a) * g.r, z = g.cz + Math.sin(g.a) * g.r * 0.8, y = g.h + (g.home === 0 ? 8 : 0) + Math.sin(t * 0.4 + i) * 2.5;
-        dm.position.set(x, y, z); dm.rotation.set(0, -g.a - (g.w > 0 ? Math.PI : 0), (g.w > 0 ? -0.3 : 0.3)); dm.scale.setScalar(1.05); dm.updateMatrix(); gulls.setMatrixAt(i, dm.matrix);
+        (g.p = g.p || [0, 0, 0])[0] = x; g.p[1] = y; g.p[2] = z; dm.position.set(x, y, z); dm.rotation.set(0, -g.a - (g.w > 0 ? Math.PI : 0), (g.w > 0 ? -0.3 : 0.3)); dm.scale.setScalar(1.05); dm.updateMatrix(); gulls.setMatrixAt(i, dm.matrix);
       }
       gulls.instanceMatrix.needsUpdate = true; dm.rotation.set(0, 0, 0); dm.scale.setScalar(1);
     },

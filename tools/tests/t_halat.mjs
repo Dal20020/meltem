@@ -17,6 +17,7 @@ function kur(kn, twa, moored) {
   L.mainSheet = 0.95; o.cek('halyard', 6, 4); ok('palanga kasılıyken son karış gelmez', Math.abs(L.halyard - 0.93) < 0.01 && /palanga/i.test(s.engel.m), `${L.halyard.toFixed(2)} ${s.engel && s.engel.m}`);
   o.cek('vang', -3, 1); o.cek('halyard', 4, 3); ok('ikisi boşlanınca tepeye çıkar', L.halyard > 0.99, L.halyard.toFixed(2)); o.cek('balanc', -3, 1); ok('balançina boşlanır', L.balanc < 0.03);
   o.cek('halyard', -3, 2); ok('balançina boşken yelken indirilmez', L.halyard > 0.93 && /[Bb]alançina/.test(s.engel.m), `${L.halyard.toFixed(2)} ${s.engel && s.engel.m}`); o.cek('balanc', 3, 1.5); o.cek('halyard', -5, 4); ok('balançina kasılınca iner', L.halyard < 0.03, L.halyard.toFixed(2));
+  o.cek('vang', 3, 1.5); ok('yelken inikken palanga balançinayı düşürmez', L.balanc > 0.97 && L.vang > 0.3, `palanga ${L.vang.toFixed(2)} balançina ${L.balanc.toFixed(2)}`); o.cek('vang', -3, 1);
   o.cek('jibP', 3, 1.5); ok('sarılı flokun ıskotası kasılmaz', L.jibP >= 0.899 && /sarılı/.test(s.engel.m), `${L.jibP.toFixed(2)} ${s.engel && s.engel.m}`); }
 // 2) seyir: karşı halat
 for (const sg of [1, -1]) { const o = kur(11, 60 * sg), { s } = o, L = s.L; s.autoMain = s.autoJib = s.autoTune = true; o.git(20); s.autoMain = s.autoJib = false; const w = s.jib < 0 ? 'jibP' : 'jibS', z = w === 'jibP' ? 'jibS' : 'jibP';

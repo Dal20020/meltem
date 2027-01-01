@@ -35,3 +35,32 @@ Redistribution and use in source and binary forms, with or without modification,
 3. Neither the name of the copyright holder nor the names of its contributors may be used to endorse or promote products derived from this software without specific prior written permission.
 
 THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS" AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE ARE DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT HOLDER OR CONTRIBUTORS BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+
+
+================================================================
+ses.bin - sounds (built by tools/assets/ses.py)
+================================================================
+Recordings. All were cut, filtered, levelled and, where used as background, turned into seamless loops; the gull recording was noise gated and given a light echo; the bell stroke was lengthened.
+
+From the sound set of the Blanket project (https://github.com/rafaelmardojai/blanket, SOUNDS_LICENSING.md; several edited there by Porrumentzio):
+- water against a moored boat: "Boat" by Falcet, https://freesound.org/people/Falcet/sounds/439365/ - CC0
+- running water: "Stream" by gluckose, https://freesound.org/people/gluckose/sounds/333987/ - CC0
+- wind: "Wind" by felix.blume, https://freesound.org/people/felix.blume/sounds/217506/ - CC0
+- surf: "Waves" by Luftrum, https://freesound.org/people/Luftrum/sounds/48412/ - CC BY 3.0
+- rain: "Rain" by alex36917, https://freesound.org/people/alex36917/sounds/524605/ - CC BY 3.0
+- thunder: "Storm" by digifishmusic, https://freesound.org/people/digifishmusic/sounds/41739/ - CC BY 3.0
+- people on the quay: "Restaurant Ambiance" by stephan, https://soundbible.com/1664-Restaurant-Ambiance.html - public domain
+- crickets: "Crickets Chirping At Night" by Lisa Redfern, https://soundbible.com/2083-Crickets-Chirping-At-Night.html - public domain
+
+Single clips listed with their own licences in the ESC-50 collection (https://github.com/karolpiczak/ESC-50, LICENSE):
+- diesel engine: "Diesel-drive.wav" by fastson, https://freesound.org/people/fastson/sounds/243783/ - CC0
+- diesel engine: "Diesel Truck Idling Front.wav" by ibirdfilm, https://freesound.org/people/ibirdfilm/sounds/128160/ - CC0
+- bell: "Church bells.wav" by Ohrwurm, https://freesound.org/people/Ohrwurm/sounds/87936/ - CC0
+
+From the ambience mod by TenPlus1 (https://github.com/minetest-mirrors/ambience, license.txt):
+- gull: "seagull" by hazure, https://freesound.org/people/hazure/sounds/23707/ - CC BY 3.0
+- splash: by qubodup, https://freesound.org/people/qubodup/sounds/442773/ - CC0
+
+CC0: https://creativecommons.org/publicdomain/zero/1.0/   CC BY 3.0: https://creativecommons.org/licenses/by/3.0/
+
+Everything else in ses.bin (winch pawls, halyards on masts, flogging sails, boom, chain, starter, horns, footsteps, sheet on a drum, cicadas) is synthesised by tools/assets/ses.py and has no outside source.

@@ -31,6 +31,7 @@ with sync_playwright() as p:
         x,y,w,h,t,bm=box(sel); pg.mouse.move(x,y); pg.mouse.down()
         for i in range(1,steps+1): pg.mouse.move(x+dx*i/steps, y+dy*i/steps); run(1)
         pg.mouse.up(); run(2)
+    W=lambda: ev("__sim.s.mainKey")      # yelkeni o an tutan ana ıskota
     bekle=lambda js, sn=20: ev("(() => { let n = 0; while (!(%s) && n < %d) { __run(4); n += 0.2; } return +n.toFixed(1); })()" % (js, sn))
     dersNo=lambda ad: ev("__sim.tutorial.list().findIndex((d) => d.id === '%s')" % ad)
     def derse(ad): pg.click('#l-menu'); run(2); ev("document.querySelectorAll('#d-list .ders')[%d].click()" % dersNo(ad)); run(8)
@@ -55,8 +56,8 @@ with sync_playwright() as p:
     pg.mouse.up(); run(30); ok('sürükleyince adım tamamlandı', st()['st']==1, st())
     for i in range(2): pg.click('#l-next'); run(4)
     s3=st(); ok('4. adım: şeridi yukarı kaydır', s3['st']==3, s3['do'])
-    cls=ev("document.querySelector('.rope[data-line=mainP]').className"); ok('ana ıskota şeridi vurgulu, yukarı oklu, hedef çizgili', 'hl' in cls and 'up' in cls and 'goal' in cls, cls)
-    ok('iki ana ıskota birlikte vurgulu', 'hl' in ev("document.querySelector('.rope[data-line=mainS]').className"))
+    cls=ev("document.querySelector('.rope[data-line=%s]').className" % W()); ok('ana ıskota şeridi vurgulu, yukarı oklu, hedef çizgili', 'hl' in cls and 'up' in cls and 'goal' in cls, cls)
+    ok('yalnız yelkeni tutan ana ıskota vurgulu, öbürü değil', 'hl' not in ev("document.querySelector('.rope[data-line=%s]').className" % ('mainS' if W()=='mainP' else 'mainP')))
     ok('ekranda dört ana halat', ev("[...document.querySelectorAll('#strips .rope')].filter((e) => e.offsetParent).map((e) => e.dataset.line).join()")=='mainP,mainS,jibP,jibS')
     ok('öbür şerit soluk', float(ev("getComputedStyle(document.querySelector('#strips .rope[data-line=jibP]')).opacity"))<0.5)
     j0=ev("__sim.s.L.jibP"); drag('#strips .rope[data-line=jibP]', 60); j1=ev("__sim.s.L.jibP"); ok('kilitli halat (flok) çekilemez', abs(j1-j0)<1e-6)
@@ -64,11 +65,11 @@ with sync_playwright() as p:
     drag('#tiller', 0, dx=80); ok('dümen kilitli', abs(ev("__sim.s.rudderCmd"))<1e-6)
     def cekerek(dy, adim):
         for k2 in range(8):
-            drag('.rope[data-line=mainP]', dy); bekle("__sim.tutorial.step !== %d || !Object.keys(__sim.s.emir).length" % adim, 12)
+            drag('.rope[data-line=%s]' % W(), dy); bekle("__sim.tutorial.step !== %d || !Object.keys(__sim.s.emir).length" % adim, 12)
             if st()['st']!=adim: return
-    v0=ev("__sim.s.L.mainP"); drag('.rope[data-line=mainP]', -70, steps=3); v1=ev("__sim.s.L.mainP"); ok('emir: halat o an kıpırdamadı, kesik çizgi göründü', abs(v1-v0)<0.05 and 'emir' in ev("document.querySelector('.rope[data-line=mainP]').className"), [v0, v1])
+    v0=ev("__sim.s.L.mainSheet"); drag('.rope[data-line=%s]' % W(), -70, steps=3); v1=ev("__sim.s.L.mainSheet"); ok('emir: halat o an kıpırdamadı, kesik çizgi göründü', abs(v1-v0)<0.05 and 'emir' in ev("document.querySelector('.rope[data-line=%s]').className" % W()), [v0, v1])
     cekerek(-70, 3); run(30); s4=st(); ok('yukarı kaydırınca adım tamamlandı', s4['st']==4, s4); ok('ıskotalar boş (ikisi)', ev("__sim.s.L.mainP")>0.9 and ev("__sim.s.L.mainS")>0.9, ev("[__sim.s.L.mainP, __sim.s.L.mainS]"))
-    cls=ev("document.querySelector('.rope[data-line=mainP]').className"); ok('şimdi aşağı ok', 'dn' in cls, cls)
+    cls=ev("document.querySelector('.rope[data-line=%s]').className" % W()); ok('şimdi aşağı ok', 'dn' in cls, cls)
     cekerek(70, 4); run(30); s5=st(); print('   ', ev("JSON.stringify({ L: [__sim.s.L.mainP, __sim.s.L.mainS], emir: __sim.s.emir, isler: __sim.ekip.gem.durum().map((d) => d.is), engel: __sim.s.engel })"), flush=True); ok('aşağı çekince adım tamamlandı', s5['st']==5, s5)
     # şeridin adına dokununca halat kartı
     x,y,w,h,tt,bm=box('.rope[data-line=mainP] .rl'); pg.mouse.click(x,y); run(3); ok('şeridin adına dokununca halat kartı açıldı', ev("document.getElementById('halatk').classList.contains('show')") and ev("document.querySelectorAll('#hk-dl dd').length")==5, ev("document.getElementById('hk-ad').textContent"))

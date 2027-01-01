@@ -153,7 +153,10 @@ function createCrew(D, kilik0, dk0) {
         if (g && g.kam) { const e = k.mesh.geometry, uz = Math.hypot(g.kam.x - A.x, g.kam.y - A.y, g.kam.z - A.z) * (g.odakK || 1), du = Math.min(e.userData.ix.length - 1, uz > 45 ? 2 : uz > 14 ? 1 : 0); if (du !== e.userData.du) { e.userData.du = du; e.setIndex(e.userData.ix[du]); } }
       }
       for (let i = api.n; i < KN_MAX; i++) U.uKisiA.value[i].set(0, 0, 0, 0);
-      const R0 = K[0].k.olcek; api.goz.set(0, 1.69 / R0, 0.27 / R0).applyMatrix4(K[0].B.bas); api.goz.x /= kx; api.goz.y /= ky; api.goz.z /= kz; O[0].kur = true; void P;
+      const R0 = K[0].k.olcek; api.goz.set(0, 1.69 / R0, 0.27 / R0).applyMatrix4(K[0].B.bas);
+      // önünde çalışan biri varsa dümenci başını yana eğip yanından bakar
+      { let e = 0; for (let i = 1; i < api.n; i++) { const dx = K[i].bas.x - api.goz.x, f = api.goz.z - K[i].bas.z, gerek = 0.34 + f * 0.24; if (f > 0.3 && f < 3.2 && Math.abs(dx - e) < gerek) e = Math.abs(dx - gerek) < Math.abs(dx + gerek) ? dx - gerek : dx + gerek; } e = clamp(e, -0.75, 0.75); api.egik = ani ? e : (api.egik || 0) + clamp(e - (api.egik || 0), -dt * 0.9, dt * 0.9); api.goz.x += api.egik; api.goz.y -= Math.abs(api.egik) * 0.10; }
+      api.goz.x /= kx; api.goz.y /= ky; api.goz.z /= kz; O[0].kur = true; void P;
     },
   };
   const el = (o, i, p, a, b) => { o.el[i].copy(p); o.elA[i].copy(a).normalize(); o.elB[i].copy(b).normalize(); };

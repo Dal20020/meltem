@@ -231,9 +231,10 @@ ${RT_GLSL}${PT_GLSL}${o.gv ? GV_GLSL + EKIP_GLSL : ''}${o.gv === true ? KISI_GLS
   diffuseColor.rgb *= 1.0 - 0.2 * wetH;`)
           .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
   { // sudan bordaya yansıyan ışık ağı: borda yüzeyi boyunca (baş-kıç ve yükseklik) akar, yukarı doğru söner
-    vec2 cu = vec2(blh.z * 0.21 + blh.x * 0.08, blh.y * 0.55);
-    float c1 = texture2D(uNoiseTex, cu + uTime * vec2(0.017, -0.034)).b, c2 = texture2D(uNoiseTex, cu * 1.7 + vec2(0.37, 0.11) + uTime * vec2(-0.021, -0.027)).b;
-    float ca = pow(min(c1, c2) * 1.75, 4.0);
+    // dalganın sırtları ışığı ince, kıvrılan çizgilere toplar; iki ağ üst üste kayar, kesiştikleri yer parlar
+    vec2 cu = vec2(blh.z * 0.155 + blh.x * 0.06, blh.y * 0.42); cu += (texture2D(uNoiseTex, cu * 0.5 + uTime * 0.006).rg - 0.5) * 0.16;
+    float c1 = 1.0 - abs(2.0 * texture2D(uNoiseTex, cu + uTime * vec2(0.013, -0.026)).b - 1.0), c2 = 1.0 - abs(2.0 * texture2D(uNoiseTex, cu * 1.45 + vec2(0.37, 0.11) + uTime * vec2(-0.016, -0.021)).g - 1.0);
+    float ca = (pow(c1, 11.0) + 0.8 * pow(c2, 13.0)) * 0.9 + 3.2 * pow(c1 * c2, 7.0);
     float band = smoothstep(0.75, 0.02, blh.y) * smoothstep(-0.5, 0.0, blh.y);
     totalEmissiveRadiance += uKeyColor * diffuseColor.rgb * ca * band * 0.05 * max(uKeyDir.y, 0.0); }`);
       }
@@ -418,12 +419,12 @@ export function createBoatModel(renderer, d, prev) {
     for (const sg of [1, -1]) {
       const tilt = new THREE.Group(); tilt.position.set(sg * xr, 0.02, RIG.rudderZ - 0.12); tilt.rotation.z = sg * 0.24; root.add(tilt);
       const turn = new THREE.Group(); tilt.add(turn);
-      const b = addTo(turn, foilGeo(0.34, 0.20, rudSpan * 0.92, 0.10, 0.05), M.gel, 'dumen'); b.position.set(0, -0.03, 0.02);
+      const b = addTo(turn, foilGeo(0.34, 0.20, rudSpan * 0.92, 0.10, 0.05), M.keel, 'dumen'); b.position.set(0, -0.03, 0.02);
       rudders.push(turn);
     }
     rudders.shift();
   } else {
-    const blade = addTo(rudder, foilGeo(0.36, 0.24, rudSpan, 0.10, 0.05), M.gel, 'dumen'); blade.position.set(0, -0.03, 0.02);
+    const blade = addTo(rudder, foilGeo(0.36, 0.24, rudSpan, 0.10, 0.05), M.keel, 'dumen')      /* zehirli boyalı: kıç dalga çukurunda su üstünde görünür */; blade.position.set(0, -0.03, 0.02);
     if (look.steer === 'yeke') rod(rudder, [0, -0.03, 0], [0, yT0, 0], rx(0.022), HRD);
   }
   // skeg: dümenin önündeki sabit yüzgeç (klasik ve açık deniz teknelerinde dümeni korur)
