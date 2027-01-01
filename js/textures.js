@@ -113,21 +113,6 @@ export function makeNoise3D() {
   return t;
 }
 
-// Bulut kabarcıkları: ters çevrilmiş hücresel (Worley) gürültünün üç ölçeği; karnabahar gibi yumrulu kenar verir. Döşenir.
-export function makeCloud3D() {
-  const S = 48, f = new Float32Array(S * S * S), hs = (x, y, z, k, n) => { let h = Math.imul((x + n) % n, 374761393) + Math.imul((y + n) % n, 668265263) + Math.imul((z + n) % n, 2147483647 & 1274126177) + Math.imul(k, 1442695041); h = Math.imul(h ^ (h >>> 13), 1274126177); return ((h ^ (h >>> 16)) >>> 0) / 4294967296; };
-  for (const [n, w] of [[4, 0.55], [8, 0.29], [16, 0.16]]) {
-    const pts = new Float32Array(n * n * n * 3); for (let z = 0, i = 0; z < n; z++) for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) { pts[i++] = x + hs(x, y, z, 1, n); pts[i++] = y + hs(x, y, z, 2, n); pts[i++] = z + hs(x, y, z, 3, n); }
-    for (let z = 0, i = 0; z < S; z++) for (let y = 0; y < S; y++) for (let x = 0; x < S; x++, i++) {
-      const u = (x + 0.5) * n / S, v = (y + 0.5) * n / S, q = (z + 0.5) * n / S, cx = Math.floor(u), cy = Math.floor(v), cz = Math.floor(q); let b = 9;
-      for (let c = -1; c <= 1; c++) for (let d = -1; d <= 1; d++) for (let e = -1; e <= 1; e++) { const X = (cx + e + n) % n, Y = (cy + d + n) % n, Z = (cz + c + n) % n, o = (Z * n * n + Y * n + X) * 3; let dx = pts[o] - X + cx + e - u, dy = pts[o + 1] - Y + cy + d - v, dz = pts[o + 2] - Z + cz + c - q; const r = dx * dx + dy * dy + dz * dz; if (r < b) b = r; }
-      f[i] += w * (1 - Math.min(1, Math.sqrt(b)));
-    }
-  }
-  normalize01(f); const d = new Uint8Array(f.length); for (let i = 0; i < d.length; i++) d[i] = f[i] * 255;
-  const t = new THREE.Data3DTexture(d, S, S, S); t.format = THREE.RedFormat; t.type = THREE.UnsignedByteType; t.wrapS = t.wrapT = t.wrapR = THREE.RepeatWrapping; t.minFilter = t.magFilter = THREE.LinearFilter; t.unpackAlignment = 1; t.needsUpdate = true; return t;
-}
-
 // Sağanak alanı: fizik (JS) ve su gölgelendiricisi aynı veriyi okur
 export function makeGustField() {
   const S = 128, f = new Float32Array(S * S), p = makePerm(97);
@@ -737,6 +722,29 @@ export function makeSpriteTex() {
   kir(0, 1, () => { g.lineCap = 'round'; for (let i = 0; i < 26; i++) { const x = gs() * S * 0.24, y0 = -S * 0.40 + rng() * S * 0.25, y1 = y0 + S * (0.18 + 0.42 * rng()), w = 0.7 + rng() * 2.0; g.strokeStyle = `rgba(255,255,255,${0.20 + 0.5 * rng()})`; g.lineWidth = w; g.beginPath(); g.moveTo(x, y0); g.quadraticCurveTo(x + gs() * 7, (y0 + y1) / 2, x + gs() * 9, y1); g.stroke(); nok(x + gs() * 7, y1 + 3, 1.2 + rng() * 2.6, 0.9); } for (let i = 0; i < 90; i++) nok(gs() * S * 0.34, gs() * S * 0.40, 0.7 + rng() * 2.2, 0.4 + 0.5 * rng()); });
   kir(1, 1, () => { for (let i = 0; i < 34; i++) nok(gs() * S * 0.24, gs() * S * 0.24, S * (0.08 + 0.14 * rng()), 0.10); for (let i = 0; i < 120; i++) nok(gs() * S * 0.34, gs() * S * 0.34, 0.6 + rng() * 1.2, 0.22 * rng()); });
   const t = new THREE.CanvasTexture(c); t.generateMipmaps = true; t.minFilter = THREE.LinearMipmapLinearFilter; return t;
+}
+
+// Kamara kapısının yanındaki pano: üç gösterge (hız, derinlik, görünür rüzgâr; gerçek değerler), motor panosu, hava ızgarası, hoparlör, priz.
+// Göstergeler gündüz güneşte okunan sıvı kristaldir (açık zemin, koyu rakam); gece aynı harita kehribar arka ışıkla yanar.
+export function makePanoTex() {
+  const c = canvas(512, 256), g = c.getContext('2d'), t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; let last = '';
+  const yz = (q, x, y, f, al = 'center', r = '#11150f') => { g.font = f; g.textAlign = al; g.textBaseline = 'middle'; g.fillStyle = r; g.fillText(q, x, y); }, dr = (x, y, r, f) => { g.fillStyle = f; g.beginPath(); g.arc(x, y, r, 0, 6.2832); g.fill(); };
+  // motor panosu: devir saati, kontak, düğme, uyarı ışıkları
+  g.fillStyle = '#1b1d20'; g.fillRect(384, 0, 128, 128); g.strokeStyle = '#3a3d42'; g.lineWidth = 3; g.strokeRect(387, 3, 122, 122); dr(430, 46, 37, '#8d9096'); dr(430, 46, 33, '#eceae2');
+  for (let i = 0; i <= 8; i++) { const a = 2.36 + i * 0.589; g.strokeStyle = '#1a1a1a'; g.lineWidth = i % 2 ? 1.5 : 3; g.beginPath(); g.moveTo(430 + Math.cos(a) * 31, 46 + Math.sin(a) * 31); g.lineTo(430 + Math.cos(a) * 25, 46 + Math.sin(a) * 25); g.stroke(); if (i % 2 === 0) yz(String(i * 5), 430 + Math.cos(a) * 18, 46 + Math.sin(a) * 18, '700 9px Arial'); } g.strokeStyle = '#c0281c'; g.lineWidth = 2.5; g.beginPath(); g.moveTo(430, 46); g.lineTo(430 + Math.cos(2.36) * 27, 46 + Math.sin(2.36) * 27); g.stroke(); dr(430, 46, 4, '#222');
+  dr(410, 105, 11, '#9ea1a6'); dr(410, 105, 8, '#3b3d40'); g.fillStyle = '#c9cbce'; g.fillRect(408, 98, 4, 14); dr(446, 105, 10, '#0c0d0e'); dr(446, 105, 7, '#1d5d2c'); for (let i = 0; i < 4; i++) dr(487, 22 + i * 20, 5, ['#5a1c16', '#5a3e12', '#14401e', '#5a1c16'][i]); yz('MOTOR', 484, 108, '700 10px Arial', 'center', '#b9bcc0');
+  // hava ızgarası: aşağı bakan kanatlar
+  g.fillStyle = '#d6d6d0'; g.fillRect(0, 128, 256, 128); for (let i = 0; i < 7; i++) { const y = 140 + i * 15.5, k = g.createLinearGradient(0, y, 0, y + 13); k.addColorStop(0, '#e6e6e0'); k.addColorStop(0.55, '#b9bab4'); k.addColorStop(0.62, '#15171a'); k.addColorStop(1, '#0c0d0f'); g.fillStyle = k; g.fillRect(16, y, 224, 13); } for (const [x, y] of [[7, 135], [249, 135], [7, 249], [249, 249]]) { dr(x, y, 4, '#8f9296'); g.strokeStyle = '#4a4c50'; g.lineWidth = 1.4; g.beginPath(); g.moveTo(x - 3, y - 1); g.lineTo(x + 3, y + 1); g.stroke(); }
+  // hoparlör ve priz
+  g.fillStyle = '#d9d9d3'; g.fillRect(256, 128, 256, 128); dr(320, 192, 60, '#c9cac5'); dr(320, 192, 54, '#16181b'); for (let y = -48; y <= 48; y += 8) for (let x = -48; x <= 48; x += 8) if (x * x + y * y < 2300) dr(320 + x + (y / 8 % 2 ? 4 : 0), 192 + y, 2.2, '#4b4e53'); dr(448, 192, 40, '#111315'); dr(448, 192, 31, '#2a2c30'); dr(448, 192, 24, '#0a0b0c'); yz('12V', 448, 192, '700 15px Arial', 'center', '#7d8086');
+  function draw(hiz, der, aci, rkn) {
+    const key = hiz + '|' + der + '|' + aci + '|' + rkn; if (key === last) return; last = key;
+    for (let i = 0; i < 3; i++) { const x = i * 128, k = g.createLinearGradient(0, 0, 0, 128); k.addColorStop(0, '#b4bda9'); k.addColorStop(1, '#9fa996'); g.fillStyle = k; g.fillRect(x, 0, 128, 128); g.strokeStyle = 'rgba(20,24,18,0.5)'; g.lineWidth = 2; g.strokeRect(x + 4, 4, 120, 120); }
+    yz('HIZ', 14, 18, '700 17px Arial', 'left'); yz('kn', 114, 18, '700 17px Arial', 'right'); yz(hiz, 64, 74, '700 62px "Arial Narrow", Arial'); yz('DERİNLİK', 142, 18, '700 17px Arial', 'left'); yz('m', 242, 18, '700 17px Arial', 'right'); yz(der, 192, 74, '700 ' + (der.length > 3 ? 50 : 62) + 'px "Arial Narrow", Arial');
+    yz('RÜZGÂR', 270, 18, '700 17px Arial', 'left'); yz(Math.abs(aci) + '°', 320, 56, '700 42px "Arial Narrow", Arial'); yz(rkn + ' kn', 320, 98, '700 30px "Arial Narrow", Arial'); g.fillStyle = '#11150f'; g.beginPath(); if (aci >= 0) { g.moveTo(374, 46); g.lineTo(374, 66); g.lineTo(362, 56); } else { g.moveTo(266, 46); g.lineTo(266, 66); g.lineTo(278, 56); } g.fill();
+    t.needsUpdate = true;
+  }
+  draw('0.0', '--', 0, '0'); return { tex: t, draw };
 }
 
 // Gösterge ekranı (direk üstü): hız / rüzgâr; her karede değil, değer değişince yeniden çizilir

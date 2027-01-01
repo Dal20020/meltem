@@ -13,6 +13,14 @@ async function fetchOk(name) {
   throw new Error('Doku indirilemedi (' + name + '). İnternet bağlantını kontrol edip yeniden aç.' + (err && err.message ? ' ' + String(err.message).slice(0, 60) : ''));
 }
 export const loadJSON = async (name) => (await fetchOk(name)).json();
+export const loadBin = async (name) => (await fetchOk(name)).arrayBuffer();
+// Görüntü dosyası → doğrudan ekran kartına giden doku (işlemcide kopyası tutulmaz). Üst satır v = 0'dır.
+export async function loadTexture(name, { srgb = false, aniso = 8, boy = 0 } = {}) {      // boy: küçültülecek kenar (nokta)
+  const blob = await (await fetchOk(name)).blob(); let src = null; try { src = await createImageBitmap(blob, Object.assign({ colorSpaceConversion: 'none', premultiplyAlpha: 'none' }, boy ? { resizeWidth: boy, resizeHeight: boy, resizeQuality: 'high' } : {})); } catch (e) { src = null; }
+  if (!src) { const url = URL.createObjectURL(blob); src = await new Promise((ok, no) => { const im = new Image(); im.onload = () => ok(im); im.onerror = () => no(new Error('Doku çözülemedi: ' + name)); im.src = url; }); setTimeout(() => URL.revokeObjectURL(url), 4000); }
+  const t = new THREE.Texture(src); t.flipY = false; t.premultiplyAlpha = false; t.colorSpace = srgb ? THREE.SRGBColorSpace : THREE.NoColorSpace; t.wrapS = t.wrapT = THREE.ClampToEdgeWrapping; t.minFilter = THREE.LinearMipmapLinearFilter; t.magFilter = THREE.LinearFilter; t.generateMipmaps = true; t.anisotropy = aniso; t.needsUpdate = true;
+  t.onUpdate = () => { t.onUpdate = null; if (src.close) src.close(); }; return t;
+}
 
 // Görüntüyü çöz → { w, h, d: RGBA baytları }
 export async function loadPixels(name) {

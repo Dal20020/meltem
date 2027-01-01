@@ -18,7 +18,7 @@ vec3 ton(vec3 c) {
 vec3 goruntu(vec3 c) { c = clamp(c, 0.0, 1.0); c = mix(c * 12.92, 1.055 * pow(c, vec3(0.41666)) - 0.055, step(0.0031308, c)); return mix(c, c * c * (3.0 - 2.0 * c), 0.28); }`;
 
 const LIT_FRAG = `precision highp sampler3D;\n` + RT_GLSL + /* glsl */`
-uniform sampler2D uScene, uDepth, uEnvTex; uniform sampler3D uNoise3D;
+uniform sampler2D uScene, uDepth, uHavaTex; uniform sampler3D uNoise3D;
 uniform mat4 uInvViewProjJ;
 uniform vec3 uCamPos, uKeyDir, uKeyColor, uSkyAmb, uFogWind, uBeamDir, uBeamCol;
 uniform vec4 uFog, uFog2, uBeam; uniform vec2 uFogOrg;
@@ -51,7 +51,7 @@ vec2 aoContact(vec2 uv, float dist) {
       float z = linZ(u), dz = -q.z - z; if (dz > 0.0015 * dist + 0.002 && dz < 0.10 * len + 0.004 * dist + 0.05) { cs = 0.0; break; }
     }
   }
-  return vec2(ao, cs);
+  return vec2(ao, mix(1.0, cs, smoothstep(0.03, 0.30, nl)));      // ışığı sıyıran yüzde kısa ışın komşu üçgene takılır: orada sönümlenir
 }
 
 vec2 equirectUV(vec3 d) { return vec2(atan(d.z, d.x) * 0.15915494 + 0.5, asin(clamp(d.y, -1.0, 1.0)) * 0.31830989 + 0.5); }
@@ -103,13 +103,13 @@ void main() {
   float tS = length(rd); rd /= tS;
   if (d >= 0.999999) tS = 60000.0;
   if (uAOOn > 0.5 && d < 0.999999 && tS < 2200.0 && (sc.a < 0.25 || sc.a > 0.75)) {
-    vec2 ac = aoContact(vUv, tS); float kl = dot(uKeyColor, vec3(0.2126, 0.7152, 0.0722)) * 0.3183, al = dot(uSkyAmb, vec3(0.2126, 0.7152, 0.0722)); ac.y = mix(1.0, ac.y, smoothstep(0.10, 0.75, kl / max(al, 1e-5))); float lm = dot(sc.rgb, vec3(0.2126, 0.7152, 0.0722)), lit = smoothstep(0.10, 0.34, lm / max(dot(uKeyColor, vec3(0.2126, 0.7152, 0.0722)) * 0.3183, 1e-5));      // güneş alan yerde kapanma az, gölgede çok
+    vec2 ac = aoContact(vUv, tS); if (abs(sc.a - 0.9) < 0.03) ac.y = 1.0; float kl = dot(uKeyColor, vec3(0.2126, 0.7152, 0.0722)) * 0.3183, al = dot(uSkyAmb, vec3(0.2126, 0.7152, 0.0722)); ac.y = mix(1.0, ac.y, smoothstep(0.10, 0.75, kl / max(al, 1e-5))); float lm = dot(sc.rgb, vec3(0.2126, 0.7152, 0.0722)), lit = smoothstep(0.10, 0.34, lm / max(dot(uKeyColor, vec3(0.2126, 0.7152, 0.0722)) * 0.3183, 1e-5));      // güneş alan yerde kapanma az, gölgede çok
     float fade = 1.0 - smoothstep(1200.0, 2200.0, tS); sc.rgb *= mix(1.0, ac.x, mix(0.92, 0.42, lit) * fade) * mix(1.0, mix(0.34, 1.0, ac.y), smoothstep(0.03, 0.14, lm / max(dot(uKeyColor, vec3(0.2126, 0.7152, 0.0722)) * 0.3183, 1e-5)) * (1.0 - uNight) * (1.0 - smoothstep(250.0, 420.0, tS)));
   }
 
   float cs = dot(rd, uKeyDir);
   vec3 src = uKeyColor * (0.62 * hg(cs, 0.74) + 0.38 * hg(cs, -0.1)) + uSkyAmb;
-  vec3 hazeSrc = texture(uEnvTex, equirectUV(normalize(vec3(rd.x, max(rd.y, 0.04), rd.z)))).rgb;      // pusun rengi bakılan yöndeki göğün rengidir (hep ufuktan okunsaydı güneşin üstünde sütun oluşurdu)
+  vec3 hazeSrc = texture(uHavaTex, equirectUV(normalize(vec3(rd.x, max(rd.y, 0.04), rd.z)))).rgb;      // pusun rengi bakılan yöndeki göğün rengidir (hep ufuktan okunsaydı güneşin üstünde sütun oluşurdu)
   float covAvg = 1.0 - uFog2.x * 0.5;
   vec3 ins = vec3(0.0); float T = 1.0;
   float tV = min(tS, 420.0);
@@ -299,7 +299,7 @@ export function createPost(renderer) {
   const mk = (frag, uniforms) => new THREE.ShaderMaterial({ uniforms, vertexShader: FS_VERT, fragmentShader: frag, depthTest: false, depthWrite: false });
 
   const litMat = mk(LIT_FRAG, { uScene: { value: null }, uDepth: { value: null }, uVP: { value: new THREE.Vector4() }, uKeyV: { value: new THREE.Vector3() }, uInTexel: { value: new THREE.Vector2() }, uAOOn: { value: 1 },
-    ...pick('uEnvTex', 'uNoise3D', 'uInvViewProjJ', 'uCamPos', 'uKeyDir', 'uKeyColor', 'uSkyAmb', 'uFogWind', 'uFogOrg', 'uBeamDir', 'uBeamCol', 'uFog', 'uFog2', 'uBeam', 'uTime', 'uVolSteps', 'uNight', 'uPLPos', 'uPLCol', ...RT_UNIS) });
+    ...pick('uHavaTex', 'uNoise3D', 'uInvViewProjJ', 'uCamPos', 'uKeyDir', 'uKeyColor', 'uSkyAmb', 'uFogWind', 'uFogOrg', 'uBeamDir', 'uBeamCol', 'uFog', 'uFog2', 'uBeam', 'uTime', 'uVolSteps', 'uNight', 'uPLPos', 'uPLCol', ...RT_UNIS) });
   uni('uEkran', null); uni('uEkranVP', new THREE.Matrix4()); uni('uEkranOn', 0);
   const taaMat = mk(TAA_FRAG, { uLit: { value: null }, uDepth: { value: null }, uHist: { value: null }, uJitter: { value: new THREE.Vector2() }, uLitTexel: { value: new THREE.Vector2() }, uOutTexel: { value: new THREE.Vector2() },
     uInvViewProjJ: U.uInvViewProjJ, uPrevViewProj: { value: prevVP }, uBoatReproj: { value: boatReproj }, uDigR: { value: [0, 1, 2, 3].map(() => new THREE.Matrix4()) }, uDigK: { value: [0, 1, 2, 3].map(() => new THREE.Vector2(1e6, 1e6)) }, uBlend: { value: 0.1 }, uReset: { value: 1 }, uPhoto: { value: 0 } });

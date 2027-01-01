@@ -116,6 +116,23 @@ function bumbaDonat(boom, model, geo) {
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setIndex(idx); g.computeVertexNormals(); boom.add(new THREE.Mesh(g, V ? M.alu : M.canta)); if (V) M.alu.side = THREE.DoubleSide; void geo;
 }
 
+// Bumba kesiti: dik elips, üstünde yelken yakasının girdiği kanal, altında palanga rayı. Çekme profil baştan sona aynı kesittedir; uçları dökme kapaklıdır.
+const kesit = (a) => { const c = Math.cos(a), s = Math.sin(a), e = 0.86; let x = 0.041 * Math.sign(c) * Math.pow(Math.abs(c), e), y = 0.062 * Math.sign(s) * Math.pow(Math.abs(s), e); const u = Math.abs(Math.atan2(Math.cos(a), Math.sin(a))); if (u < 0.30) y += 0.007 * (u > 0.10 ? 1 : -0.8); const v2 = Math.abs(Math.atan2(Math.cos(a), -Math.sin(a))); if (v2 < 0.22) y -= 0.005; return [x, y]; };
+function bumbaAg(L) {
+  const n = 44, P = [], I = [], z = [0, 0.004, L - 0.075, L - 0.072, L - 0.070, L - 0.022, L - 0.006, L, L], r = [0.97, 1, 1, 1.0, 1.045, 1.045, 1.0, 0.90, 0.0]; const ek = [0, 0.06, 0.12, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9]; const Z = [z[0], z[1], ...ek.slice(1).map((q) => q * (L - 0.08)), ...z.slice(2)], R = [r[0], r[1], ...ek.slice(1).map(() => 1), ...r.slice(2)];
+  for (let j = 0; j < Z.length; j++) for (let i = 0; i <= n; i++) { const [x, y] = kesit(i / n * Math.PI * 2); P.push(x * R[j], y * R[j], Z[j]); }
+  for (let j = 0; j + 1 < Z.length; j++) for (let i = 0; i < n; i++) { const a = j * (n + 1) + i, b = a + n + 1; I.push(a, a + 1, b, a + 1, b + 1, b); }
+  let g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(new Float32Array(P.length / 3 * 2), 2)); g.setIndex(I); g = kirik(g, 0.7); return g;
+}
+// uçtaki makara yuvaları: iki yarık içinde siyah makara
+function bumbaUcu(L) { const P = [], I = [], kutu = (x, y, w, h, z0, z1) => { const o = P.length / 3; for (const [a, b, c] of [[-1, -1, z0], [1, -1, z0], [1, 1, z0], [-1, 1, z0], [-1, -1, z1], [1, -1, z1], [1, 1, z1], [-1, 1, z1]]) P.push(x + a * w, y + b * h, c); for (const q of [[4, 5, 6, 7], [1, 0, 3, 2], [0, 4, 7, 3], [5, 1, 2, 6], [3, 7, 6, 2], [0, 1, 5, 4]]) I.push(o + q[0], o + q[1], o + q[2], o + q[0], o + q[2], o + q[3]); }; for (const x of [-0.016, 0.016]) kutu(x, 0, 0.0075, 0.040, L - 0.03, L + 0.0015); let g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(new Float32Array(P.length / 3 * 2), 2)); g.setIndex(I); g = g.toNonIndexed(); g.computeVertexNormals(); return g; }
+// keskin kenarlarda dikleri ayırır, düz yüzeyde yumuşatır (açı eşiği rad)
+function kirik(g, esik) {
+  const q = g.toNonIndexed(), p = q.attributes.position, n = p.count, F = [], N = new Float32Array(n * 3), M = new Map(), a = new THREE.Vector3(), b = new THREE.Vector3(), c = new THREE.Vector3(); for (let i = 0; i < n; i += 3) { a.fromBufferAttribute(p, i); b.fromBufferAttribute(p, i + 1).sub(a); c.fromBufferAttribute(p, i + 2).sub(a); F.push(b.clone().cross(c)); }
+  for (let i = 0; i < n; i++) { const k = `${Math.round(p.getX(i) * 5e4)},${Math.round(p.getY(i) * 5e4)},${Math.round(p.getZ(i) * 5e4)}`; (M.get(k) || M.set(k, []).get(k)).push(i / 3 | 0); }
+  const ce = Math.cos(esik); for (let i = 0; i < n; i++) { const k = `${Math.round(p.getX(i) * 5e4)},${Math.round(p.getY(i) * 5e4)},${Math.round(p.getZ(i) * 5e4)}`, f = F[i / 3 | 0], l = f.length() || 1; a.set(0, 0, 0); for (const j of M.get(k)) { const h = F[j]; if (h.dot(f) >= ce * l * h.length()) a.add(h); } a.normalize(); N[i * 3] = a.x; N[i * 3 + 1] = a.y; N[i * 3 + 2] = a.z; } q.setAttribute('normal', new THREE.BufferAttribute(N, 3)); return q;
+}
+
 export function createRig(model, scene) {
   const { root, M, geo } = model, [kx, ky, kz] = model.k;
   LUFF = sub(RIG.mainHead, RIG.mainTack); JLUFF = sub(RIG.jibHead, RIG.jibTack);
@@ -123,7 +140,7 @@ export function createRig(model, scene) {
     jib: 0, jtwist: 0.2, jside: 1, jcamber: 0, jdepth: 0.13, jluff: 0, out: 0 };
   // --- bumba ---
   const boom = new THREE.Group(); boom.position.set(...RIG.goose); boom.rotation.order = 'YXZ'; root.add(boom);
-  const bm = new THREE.Mesh(new THREE.CylinderGeometry(0.047, 0.055, RIG.boomLen, 10), M.alu); bm.rotation.x = Math.PI / 2; bm.position.z = RIG.boomLen / 2; bm.scale.set(0.8, 1, 1.15); boom.add(bm); bm.material = M.direk || M.alu;
+  const bm = new THREE.Mesh(bumbaAg(RIG.boomLen), M.direk || M.alu); boom.add(bm); { const k = new THREE.Mesh(bumbaUcu(RIG.boomLen), M.black); boom.add(k); }
   bumbaDonat(boom, model, geo);
   const bagGeo = new THREE.CylinderGeometry(1, 1, 1, 12, 14);
   { const p = bagGeo.attributes.position; for (let i = 0; i < p.count; i++) { const y = p.getY(i), k = 1 + 0.16 * Math.sin(y * 31 + p.getX(i) * 3) + 0.1 * Math.sin(y * 57); p.setX(i, p.getX(i) * k); p.setZ(i, p.getZ(i) * k); } bagGeo.computeVertexNormals(); }

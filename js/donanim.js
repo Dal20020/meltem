@@ -88,6 +88,22 @@ export function takim(c) {
       const x1 = hw * 0.90, x0 = hw * 0.80, sA = P.kb[0][0] + 0.0012, sB = P.kb[1][0] - 0.0008; T.levha(kapi, sA, sB, -x0, x0, 0.012); for (const sg of [1, -1]) T.levha(mat === M.wood ? M.wood : M.black, sA, sB, sg > 0 ? x0 : -x1, sg > 0 ? x1 : -x0, 0.018, 1);
       if (kapi === M.wood) for (const k of [0.36, 0.68]) T.levha(M.black, lerp(sA, sB, k) - 0.00025, lerp(sA, sB, k) + 0.00025, -x0, x0, 0.0135, 2); return y;
     },
+    // kamaranın havuzluğa bakan duvarı: sancakta göstergeler (n adet), iskelede motor panosu ve hava ızgarası, altta hoparlör. w: kapının eni (gerçek m)
+    pano({ w = 0.62, n = 3, motor = true, cer = M.black } = {}) {
+      const P = PLAN, sA = P.kb[0][0] + 0.0012, sB = P.kb[1][0] - 0.0008, xo = rx(w / 2 + 0.16), boyD = Math.hypot((deckY(sB, xo) - deckY(sA, xo)) * ky, (zOfS(sB) - zOfS(sA)) * kz), ic = w / 2 + 0.085, dis = featureAt(lerp(sA, sB, 0.6)).hw * kx - 0.075, yer = dis - ic; T.panoBoy = [boyD, yer];
+      if (boyD < 0.15 || yer < 0.11) return;
+      // duvarda parça: x (gerçek m, + sancak), f: duvarın boyunda yeri (0 dip, 1 dam), off: duvardan çıkıntı; r: harita dikdörtgeni
+      const koy = (x, f, off, en, boy, kal, mat, r) => {
+        const sm = lerp(sA, sB, f), mx = rx(x), e = 7e-4; let uy = (deckY(sm + e, mx) - deckY(sm - e, mx)) * ky, uz = (zOfS(sm + e) - zOfS(sm - e)) * kz; const l = Math.hypot(uy, uz); uy /= l; uz /= l; const ny = -uz, nz = uy, g = r ? new THREE.PlaneGeometry(1, 1) : new THREE.BoxGeometry(1, 1, 1);
+        if (r) { const q = g.attributes.uv; for (let i = 0; i < 4; i++) q.setXY(i, lerp(r[0], r[2], q.getX(i)), lerp(1 - r[3], 1 - r[1], q.getY(i))); }
+        g.applyMatrix4(new THREE.Matrix4().set(en / kx, 0, 0, mx, 0, uy * boy / ky, ny * kal / ky, deckY(sm, mx) + ry(ny * off), 0, uz * boy / kz, nz * kal / kz, zOfS(sm) + rz(nz * off), 0, 0, 0, 1)); return T.ekle(g, mat);
+      };
+      const k = Math.min(1, boyD / 0.27), g = 0.112 * k, ar = 0.130 * k, say = Math.min(n, Math.max(1, Math.floor((yer + 0.02) / ar))), f0 = clamp(1 - (g * 0.5 + 0.045) / boyD, 0.45, 0.72);
+      for (let i = 0; i < say; i++) { const x = ic + g / 2 + i * ar; koy(x, f0, 0.011, g, g, 0.022, cer); koy(x, f0, 0.0226, g * 0.84, g * 0.84, 1, M.pano, [i * 0.25 + 0.01, 0.01, i * 0.25 + 0.24, 0.49]); }
+      if (motor && yer > 0.16) { const e = Math.min(0.155 * k, yer); koy(-(ic + e / 2), f0, 0.006, e, e, 0.012, M.black); koy(-(ic + e / 2), f0, 0.0126, e * 0.96, e * 0.96, 1, M.pano, [0.75, 0, 1, 0.5]); if (yer > e + 0.26) koy(-(ic + e + 0.05 + 0.115 * k), f0, 0.004, 0.23 * k, 0.115 * k, 1, M.pano, [0, 0.5, 0.5, 1]); }
+      else if (yer > 0.2) koy(-(ic + 0.12 * k), f0, 0.004, 0.23 * k, 0.115 * k, 1, M.pano, [0, 0.5, 0.5, 1]);
+      if (boyD > 0.40 && yer > 0.24) for (const sg of [1, -1]) koy(sg * (ic + yer * 0.55), clamp(0.10 / boyD + 0.10, 0.18, 0.36), 0.004, 0.17, 0.17, 1, M.pano, [0.5, 0.5, 0.75, 1]);
+    },
     // dümen simidi. tip: celik | karbon | ahsap; R gerçek yarıçap
     simit(x, z, R, tip = 'celik', kaide = 'sutun') {
       const s = sOfZ(z), sole = deckY(s, 0) + 0.0, hub = sole + ry(Math.max(0.86, R + 0.20)), mr = tip === 'karbon' ? M.black : M.steel; const zk = z - rz(0.10);
@@ -177,7 +193,7 @@ export const DONAT = {
   b65(T, c) {
     const { M } = c, { N, rx, ry, rz } = T;
     for (const [a, b] of [[0.425, 0.475], [0.505, 0.555], [0.60, 0.645]]) T.duvar(M.glass, a, b, 0.36, 0.72, { us: 5, cerceve: M.wood, r: 0.010 });
-    T.giris({ w: 0.60, surgu: false, mat: M.wood, kapi: M.wood }); T.tutamak(0.42, 0.70, (s) => Math.min(featureAt(s).hw - 0.14, 0.86), M.wood, 6); T.tutamak(0.420, 0.530, 0.30, M.wood, 3);
+    T.giris({ w: 0.60, surgu: false, mat: M.wood, kapi: M.wood }); T.pano({ w: 0.60, n: 1, motor: false }); T.tutamak(0.42, 0.70, (s) => Math.min(featureAt(s).hw - 0.14, 0.86), M.wood, 6); T.tutamak(0.420, 0.530, 0.30, M.wood, 3);
     T.kaporta(0.745, 0, 0.46, 0.46, 'ahsap'); T.gunes(0.470, 0.533, -0.16, 0.16);
     for (const sg of [1, -1]) { const L = []; for (let i = 0; i <= 12; i++) { const s = lerp(0.384, 0.80, i / 12); L.push([sg * (featureAt(s).hw + 0.045), sheerY(s) + 0.10 + 0.0 * i, zOfS(s)]); } void L; }
     const zt = zK(0, sheerY(0)) + rz(0.02); T.motor([rx(0.62), sheerY(0) - ry(0.02), zt]);
@@ -189,7 +205,7 @@ export const DONAT = {
   b76(T, c) {
     const { M, RIG } = c, { N, rx, ry } = T;
     for (const [a, b] of [[0.44, 0.515], [0.535, 0.60]]) T.duvar(M.glass, a, b, 0.42, 0.74, { cerceve: M.black });
-    T.giris({ w: 0.62, l: 0.66, cam: true }); T.kaporta(0.80, 0, 0.5, 0.5); T.tutamak(0.435, 0.60, (s) => featureAt(s).hw - 0.105);
+    T.giris({ w: 0.62, l: 0.66, cam: true }); T.pano({ w: 0.62, n: 2 }); T.kaporta(0.80, 0, 0.5, 0.5); T.tutamak(0.435, 0.60, (s) => featureAt(s).hw - 0.105);
     T.kure([0.42, deckY(0.39, 0.42) + 0.30, zOfS(0.403) + 0.03], [0.06, 0.06, 0.045], M.black); void N; void rx; void ry; void RIG;
   },
   // POYRAZ: maun kamara yanları, pirinç lumbozlar, kelebek ışıklık, kıvrımlı kolçaklar
@@ -199,7 +215,7 @@ export const DONAT = {
     for (const s of [0.425, 0.482, 0.539, 0.630, 0.685]) T.lumboz(s, 0.52, 0.115, 0.070, M.bronz);
     // kıç kademesinin yan camları
     for (const sg of [1, -1]) { const u = PLAN.ust, z0 = zOfS(u.s[0] + 0.012), z1 = zOfS(u.s[1] - 0.014), x = sg * (u.w + 0.013), y = deckY(0.42, 0.55) - 0.012; void z0; void z1; void x; void y; }
-    T.levha(M.wood, K[0][0] + 0.001, K[1][0] - 0.0008, -featureAt(0.374).hw * 0.98, featureAt(0.374).hw * 0.98, 0.006, 8); T.giris({ w: 0.58, l: 0.62, mat: M.wood, kapi: M.wood });
+    T.levha(M.wood, K[0][0] + 0.001, K[1][0] - 0.0008, -featureAt(0.374).hw * 0.98, featureAt(0.374).hw * 0.98, 0.006, 8); T.giris({ w: 0.58, l: 0.62, mat: M.wood, kapi: M.wood }); T.pano({ w: 0.58, n: 3, cer: M.bronz });
     T.isiklik(0.515, 0.62, 0.62); T.kaporta(0.665, 0, 0.52, 0.52, 'ahsap'); T.tutamak(0.48, 0.71, (s) => featureAt(s).hw - 0.10, M.wood, 7); for (const sg of [1, -1]) T.davlumbaz(0.612, sg * 0.34, 1, M.bronz);
     // kolçak: havuzluğu çepeçevre saran bükme maun tahta
     { const L = []; const a = 0.350, b = PLAN.ck[0] + 0.012; for (let i = 0; i <= 14; i++) { const s = lerp(a, b, i / 14); L.push([featureAt(s).hw + 0.045, sheerY(s) + 0.035, zOfS(s)]); } const e = L[L.length - 1], n = 8, R = L.slice(); for (let i = 1; i < n; i++) { const t = i / n * Math.PI / 2; R.push([e[0] * Math.pow(Math.cos(t), 0.55), e[1], e[2] + 0.10 * Math.sin(t)]); } const S = R.slice().reverse().map((p) => [-p[0], p[1], p[2]]); T.tahta([...R, ...S], 0.155, 0.024, M.wood); }
@@ -214,7 +230,7 @@ export const DONAT = {
     const { M } = c, { N, rx, ry, rz } = T;
     T.duvar(M.glass, 0.420, 0.700, (t) => 0.34 + 0.10 * t, (t) => 0.80 - 0.16 * t, { us: 7, n: 40, egik: 0.012, off: 0.007 }); T.duvar(M.glass, 0.715, 0.765, 0.30, 0.66, { us: 4 });
     T.levha(M.glass, 0.608, 0.652, (s) => -featureAt(s).hw * 0.62, (s) => featureAt(s).hw * 0.62, 0.008, 8);      // ön cam
-    T.giris({ w: 0.66, l: 0.60, cam: true, kapi: M.glass }); for (const sg of [1, -1]) T.kaporta(0.50, sg * 0.36, 0.42, 0.42); T.kaporta(0.700, 0, 0.42, 0.34); T.kaporta(0.848, 0, 0.58, 0.58);
+    T.giris({ w: 0.66, l: 0.60, cam: true, kapi: M.glass }); T.pano({ w: 0.66 }); for (const sg of [1, -1]) T.kaporta(0.50, sg * 0.36, 0.42, 0.42); T.kaporta(0.700, 0, 0.42, 0.34); T.kaporta(0.848, 0, 0.58, 0.58);
     T.tutamak(0.445, 0.700, (s) => featureAt(s).hw - 0.13, M.steel, 5); T.koruk({ on: 0.470, arka: 0.352, w0: 0.60, w1: 0.72, h: 0.58 }); T.tente(0.125, 0.98, 1.25, 0.70);
     T.simit(0, 2.78, 0.46, 'celik', 'konsol'); T.masa(1.62, 1.05); T.minder(0.150, 0.368, PLAN.ic + 0.03, 0.665);
     // kıçta iki dümenci oturağı, ortada açılır geçit
@@ -225,7 +241,7 @@ export const DONAT = {
   b104(T, c) {
     const { M } = c, { N, rx, ry, rz } = T;
     T.duvar(M.glass, 0.428, 0.742, (t) => 0.36 + 0.12 * t, (t) => 0.76 - 0.14 * t, { us: 9, n: 46, egik: 0.016, off: 0.007 });
-    T.giris({ w: 0.60, l: 0.62, mat: M.gel, cam: true, kapi: M.glass }); for (const sg of [1, -1]) T.kaporta(0.508, sg * 0.30, 0.40, 0.40, 'gomme'); T.kaporta(0.655, 0, 0.46, 0.46, 'gomme'); T.kaporta(0.852, 0, 0.56, 0.56, 'gomme');
+    T.giris({ w: 0.60, l: 0.62, mat: M.gel, cam: true, kapi: M.glass }); T.pano({ w: 0.60 }); for (const sg of [1, -1]) T.kaporta(0.508, sg * 0.30, 0.40, 0.40, 'gomme'); T.kaporta(0.655, 0, 0.46, 0.46, 'gomme'); T.kaporta(0.852, 0, 0.56, 0.56, 'gomme');
     for (const x of [0.46, -0.46]) T.simit(x, 2.52, 0.48, 'karbon', 'ince'); T.tutamak(0.435, 0.545, (s) => featureAt(s).hw - 0.05, M.black, 3);
     for (const sg of [1, -1]) { for (const z of [2.86, 3.02]) T.cubuk([sg * 0.20, deckY(sOfZ(z), 0) + ry(0.05), z], [sg * 0.70, deckY(sOfZ(z), 0) + ry(0.05), z], ry(0.018), M.wood, c.geo.box); }      // dümencinin ayak çıtaları
     { const y = deckY(0.30, 0); T.kutu([0, y + ry(0.20), zOfS(0.315)], [0.16, 0.40, 0.95], M.gel); T.kutu([0, y + ry(0.415), zOfS(0.315)], [0.20, 0.03, 1.0], M.wood); T.cubuk([-rx(0.12), y + ry(0.50), zOfS(0.315) - rz(0.42)], [-rx(0.12), y + ry(0.50), zOfS(0.315) + rz(0.42)], rx(0.013)); }      // alçak orta ayaklık
@@ -236,7 +252,7 @@ export const DONAT = {
     const { M, RIG } = c, { N, rx, ry, rz } = T;
     for (const [a, b] of [[0.408, 0.482], [0.488, 0.556], [0.562, 0.622]]) T.duvar(M.glass, a, b, 0.32, 0.88, { us: 10, n: 18, off: 0.008 }); T.duvar(M.black, 0.402, 0.630, 0.27, 0.93, { us: 12, n: 40, off: 0.004 });
     for (const [a, b] of [[-0.96, -0.36], [-0.32, 0.32], [0.36, 0.96]]) T.levha(M.glass, 0.624, 0.668, (s) => featureAt(s).hw * a * 0.94, (s) => featureAt(s).hw * b * 0.94, 0.010, 6);      // ön camlar
-    for (const s of [0.712, 0.752]) T.lumboz(s, 0.55, 0.15, 0.065, M.steel); T.giris({ w: 0.64, l: 0.56, mat: M.gel, kapi: M.wood });
+    for (const s of [0.712, 0.752]) T.lumboz(s, 0.55, 0.15, 0.065, M.steel); T.giris({ w: 0.64, l: 0.56, mat: M.gel, kapi: M.wood }); T.pano({ w: 0.64 });
     for (const sg of [1, -1]) T.kaporta(0.505, sg * 0.40, 0.44, 0.44); T.kaporta(0.735, 0, 0.44, 0.44); T.kaporta(0.862, 0, 0.60, 0.60); T.tutamak(0.42, 0.60, (s) => featureAt(s).hw - 0.10, M.steel, 5);
     T.koruk({ on: 0.446, arka: 0.350, w0: 0.58, w1: 0.70, h: 0.52 }); T.simit(0, 2.24, 0.50, 'celik', 'sutun'); T.masa(1.38, 1.0); T.minder(0.200, 0.360, PLAN.ic + 0.03, 0.555);
     { const y = deckY(0.13, 0); T.kutu([0, y + ry(0.24), zOfS(0.122)], [0.70, 0.44, 0.26], M.gel); T.kutu([0, y + ry(0.485), zOfS(0.122)], [0.74, 0.045, 0.30], M.wood); }      // dümenci oturağı
@@ -250,7 +266,7 @@ export const DONAT = {
   b125(T, c) {
     const { M, RIG } = c, { N, rx, ry, rz } = T, K = PLAN.kb;
     for (const s of [0.398, 0.443, 0.490, 0.600, 0.650, 0.700]) T.lumboz(s, 0.55, 0.125, 0.075, M.bronz, 0.015); T.duvar(M.wood, K[1][0] + 0.001, K[2][0] - 0.001, 0.90, 0.985, { us: 0, off: 0.010, n: 36, m: 2 }); T.duvar(M.wood, K[1][0] + 0.001, K[2][0] - 0.001, 0.02, 0.07, { us: 0, off: 0.010, n: 36, m: 2 });
-    T.giris({ w: 0.62, l: 0.60, mat: M.wood, kapi: M.wood }); T.isiklik(0.505, 0.66, 0.70, 0.22); T.kaporta(0.845, 0, 0.60, 0.60, 'ahsap'); T.tutamak(0.475, 0.745, (s) => featureAt(s).hw - 0.10, M.wood, 8);
+    T.giris({ w: 0.62, l: 0.60, mat: M.wood, kapi: M.wood }); T.pano({ w: 0.62, cer: M.bronz }); T.isiklik(0.505, 0.66, 0.70, 0.22); T.kaporta(0.845, 0, 0.60, 0.60, 'ahsap'); T.tutamak(0.475, 0.745, (s) => featureAt(s).hw - 0.10, M.wood, 8);
     for (const sg of [1, -1]) { T.davlumbaz(0.590, sg * 0.40, 1, M.bronz); T.davlumbaz(0.470, sg * 0.46, -1, M.bronz); } T.simit(0, 2.14, 0.44, 'ahsap', 'kutu'); T.minder(0.180, 0.318, PLAN.ic + 0.03, 0.44);
     // damda ters bağlı ahşap bot
     { const L = 2.35, W = 1.12, sA = 0.690, z = zOfS(sA), y0 = deckY(sA, 0.1) + ry(0.02), nU = 12, nV = 16, pos = [], idx = [], ps = []; for (let i = 0; i <= nV; i++) for (let j = 0; j <= nU; j++) { const v = i / nV, a = (j / nU * 2 - 1) * Math.PI / 2, w = W / 2 * Math.pow(Math.sin(Math.PI * (0.17 + 0.83 * v) * 0.999), 0.62) * (v > 0.98 ? 0.35 : 1), h = 0.40 * (0.86 + 0.14 * Math.sin(Math.PI * v)); pos.push(rx(w) * Math.sin(a), y0 + ry(h) * Math.pow(Math.cos(a), 0.62), z + rz(L / 2 - L * v)); }
@@ -267,7 +283,7 @@ export const DONAT = {
   b137(T, c) {
     const { M, RIG } = c, { N, rx, ry, rz } = T, B = c.geo.box;
     for (const [a, b] of [[0.418, 0.470], [0.482, 0.534], [0.596, 0.640]]) T.duvar(M.glass, a, b, 0.36, 0.74, { us: 6, cerceve: M.black, r: 0.007 }); for (const s of [0.40, 0.435, 0.47, 0.505, 0.54, 0.60, 0.65, 0.69]) void s;
-    T.giris({ w: 0.66, l: 0.52, mat: M.alu, kapi: M.glass }); for (const sg of [1, -1]) T.kaporta(0.512, sg * 0.34, 0.42, 0.42); T.kaporta(0.655, 0, 0.50, 0.50); T.kaporta(0.850, 0, 0.62, 0.62); T.tutamak(0.47, 0.70, (s) => featureAt(s).hw - 0.09, M.steel, 6);
+    T.giris({ w: 0.66, l: 0.52, mat: M.alu, kapi: M.glass }); T.pano({ w: 0.66 }); for (const sg of [1, -1]) T.kaporta(0.512, sg * 0.34, 0.42, 0.42); T.kaporta(0.655, 0, 0.50, 0.50); T.kaporta(0.850, 0, 0.62, 0.62); T.tutamak(0.47, 0.70, (s) => featureAt(s).hw - 0.09, M.steel, 6);
     // sabit siper: alüminyum direkler, düz camlar, tavan
     { const sF = 0.452, sT = 0.432, sA = 0.352, w0 = 0.60, w1 = 0.545, wA = 0.70, y0 = deckY(sF, w0 * 0.8), yT = deckY(0.42, 0) + ry(0.80), yA = deckY(sA, featureAt(sA).hw + 0.08), zF = zOfS(sF), zT = zOfS(sT), zA = zOfS(sA), kx3 = [-w0, -w0 * 0.40, w0 * 0.40, w0], kt = [-w1, -w1 * 0.40, w1 * 0.40, w1], q = rx(0.024);
       const cam = (a, b, d, e) => { T.ag([...a, ...b, ...d, ...e], [0, 1, 2, 0, 2, 3], M.saydam); };
@@ -290,7 +306,7 @@ export const DONAT = {
   // BORA: tertemiz düz güverte. Gömme camlar, ince konsollarda büyük karbon simitler, iki masa, arka güvertede garaj kapağı
   b152(T, c) {
     const { M } = c, { N, rx, ry, rz } = T;
-    T.duvar(M.glass, 0.420, 0.770, (t) => 0.34 + 0.16 * t, (t) => 0.80 - 0.12 * t, { us: 14, n: 50, egik: 0.020, off: 0.006 }); T.giris({ w: 0.70, l: 0.85, mat: M.black, kapi: M.glass });
+    T.duvar(M.glass, 0.420, 0.770, (t) => 0.34 + 0.16 * t, (t) => 0.80 - 0.12 * t, { us: 14, n: 50, egik: 0.020, off: 0.006 }); T.giris({ w: 0.70, l: 0.85, mat: M.black, kapi: M.glass }); T.pano({ w: 0.70 });
     for (const [s, x, w, l] of [[0.500, 0.30, 0.50, 0.50], [0.500, -0.30, 0.50, 0.50], [0.640, 0.20, 0.44, 0.44], [0.640, -0.20, 0.44, 0.44], [0.735, 0, 0.44, 0.44], [0.868, 0, 0.64, 0.64], [0.800, 0.32, 0.30, 0.30], [0.800, -0.32, 0.30, 0.30]]) T.kaporta(s, x, w, l, 'gomme');
     for (const x of [0.50, -0.50]) T.simit(x, 2.36, 0.56, 'karbon', 'ince'); for (const sg of [1, -1]) { const y = deckY(0.29, 0), z = zOfS(0.292); void y; void z; for (const zz of [2.66, 2.80]) T.cubuk([sg * 0.24, deckY(sOfZ(zz), 0) + ry(0.05), zz], [sg * 0.72, deckY(sOfZ(zz), 0) + ry(0.05), zz], ry(0.018), M.wood, c.geo.box); }
     T.masa(zOfS(0.292), 1.35, M.wood, 0.30); T.minder(0.232, 0.346, PLAN.ic + 0.03, 0.665); { const p = N(0.215, 0, 0); const m = T.ekle(c.vincGeo, M.black); m.position.set(0, p[1] + ry(0.28), p[2]); m.scale.set(1.5 / c.kx, 1.5 / c.ky, 1.5 / c.kz); T.kutu([0, p[1] + ry(0.14), p[2]], [0.30, 0.28, 0.30], M.gel); }      // orta ıskota vinci

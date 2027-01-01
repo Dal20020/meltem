@@ -9,9 +9,12 @@ zemin_*.webp               Katman 0: Rock023, ambientCG (CC0 1.0), https://ambie
 yapi_*.webp                Katman 0 (kiremit) ve 1 (moloz taş duvar): bu depo için Blender'da üretildi (tools/assets/tiles.py, pack.py).
                            Katman 2: white_plaster_02 ve clay_plaster (normal), Poly Haven (CC0 1.0), https://polyhaven.com/a/white_plaster_02, https://polyhaven.com/a/clay_plaster
                            Katman 3: marble_01, Poly Haven (CC0 1.0), https://polyhaven.com/a/marble_01
-insan.json                 Mürettebatın gövdeleri: MakeHuman temel ağı, biçim hedefleri ve kemik ağırlıkları (CC0 1.0, MakeHuman Community),
-                           https://github.com/makehumancommunity/makehuman (LICENSE.md, C bölümü). Giysi, şapka, gözlük, yaka ve can yeleği
-                           bu depo için üretildi (tools/assets/insan.py). MakeHuman'ın program kodu kullanılmadı.
+ekip.bin, ekip_*.webp,     Mürettebat ve rıhtımdaki insanlar: MakeHuman gövdesi, biçim hedefleri, deri, giysi, saç, kaş, göz ve ayakkabıları
+halk.bin                   (CC0 1.0; Data Collection AB, Joel Palmius, Jonas Hauquier, Eylül 2020 bildirimi), npm ara3d-data 1.4.0 paketindeki
+                           dönüştürülmüş kopyadan ve https://github.com/makehumancommunity/makehuman deposundan (LICENSE.md, C bölümü). Değiştirilenler:
+                           beden biçimi, giysi renkleri, kısaltılan şort, üçgen sayısı, doku yerleşimi; giysilerdeki yazı ve işaretler çıkarıldı.
+                           Şapka, bere, gözlük camı, can yeleği, sakal, yanık ten bu depo için üretildi (tools/assets/ekip/). MakeHuman'ın program kodu kullanılmadı.
+bulut3d.webp               Bu depo için üretildi (tools/assets/bulut.py).
 kasaba.json                Bu depo için üretilen kasaba planı (tools/geo/kasaba.js); gerçek sokak haritası içermez.
 
 CC0 1.0: https://creativecommons.org/publicdomain/zero/1.0/

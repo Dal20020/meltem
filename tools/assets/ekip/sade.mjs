@@ -1,0 +1,4 @@
+// üçgen azaltma: node sade.mjs giriş.bin çıkış.bin  (başlık: köşe, üçgen, hedef üçgen, öz sayısı; konum, öznitelik (uv, dik), üçgen)
+import fs from 'node:fs'; import { MeshoptSimplifier } from 'meshoptimizer'; await MeshoptSimplifier.ready;
+const b = fs.readFileSync(process.argv[2]), u = new Uint32Array(b.buffer, b.byteOffset, 4), [n, t, h, k] = u; let o = b.byteOffset + 16; const P = new Float32Array(b.buffer, o, n * 3); o += n * 12; const A = new Float32Array(b.buffer, o, n * k); o += n * k * 4; const I = new Uint32Array(b.buffer, o, t * 3); o += t * 12; const K = new Uint8Array(b.buffer, o, n);
+const w = k === 5 ? [1.2, 1.2, 0.35, 0.35, 0.35] : [0.35, 0.35, 0.35]; const [r, e] = MeshoptSimplifier.simplifyWithAttributes(I, P, 3, A, k, w, K, h * 3, 0.03, []); fs.writeFileSync(process.argv[3], Buffer.from(r.buffer, r.byteOffset, r.byteLength)); console.log(n, t, '→', r.length / 3, 'hata', e.toFixed(4));

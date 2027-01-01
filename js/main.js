@@ -9,6 +9,8 @@ import { initPostUniforms, createPost } from './post.js';
 import { createBoatModel, RIG } from './boatmodel.js';
 import { createRig } from './rig.js';
 import { loadCrew } from './murettebat.js';
+import { createGolge } from './golge.js';
+import { createBulut, bulutHacmi } from './bulut.js';
 import { createWorld, WORLD } from './world.js';
 import { loadTekneler } from './yelkenliler.js';
 import { createGeo, fmtLatLon } from './geo.js';
@@ -16,7 +18,7 @@ import { createTerrain } from './terrain.js';
 import { createRelief, initReliefUniforms, makeRelief } from './relief.js';
 import { loadPixels, loadJSON, arrayTexture, atlasTextures } from './assets.js';
 import { createTowns } from './town.js';
-import { createStreet } from './sokak.js';
+import { createStreet, loadHalk } from './sokak.js';
 import { createFlora, initFloraUniforms } from './flora.js';
 import { createShore } from './kiyi.js';
 import { createLandmarks } from './landmarks.js';
@@ -87,14 +89,14 @@ async function boot(saved) {
   await step('Dokular üretiliyor…');
   const noise = TX.makeNoiseTex(); U.uNoiseTex.value = noise;
   const noiseR = (() => { const d = noise.image.data, a = new Float32Array(256 * 256); for (let i = 0; i < a.length; i++) a[i] = d[i * 4] / 255; return a; })();
-  U.uNoise3D.value = TX.makeNoise3D(); U.uBulut3D.value = TX.makeCloud3D();
+  U.uNoise3D.value = TX.makeNoise3D();
   const gust = TX.makeGustField(); U.uGustTex.value = gust.tex;
   U.uFoamTex.value = TX.makeFoamTex();
 
   await step('Doğa dokuları yükleniyor…');
   initReliefUniforms(); initGemiUniforms(); initFloraUniforms(); uni('uZemA', null); uni('uZemN', null); uni('uYapA', null); uni('uYapN', null); uni('uYolTex', null);
-  const files = await Promise.all([loadPixels('zemin_a.webp'), loadPixels('zemin_h.webp'), loadPixels('zemin_n.webp'), loadPixels('bitki_a.webp'), loadPixels('bitki_b.webp'), loadPixels('bitki_c.webp'), loadJSON('bitki.json'), loadJSON('kaya.json'), loadPixels('yapi_a.webp'), loadPixels('yapi_n.webp'), loadJSON('kasaba.json')]);
-  U.uZemA.value = arrayTexture(files[0], 7, { srgb: true, alpha: files[1] }); U.uZemN.value = arrayTexture(files[2], 7, { aniso: 4 }); U.uYapA.value = arrayTexture(files[8], 4, { srgb: true }); U.uYapN.value = arrayTexture(files[9], 4, { aniso: 4 });
+  const files = await Promise.all([loadPixels('zemin_a.webp'), loadPixels('zemin_h.webp'), loadPixels('zemin_n.webp'), loadPixels('bitki_a.webp'), loadPixels('bitki_b.webp'), loadPixels('bitki_c.webp'), loadJSON('bitki.json'), loadJSON('kaya.json'), loadPixels('yapi_a.webp'), loadPixels('yapi_n.webp'), loadJSON('kasaba.json'), loadPixels('bulut3d.webp')]);
+  bulutHacmi(files[11]); U.uZemA.value = arrayTexture(files[0], 7, { srgb: true, alpha: files[1] }); U.uZemN.value = arrayTexture(files[2], 7, { aniso: 4 }); U.uYapA.value = arrayTexture(files[8], 4, { srgb: true }); U.uYapN.value = arrayTexture(files[9], 4, { aniso: 4 });
   await step('Harita kuruluyor…');
   const geo = createGeo(); G.geo = geo;
   { const rel = makeRelief(geo); geo.height = (x, z) => rel(x, z)[0]; geo.shore = (x, z) => { const r = rel(x, z)[1]; return r > 125 ? Math.min(r, geo.kayalik.uzaklik(x, z)) : r; }; geo.tehlike = (x, z) => Math.min(geo.sd(x, z), geo.kayalik.uzaklik(x, z)); geo.depth = (x, z) => Math.max(0, -rel(x, z)[0]); geo.relief = rel; }
@@ -103,7 +105,7 @@ async function boot(saved) {
   const scene = new THREE.Scene();
   const camera = new THREE.PerspectiveCamera(60, 1, 0.3, 90000);
   const waves = createWaves({ sync: G.manualLoop || /[?&]sync\b/.test(location.search) });      // elle kare ilerleten sınamalarda dalga hesabı eşzamanlı (belirlenimli)
-  const sky = createSky(renderer); scene.add(sky.mesh); U.uEnvTex.value = sky.envRT.texture;
+  const sky = createSky(renderer), bulut = createBulut(renderer), bulutKay = { x: 0, y: 0, t: -1 }; scene.add(sky.mesh); U.uEnvTex.value = sky.envRT.texture;
   const water = createWater(renderer); scene.add(water.mesh);
   const terrain = createTerrain(geo); scene.add(terrain.mesh);
   const towns = createTowns(geo, scene, renderer, files[10]), flora = createFlora(geo, scene, files[6], atlasTextures(files[3], files[4], files[5]), towns), shore = createShore(geo, scene, files[7]); towns.flora = flora; towns.sokak = createStreet(geo, scene, towns.plan, await tekneSoz); files.length = 0;
@@ -116,7 +118,7 @@ async function boot(saved) {
   // tekne: seçilen tekneye göre kurulur; tekne değişince model ve arma yeniden kurulur (applyBoat)
   let BD = derive(boatById('b76'));
   let model = createBoatModel(renderer, BD); scene.add(model.root);
-  let rig = createRig(model, scene), ekip = null; const ekipSoz = loadCrew().catch((e) => { console.warn('mürettebat yüklenemedi', e); return null; });
+  const golge = createGolge(renderer); let rig = createRig(model, scene), ekip = null; const ekipSoz = loadCrew().catch((e) => { console.warn('mürettebat yüklenemedi', e); return null; }), halkSoz = loadHalk().then((h) => towns.sokak.halkEkle(h)).catch((e) => console.warn('rıhtımdaki insanlar yüklenemedi', e));
   await step('Dünya kuruluyor…');
   const org = G.org;
   const world = createWorld(scene, renderer, (x, z) => geo.tehlike(x + org.x, z + org.z), await tekneSoz);
@@ -367,7 +369,7 @@ async function boot(saved) {
   };
 
   // ---------------- uzun seyir: konum kaydı, iz, hedef ----------------
-  let trackT = 0, saveT = 20, shoalT = 0, fetchT = 0, edgeT = 0;
+  let trackT = 0, saveT = 20, shoalT = 0, panoT = 0, fetchT = 0, edgeT = 0;
   const whereText = () => { const n = geo.nearest(s.x + org.x, s.z + org.z, 3); return n ? (n.uzaklik < 900 ? n.yer.ad + ' önü' : n.yer.ad + ' ' + (n.uzaklik / 1852).toFixed(1).replace('.', ',') + ' mil') : ''; };
   G.whereText = whereText;
   const LKEYS = Object.keys(createBoatState().L);
@@ -539,6 +541,8 @@ async function boot(saved) {
   });
   G.crewBusy = () => tasks.length > 0;
   // bağlıyken yelken açılınca ya da şamandıraya yaklaşırken biri başta, koçboynuzunun başında bekler
+  // Ekip havaya göre giyinir: 21 knottan sert, yağışlı, sisli ya da 18°'den serin havada ceket, can yeleği, eldiven; güneş batınca gözlük çıkar.
+  let giyT = -9; const giyin = () => { if (G.t - giyT < 1.5) return; giyT = G.t; const c = G.canli && G.canli.aktif ? G.canli.V.o : null, k = s.tws / KN, serin = G.set.weather === 'firtina' || G.set.weather === 'sisli' || k > 21.5 || (ekip.kilik === 'kis' && k > 17) || (c && c.sic !== null && c.sic < 18); ekip.giy(serin ? 'kis' : 'yaz'); ekip.gozluk = G.env.sunEl > 2.5 && G.set.weather !== 'firtina' && G.set.weather !== 'sisli' ? 1 : 0; };
   const basNobeti = () => { if (!ekip || G.demo) return; if (s.moored ? s.L.halyard > 0.5 || s.L.furl < 0.5 : sandiraya()) ekip.gem.is('koc', 0.6); };
   // şamandıraya yanaşılıyor mu: yavaş, pruvası ona dönük, flok sarılı ya da boş; tramolada yanından geçerken kimse başa gitmez
   function sandiraya() { const dx = WORLD.mooring[0] - s.x, dz = WORLD.mooring[1] - s.z, d = Math.hypot(dx, dz); return s.sog < 3 * KN && d < (ekip.n < 3 ? 16 : 34) * Math.max(1, K) && Math.abs(wrapPi(Math.atan2(dx, -dz) - s.psi)) < 50 * DEG && (s.areaJib < 2 || s.luffJib > 0.6) && !Object.keys(s.kos).length && !Object.keys(s.emir).length && Math.abs(s.om) < 0.12; }
@@ -708,7 +712,10 @@ async function boot(saved) {
     if (G.snap) { U.uExposure.value = eT; G.snap = false; iblTimer = 99; } else U.uExposure.value += (eT - U.uExposure.value) * Math.min(1, dt * 1.4);
     U.uFog.value.set(e.haze, 1200, e.fog, e.fogH); U.uFog2.value.x = e.patch; U.uFog2.value.y = e.cov;
     U.uFogWind.value.set(-Math.sin(wind.dir) * 0.012, 0.002, Math.cos(wind.dir) * 0.012);
-    U.uCloudWind.value.set(-Math.sin(wind.dir) * 0.0035, Math.cos(wind.dir) * 0.0035);
+    { // bulutların kayması adım adım toplanır (rüzgâr dönünce gökteki bulutlar yer değiştirmez, yalnız gidişleri döner); gölgelendiriciler hız x süre okur
+      const wx = -Math.sin(wind.dir) * 0.0035, wy = Math.cos(wind.dir) * 0.0035, q = G.simT - bulutKay.t; if (bulutKay.t < 0 || q < 0 || q > 3600) { bulutKay.x = wx * G.simT; bulutKay.y = wy * G.simT; } else { bulutKay.x += wx * q; bulutKay.y += wy * q; }
+      bulutKay.t = G.simT; if (G.simT > 1) U.uCloudWind.value.set(bulutKay.x / G.simT, bulutKay.y / G.simT); else U.uCloudWind.value.set(wx, wy);
+    }
     U.uCloudK.value = 0.45 * (1 - e.dark);
     // su rengi: açık havada Ege mavisi; kapalı ve fırtınalı havada gri yeşile döner (köpük ve tortu, dağınık ışık)
     U.uWaterAlb.value.set(lerp(0.0035, 0.0065, e.dark), lerp(0.034, 0.031, e.dark), lerp(0.090, 0.044, e.dark));
@@ -722,7 +729,7 @@ async function boot(saved) {
     // ortam ışığı haritası: ışık değişince yeniden süz
     const key = Math.round(e.sunEl * 2) + '|' + Math.round(e.sunAz / 3) + '|' + Math.round(e.cloud * 20) + '|' + Math.round(e.dark * 10) + '|' + Math.round(e.turb * 4);
     iblTimer += dt;
-    if ((key !== iblKey && iblTimer > 0.35) || iblTimer > 20) { sky.renderEnv(post.pass); sky.refreshIBL(scene); iblKey = key; iblTimer = 0; }
+    if ((key !== iblKey && iblTimer > 0.35) || iblTimer > 20) { if (!U.uKubbe.value) bulut.gunle(post.pass, 0, true); sky.renderEnv(post.pass); sky.refreshIBL(scene); iblKey = key; iblTimer = 0; }
   }
 
   function cloudShadowAt(x, z, cx, cz) {
@@ -805,7 +812,7 @@ async function boot(saved) {
     U.uBoatMat.value.copy(boatMat); U.uBoatInv.value.copy(boatMat).invert();
     v3.set(0, 0.434 * RIG.mastTop[1], -0.3).applyMatrix4(boatMat); U.uBoatSphere.value.set(v3.x, v3.y, v3.z, Math.max(7.4 * K, 0.62 * BD.spec.mastH + 0.9));
     U.uBoatSpeed.value = Math.abs(s.u);
-    if (ekip) { const od = G.cam.focus && !G.demo && G.cam.mode === 'takip' ? rig.anchor(G.cam.focus, ekipOdak) : null; ekipG.benim = !G.demo && !G.freeCam && G.cam.mode === 'dumenci'; ekipG.odak = od ? ekipOdak : null; ekipG.kam = camera.position; ekipG.rig = rig; basNobeti(); ekip.update(s, dt, G.simT, boatMat, ekipG); }
+    if (ekip) { const od = G.cam.focus && !G.demo && G.cam.mode === 'takip' ? rig.anchor(G.cam.focus, ekipOdak) : null; ekipG.benim = !G.demo && !G.freeCam && G.cam.mode === 'dumenci'; ekipG.odak = od ? ekipOdak : null; ekipG.kam = camera.position; ekipG.rig = rig; basNobeti(); giyin(); ekip.update(s, dt, G.simT, boatMat, ekipG); }
     rig.bag = G.bagla ? G.bagla.ciz() : null; rig.update(s, dt, G.simT, boatMat);
     if (!G.started) world.seyir(dt, { dir: wind.dir + wind.shift, speed: wind.speed }, s);
     world.update(dt, G.simT, waves, { dir: wind.dir + wind.shift, speed: wind.speed }, camera, G.L.night, s);
@@ -814,6 +821,7 @@ async function boot(saved) {
     particles.update(dt, G.simT, s, wvec, waves, camera, G.L.night, G.env.rain);
     kayaDalga(dt);
     model.T.inst.draw((Math.abs(s.u) / KN).toFixed(1), String(Math.round(((s.psi / DEG) % 360 + 360) % 360)).padStart(3, '0'));
+    if ((panoT -= dt) < 0) { panoT = 0.5; const de = geo.depth(s.x + org.x, s.z + org.z), ar = s.awa === undefined ? 0 : Math.round(s.awa / DEG); model.T.pano.draw((Math.abs(s.u) / KN).toFixed(1), de > 150 ? '--' : de < 100 ? de.toFixed(1) : String(Math.round(de)), ar, String(Math.round((s.aws || 0) / KN))); }
     // ışıklar
     const kd = U.uKeyDir.value, kc = U.uKeyColor.value, cs = cloudShadowAt(s.x, s.z, camera.position.x, camera.position.z), mx = Math.max(kc.x, kc.y, kc.z, 1e-5);
     sun.position.set(s.x + kd.x * 60, s.y + kd.y * 60, s.z + kd.z * 60); sun.target.position.set(s.x, s.y, s.z); sun.target.updateMatrixWorld();
@@ -825,8 +833,10 @@ async function boot(saved) {
     if (s.moored) v3.set(0, RIG.mastTop[1] + 0.1, RIG.mastTop[2]); else v3.set(model.sternLight[0], model.sternLight[1], model.sternLight[2] + 0.12);
     v3.applyMatrix4(boatMat); mastLight.position.copy(v3); mastLight.intensity = lamp * (s.moored ? 0.45 : 0.07);
     v3b.set(0, 1.5, 0.9).applyMatrix4(boatMat); cabinLight.position.copy(v3b); cabinLight.intensity = night * 0.16 * em;
-    model.M.navR.emissiveIntensity = model.M.navG.emissiveIntensity = lamp * 1.2 * under; model.M.navW.emissiveIntensity = lamp * 0.9 * under; model.M.navA.emissiveIntensity = lamp * 0.9 * (1 - under);
-    model.M.glass.emissiveIntensity = night * 0.05 * em; model.M.inst.emissiveIntensity = (0.9 - night * 0.84) * em;
+    { // fener kesimleri: borda fenerleri pruvadan kendi bordasının 112,5 derecesine, pupa feneri arkadaki 135 dereceye görünür
+      const bx = camera.position.x - s.x, bz = camera.position.z - s.z, ba = Math.atan2(bx * Math.cos(s.psi) + bz * Math.sin(s.psi), bx * Math.sin(s.psi) - bz * Math.cos(s.psi)) / DEG, ic = (x, a, b) => smoothstep(a - 3, a + 1, x) * (1 - smoothstep(b - 1, b + 3, x)), g = ic(ba, -1, 112.5), r = ic(-ba, -1, 112.5);
+      model.M.navR.emissiveIntensity = lamp * 1.2 * under * r; model.M.navG.emissiveIntensity = lamp * 1.2 * under * g; model.M.navW.emissiveIntensity = lamp * 0.9 * under * (1 - ic(ba, -112.5, 112.5)); } model.M.navA.emissiveIntensity = lamp * 0.9 * (1 - under);
+    model.M.glass.emissiveIntensity = night * 0.05 * em; model.M.inst.emissiveIntensity = (0.9 - night * 0.84) * em; model.M.pano.emissiveIntensity = night * 0.05 * em;
     model.M.ropeHL.emissiveIntensity = (2.0 + 1.3 * Math.sin(G.t * 6.5)) * (1 - 0.55 * night);          // eğitimde gösterilen halat nabız gibi parlar
     const pp = U.uPLPos.value, pc = U.uPLCol.value, on = night > 0.02 && em ? 1 : 0;
     pp[0].set(v3.x, v3.y, v3.z, on); pc[0].set(0.18, 0.17, 0.145).multiplyScalar(night * (s.moored ? 1 : 0.4));
@@ -931,7 +941,7 @@ async function boot(saved) {
     wakeSources();
     waves.update(G.paused ? 0 : dtReal, G.simT);
     if (!G.paused) water.updatePatterns(dtReal, U.uWindVec.value.x, U.uWindVec.value.y);
-    updateEnv(dtReal);
+    const gokBastan = G.snap; updateEnv(dtReal);
     if (!G.photo) updateVisuals(G.paused ? 0 : dtReal);
     updateCamera(dtReal);
     if (G.sarsma > 0.01) { const w = G.sarsma * 0.05, q = G.simT * 47; camera.position.x += Math.sin(q) * w; camera.position.y += Math.sin(q * 1.31 + 1) * w; camera.rotateZ(Math.sin(q * 0.83) * w * 0.25); camera.updateMatrixWorld(); G.sarsma *= Math.exp(-dtReal * 5); }      // çarpmanın sarsıntısı
@@ -943,8 +953,8 @@ async function boot(saved) {
     terrain.update(camera, org);
     water.updateGrid(camera);
     if (!G.paused) water.updateWake(post.pass, s.x, s.z, dtReal);
-    sky.renderEnv(post.pass);
-    post.render(scene, camera, boatMat);
+    bulut.gunle(post.pass, dtReal * (U.uKalite.value > 1.5 ? 0.5 : 1), gokBastan); sky.renderEnv(post.pass);
+    golge.ciz(U.uRTOn.value > 0.5 ? ekip : null, U.uKeyDir.value); post.render(scene, camera, boatMat);
     ui.update(dtReal, camera);
     // kare hızı ölçümü
     fpsAcc += rawDt; fpsN++;
@@ -971,7 +981,7 @@ async function boot(saved) {
   jumpTo(HOME[0], HOME[1]);
   applyWeather(true); applyTime(true); applyWind(true); applyQuality(); applyFeatures();
   applyBoat(G.set.boat);                                             // açılışta seçili tekne
-  await step('Mürettebat tekneye biniyor…'); ekip = await ekipSoz; if (ekip) ekip.attach(model); G.ekip = ekip;
+  await step('Mürettebat tekneye biniyor…'); ekip = await ekipSoz; await halkSoz; if (ekip) ekip.attach(model); G.ekip = ekip;
   placeSailing(); s.autoJib = s.autoTune = s.autoMain = true;       // açılış ekranının arkasında tekne seyirde görünür
   elsiz(() => { for (let i = 0; i < 240; i++) stepBoat(s, physEnv, H, 0); });
   s.events.length = 0;

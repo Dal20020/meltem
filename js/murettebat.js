@@ -5,99 +5,67 @@ import { THREE, U, clamp, lerp, smoothstep } from './lib.js';
 import { RIG, patchMaterial, deckY } from './boatmodel.js';
 import { PLAN, featureAt } from './guverte.js';
 import { sOfZ, zOfS, halfBeam } from './hull.js';
-import { loadJSON } from './assets.js';
+import { loadBin, loadTexture } from './assets.js';
 import { createGemici, spec } from './gemici.js';
 
 const v = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
 export const KN_MAX = 4;      // güverteye gölgesi düşen en çok kişi
 
-// Giysi, ten, saç renkleri köşede saklanmaz: durgun duruştaki konumdan bulunur. Sınırlar üçgenlere bağlı kalmaz, yakından da keskindir.
-const RENK_GLSL = /* glsl */`
-float kH(vec3 p) { p = fract(p * 0.3183099 + 0.1) * 17.0; return fract(p.x * p.y * p.z * (p.x + p.y + p.z)); }
-float kN(vec3 x) { vec3 i = floor(x), f = fract(x); f = f * f * (3.0 - 2.0 * f); return mix(mix(mix(kH(i), kH(i + vec3(1, 0, 0)), f.x), mix(kH(i + vec3(0, 1, 0)), kH(i + vec3(1, 1, 0)), f.x), f.y), mix(mix(kH(i + vec3(0, 0, 1)), kH(i + vec3(1, 0, 1)), f.x), mix(kH(i + vec3(0, 1, 1)), kH(i + vec3(1, 1, 1)), f.x), f.y), f.z); }
-// kumaş kıvrımı (metre): eklem çevresinde sık ve derin, düz yerde seyrek
-float kisiKum(vec3 P) {
-  float w = kN(P * 0.62 + 3.1) * 2.6, a = abs(kN(P * vec3(0.75, 1.55, 0.75) + w) * 2.0 - 1.0), b = abs(kN(P * vec3(1.7, 2.6, 1.7) - w + 9.0) * 2.0 - 1.0), ax = abs(P.x);
-  float ek = exp(-pow(length(vec3(ax, P.yz) - vec3(3.55, 3.90, 0.19)) / 0.9, 2.0)) + exp(-pow((P.y + 3.1) / 1.0, 2.0)) + 0.8 * exp(-pow((P.y - 0.9) / 1.1, 2.0)) + 0.6 * exp(-pow((P.y + 6.2) / 0.8, 2.0));
-  return (0.0055 * (1.0 - a) * (1.0 - a) + 0.0030 * (1.0 - b) * (1.0 - b)) * (0.45 + 0.95 * min(ek, 1.1));
+// Yüzeyin türü (tur): 0 kumaş, 1 yüz ve boyun, 2 el, kol, bacak, 3 gözlük camı, 4 ayakkabı, 5 şapka, 6 saç ve kaş (alfa), 7 göz, 8 gözlük çerçevesi, 9 can yeleği
+const KISI_VAR = /* glsl */`
+varying vec3 vBind; varying float vTur; uniform vec3 uKG, uBasY;      // uKG: görünürlük, dümencinin gözünden bakılıyor, gözlük takılı; uBasY: başın tepesi (bağ duruşunda)
+float kisiPur(float t) { return t < 0.5 ? 0.86 : t < 1.5 ? 0.50 : t < 2.5 ? 0.54 : t < 3.5 ? 0.06 : t < 4.5 ? 0.50 : t < 5.5 ? 0.84 : t < 6.5 ? 0.58 : t < 7.5 ? 0.10 : t < 8.5 ? 0.32 : 0.52; }`;
+
+// ad: ekip.bin içindeki kişi. Sıra: dümenci, sonra ekip
+const TAKIM = ['kaptan', 'kadin', 'genc', 'adam'];
+let BUF = null, OFS = 0; const AG = new Map(), DOKU = new Map();
+// kişinin o kılıktaki ağı (yaz: hafif giysi; kis: yelkenci ceketi, can yeleği, eldiven)
+function ag(k, kl) {
+  const key = k.ad + kl; if (AG.has(key)) return AG.get(key); const q = k.kilik[kl], n = q.n, o = (i) => OFS + q.of[i], g = new THREE.BufferGeometry(), P = new Float32Array(n * 3), N = new Float32Array(n * 3), T = new Float32Array(n), p = new Uint16Array(BUF, o(0), n * 3), a = new Int8Array(BUF, o(1), n * 4);
+  for (let i = 0; i < n; i++) { for (let c = 0; c < 3; c++) { P[i * 3 + c] = q.mn[c] + p[i * 3 + c] / 65535 * (q.mx[c] - q.mn[c]); N[i * 3 + c] = a[i * 4 + c] / 127; } T[i] = a[i * 4 + 3]; }
+  g.setAttribute('position', new THREE.BufferAttribute(P, 3)); g.setAttribute('normal', new THREE.BufferAttribute(N, 3)); g.setAttribute('tur', new THREE.BufferAttribute(T, 1)); g.setAttribute('uv', new THREE.BufferAttribute(new Uint16Array(BUF.slice(o(2), o(2) + n * 4)), 2, true)); g.setAttribute('skinIndex', new THREE.Uint16BufferAttribute(new Uint16Array(new Uint8Array(BUF, o(3), n * 4)), 4)); g.setAttribute('skinWeight', new THREE.BufferAttribute(new Uint8Array(BUF.slice(o(4), o(4) + n * 4)), 4, true));
+  // üç ayrıntı düzeyi aynı köşeleri kullanır: yakında bütün üçgenler, uzaklaştıkça seyrek listeler
+  g.userData.ix = [new THREE.BufferAttribute(new Uint16Array(BUF.slice(o(5), o(5) + q.ucgen * 6)), 1), ...(q.uz || []).map(([y, u]) => new THREE.BufferAttribute(new Uint16Array(BUF.slice(OFS + y, OFS + y + u * 6)), 1))]; g.userData.du = 0; g.setIndex(g.userData.ix[0]); g.boundingSphere = new THREE.Sphere(v(0, 0.9, 0), 3); AG.set(key, g); return g;
 }
-vec3 kisiDik(vec3 q, vec3 n, float h) { vec3 sx = dFdx(q), sy = dFdy(q), r1 = cross(sy, n), r2 = cross(n, sx); float d = dot(sx, r1); return normalize(abs(d) * n - sign(d) * (dFdx(h) * r1 + dFdy(h) * r2)); }
-varying vec3 vBind; varying float vTur; uniform vec3 uKR[9]; uniform vec2 uKG; uniform vec4 uKO;      // uKO: ölçek, giyim (0 ceket ve yelek, 1 tişört ve şort), kadın, sakal
-vec4 kisiRenk() {
-  vec3 P = vBind * 10.0 * uKO.x - vec3(0.0, 8.46, 0.0), c = uKR[0]; float ax = abs(P.x), r = 0.62, y = P.y;
-  vec3 siyah = vec3(0.018, 0.019, 0.022);
-  if (vTur < 0.5) {
-    vec3 A = vec3(1.88, 5.82, 0.21), B = vec3(3.55, 3.90, 0.19), C = vec3(4.88, 2.63, 2.07), Q = vec3(ax, P.yz), ab = B - A, bc = C - B;
-    float t1 = dot(Q - A, ab) / dot(ab, ab), t2 = dot(Q - B, bc) / dot(bc, bc), d1 = length(Q - A - ab * clamp(t1, 0.0, 1.0)), d2 = length(Q - B - bc * clamp(t2, 0.0, 1.3)); bool kol = (t1 > 0.02 && d1 < 0.95) || (t2 > 0.0 && d2 < 0.95); float tu = t2 > 0.0 && d2 < d1 ? 1.0 + t2 : t1; r = 0.78;
-    if (uKO.y < 0.5) {
-      if (kol) { c = tu < 0.60 ? uKR[2] : uKR[1]; if (abs(tu - 0.60) < 0.012) c *= 0.55; if (tu > 1.30 && tu < 1.40) { c = vec3(0.80, 0.82, 0.83); r = 0.35; } if (tu > 1.80) { c = siyah; } }
-      else if (y > -0.05) {
-        c = y > 5.05 ? uKR[2] : uKR[1]; if (abs(y - 5.05) < 0.035) c *= 0.55; if (P.z > 0.2 && ax < 0.045) c = siyah; if (y < 0.10) c *= 0.7;
-        if (P.z > 0.2 && y > 0.75 && y < 1.75 && abs(ax - (1.02 - 0.16 * (y - 0.75))) < 0.025) c = siyah;                          // cep fermuarı
-        float on = smoothstep(0.30, 0.40, P.z), yel = max(on * smoothstep(0.10, 0.24, ax) * smoothstep(1.12, 0.96, ax - 0.10 * smoothstep(4.0, 6.0, y)) * smoothstep(2.35, 2.55, y), (1.0 - on) * smoothstep(4.75, 5.05, y) * smoothstep(1.45, 1.25, ax));
-        if (yel > 0.5) { c = uKR[6]; r = 0.55; float kd = min(min(ax - 0.17, 1.04 + 0.10 * smoothstep(4.0, 6.0, y) - ax), y - 2.45); if (P.z > 0.35 && (abs(kd - 0.10) < 0.022)) c *= 0.62; if (P.z > 0.35 && y > 4.55 && y < 4.85) { c = vec3(0.82, 0.84, 0.85); r = 0.3; } }
-        else if (y > 2.03 && y < 2.40) { c = siyah; if (P.z > 0.2 && ax < 0.20 && abs(y - 2.215) < 0.12) { c = vec3(0.45, 0.46, 0.48); r = 0.3; } }      // kemer ve tokası
-      }
-      else if (y > -7.05) { c = uKR[3]; if (P.z > 0.25 && abs(y + 3.15) < 0.85) c *= 0.74; if (y < -6.93) c *= 0.7; }
-      else if (y > -7.98) { c = uKR[4]; r = 0.42; }
-      else { c = vec3(0.60, 0.60, 0.57); r = 0.8; }
-    } else {
-      if (kol) { if (tu < 0.60) { c = uKR[1]; if (tu > 0.545) c = uKR[2]; } else { c = uKR[0]; r = 0.5; } }
-      else if (y > 0.10) { c = uKR[1]; if (P.z > 0.0 && ax < 0.10 && y > 5.35) c = uKR[1] * 0.78; if (P.z > 0.2 && abs(P.x - 0.85) < 0.20 && abs(y - 4.75) < 0.12) c = uKR[2]; }
-      else if (y > -2.75) { c = uKR[3]; if (y > -0.12) c = siyah * 2.0; if (y < -2.66) c *= 0.72; }
-      else if (y > -7.30) { c = uKR[0]; r = 0.5; }
-      else if (y > -7.98) { c = uKR[4]; } else { c = vec3(0.78, 0.77, 0.73); r = 0.7; }
-    }
-  } else if (vTur < 1.5) {
-    float gz = 8.22; r = 0.46; bool sac = y > gz + 0.42 || (P.z < 0.30 && y > gz - 0.62 && ax < 0.80) || (uKO.z > 0.5 && P.z < 0.15 && y > gz - 1.0);
-    if (sac) { c = uKR[5]; r = 0.7; }
-    else { c = mix(c, uKR[5], uKO.w * smoothstep(gz - 0.42, gz - 0.62, y) * smoothstep(0.35, 0.65, P.z) * smoothstep(0.95, 1.05, P.z + 0.6)); c = mix(c, c * vec3(1.06, 0.80, 0.76), 0.5 * exp(-dot(vec2(ax - 0.42, y - gz + 0.36), vec2(ax - 0.42, y - gz + 0.36)) * 14.0));
-      float dk = (y - (gz - 0.735)) / (0.060 * (1.0 - pow(ax / 0.25, 2.0)) + 1e-3); if (ax < 0.25 && abs(dk) < 1.0 && P.z > 1.4) c = mix(c, vec3(0.42, 0.13, 0.12), uKO.z > 0.5 ? 0.75 : 0.42); if (abs(y - (gz + 0.27 - 0.25 * pow(ax - 0.28, 2.0))) < 0.035 && ax > 0.12 && ax < 0.50 && P.z > 1.1) c = uKR[5]; }
-  } else if (vTur < 2.5) { c = uKR[0]; r = 0.5; if (uKO.y < 0.5 && ax < 4.78) c = siyah; }
-  else if (vTur < 3.5) { float lx = (ax - 0.343) / 0.275, ly = (y - 8.205) / 0.175; bool cam = P.z > 1.2 && pow(abs(lx), 2.6) + pow(abs(ly), 2.4) < 1.02;      // koyu cam: üstü göğü, altı denizi yansıtır; çerçeve ve sap mat siyah
-    if (cam) { c = mix(vec3(0.016, 0.022, 0.030), vec3(0.075, 0.115, 0.155), smoothstep(-0.25, 0.95, ly + 0.25 * lx)); r = 0.07; } else { c = vec3(0.020, 0.019, 0.018); r = 0.34; } }
-  else if (vTur < 4.5) c = uKO.y < 0.5 ? uKR[2] : uKR[1];
-  else if (vTur < 5.5) { c = uKR[7]; r = 0.72; }
-  else { c = uKR[5]; r = 0.65; }
-  // ten: gözenek ve damar lekeleri, güneşte kızaran burun, elmacık ve kulak; göz çukuru ve boyun gölgesi; burun ve alın yağlı
-  bool ten = (vTur > 0.5 && vTur < 2.5 && r < 0.6 && r > 0.4) || (vTur < 0.5 && r == 0.5);
-  if (ten) {
-    float l1 = kN(P * 5.0), l2 = kN(P * 19.0), l3 = kN(P * 47.0); c *= 0.90 + 0.13 * l1 + 0.09 * l2 + 0.07 * l3; c = mix(c, c * vec3(1.10, 0.84, 0.80), 0.45 * smoothstep(0.45, 0.8, l1));
-    if (vTur > 0.5 && vTur < 1.5) { float gz = 8.22, bu = exp(-dot(vec2(ax * 2.2, (y - gz + 0.30) * 1.6), vec2(ax * 2.2, (y - gz + 0.30) * 1.6)) * 7.0) * step(1.2, P.z), ku = smoothstep(0.66, 0.80, ax) * smoothstep(0.55, 0.2, abs(y - gz + 0.10)); c = mix(c, c * vec3(1.16, 0.76, 0.70), 0.55 * bu + 0.5 * ku); c *= 1.0 - 0.30 * exp(-dot(vec2(ax - 0.31, (y - gz) * 1.5), vec2(ax - 0.31, (y - gz) * 1.5)) * 26.0) * step(0.9, P.z); c *= 0.80 + 0.20 * smoothstep(gz - 1.25, gz - 0.85, y); r = mix(0.52, 0.36, max(bu, smoothstep(gz + 0.12, gz + 0.32, y) * smoothstep(0.6, 0.2, ax))) + 0.06 * l2; }
-    else r = 0.50 + 0.08 * l2;
-  } else if (vTur < 0.5 && r > 0.6) { float d1 = kN(P * vec3(34.0, 9.0, 34.0)), d2 = kN(P * vec3(3.1, 2.3, 3.1)); c *= 0.93 + 0.10 * d1 + 0.05 * d2; }      // kumaş dokusu ve solukluk
-  return vec4(c, r);
-}`;
+const dokular = (kl) => { if (!DOKU.has(kl)) DOKU.set(kl, Promise.all([loadTexture(`ekip_${kl}_renk.webp`, { srgb: true }), loadTexture(`ekip_${kl}_dik.webp`)])); return DOKU.get(kl); };
 
-const srgb = (h) => { const c = new THREE.Color(h); return new THREE.Vector3(c.r, c.g, c.b); };
-// ten, üst, üst 2, pantolon, ayakkabı, saç, yelek, şapka
-const TAKIM = [
-  { kisi: 0, r: ['#b98362', '#b3261e', '#1c2740', '#2b2f36', '#20262e', '#2a1c14', '#e0641a', '#f2f1ec'], sakal: 0.42 },
-  { kisi: 2, r: ['#c99572', '#e9ebec', '#1f6f8b', '#39424d', '#e6e4dc', '#4a2f1d', '#c8281f', '#1f6f8b'], sakal: 0 },
-  { kisi: 1, r: ['#a9714f', '#f0f0ec', '#16305a', '#1c2b45', '#6a4a30', '#1c1410', '#e0641a', '#16305a'], sakal: 0.10 },
-  { kisi: 0, r: ['#c08a68', '#d9a514', '#24282e', '#1f2329', '#2a3038', '#6b5a48', '#1d1f23', '#24282e'], sakal: 0.60 },
-];
-
-export async function loadCrew() {
-  hazirla();
-  const D = await loadJSON('insan.json'), ham = atob(D.veri), B = new Uint8Array(ham.length); for (let i = 0; i < ham.length; i++) B[i] = ham.charCodeAt(i); D.veri = null;
-  const geo = D.kisi.map((k) => {
-    const n = k.n, q = new Uint16Array(B.buffer, k.of[0], n * 3), a = new Int8Array(B.buffer, k.of[1], n * 4), g = new THREE.BufferGeometry(), P = new Float32Array(n * 3), N = new Float32Array(n * 3), T = new Float32Array(n);
-    for (let i = 0; i < n; i++) { for (let c = 0; c < 3; c++) { P[i * 3 + c] = k.mn[c] + q[i * 3 + c] / 65535 * (k.mx[c] - k.mn[c]); N[i * 3 + c] = a[i * 4 + c] / 127; } T[i] = a[i * 4 + 3]; }
-    g.setAttribute('position', new THREE.BufferAttribute(P, 3)); g.setAttribute('normal', new THREE.BufferAttribute(N, 3)); g.setAttribute('tur', new THREE.BufferAttribute(T, 1)); g.setAttribute('skinIndex', new THREE.Uint16BufferAttribute(new Uint16Array(new Uint8Array(B.buffer, k.of[2], n * 4)), 4)); g.setAttribute('skinWeight', new THREE.BufferAttribute(new Uint8Array(B.buffer.slice(k.of[3], k.of[3] + n * 4)), 4, true));
-    g.setIndex(new THREE.BufferAttribute(new Uint16Array(B.buffer.slice(k.of[4], k.of[4] + k.ucgen * 6)), 1)); g.boundingSphere = new THREE.Sphere(v(0, 0.9, 0), 3); return g;
-  });
-  return createCrew(D, geo);
+export async function loadCrew(kilik = 'yaz') {
+  hazirla(); const [buf, dk] = await Promise.all([loadBin('ekip.bin'), dokular(kilik)]); const n = new DataView(buf).getUint32(0, true), D = JSON.parse(new TextDecoder().decode(new Uint8Array(buf, 4, n))); BUF = buf; OFS = 4 + n; return createCrew(D, kilik, dk);
 }
 
-function malzeme(t, k) {
-  const m = patchMaterial(new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.7, metalness: 0 }), { rt: true, shadowMask: 7, pt: true, gv: 2 }), f0 = m.onBeforeCompile, uK = { value: t.r.map(srgb).concat(v()) }, uG = { value: new THREE.Vector2(1, 0) }, uO = { value: new THREE.Vector4(k.olcek, k.ad.includes('polo') ? 1 : 0, k.ad.includes('kadin') ? 1 : 0, t.sakal) };
-  m.customProgramCacheKey = () => 'insan'; m.onBeforeCompile = (sh) => {
-    f0(sh); sh.uniforms.uKR = uK; sh.uniforms.uKO = uO; sh.uniforms.uKG = uG;
+function malzeme(dk) {
+  const m = patchMaterial(new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 1, metalness: 0, map: dk[0], normalMap: dk[1], side: THREE.DoubleSide }), { rt: true, shadowMask: 7, pt: true, gv: 2 }), f0 = m.onBeforeCompile, uG = { value: new THREE.Vector3(1, 0, 1) }, uB = { value: new THREE.Vector3(0, 1.75, 0) };
+  m.customProgramCacheKey = () => 'insan3'; m.onBeforeCompile = (sh) => {
+    f0(sh); sh.uniforms.uKG = uG; sh.uniforms.uBasY = uB;
     sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute float tur; varying vec3 vBind; varying float vTur;').replace('#include <begin_vertex>', '#include <begin_vertex>\n  vBind = position; vTur = tur;');
-    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\n' + RENK_GLSL).replace('#include <map_fragment>', '#include <map_fragment>\n  float kisiN = fract(52.9829189 * fract(dot(floor(gl_FragCoord.xy), vec2(0.06711056, 0.00583715)))); if (uKG.y > 0.5 && ((vTur > 0.5 && (vTur < 1.5 || vTur > 2.5)) || vViewPosition.z < 0.31)) discard; if (uKG.x < 0.995 && kisiN > uKG.x) discard;\n  vec4 kisiR = kisiRenk(); vec3 kisiP = vBind * 10.0 * uKO.x - vec3(0.0, 8.46, 0.0); float kisiE = length(fwidth(kisiP)), kisiK = vTur < 0.5 ? kisiKum(kisiP) * (uKO.y > 0.5 ? (kisiP.y > -2.75 && abs(kisiP.x) < 2.7 ? 0.75 : 0.0) : 1.0) * smoothstep(0.45, 0.12, kisiE) : 0.0; diffuseColor.rgb = kisiR.rgb * (1.0 - min(0.30, kisiK * 42.0));').replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\n  normal = kisiDik(-vViewPosition, normal, kisiK);').replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\n  roughnessFactor = kisiR.a;');
+    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\n' + KISI_VAR)
+      .replace('#include <map_fragment>', `
+  float kisiN = fract(52.9829189 * fract(dot(floor(gl_FragCoord.xy), vec2(0.06711056, 0.00583715)))); vec4 kisiM = texture2D(map, vMapUv); vec4 kisiD = texture2D(uNoiseTex, vMapUv * 33.0), kisiE = texture2D(uNoiseTex, vMapUv.yx * 71.0 + 0.37);
+  if (uKG.y > 0.5 && ((vTur > 0.5 && vTur < 1.5) || (vTur > 2.5 && vTur < 3.5) || (vTur > 4.5 && vTur < 8.5) || vViewPosition.z < 0.31)) discard;
+  if (uKG.z < 0.5 && ((vTur > 2.5 && vTur < 3.5) || (vTur > 7.5 && vTur < 8.5))) discard; if (uKG.x < 0.995 && kisiN > uKG.x) discard;
+  if (vTur > 5.5 && vTur < 6.5) { if (kisiM.a < 0.34 + 0.30 * kisiN) discard; }
+  bool kisiTen = vTur > 0.5 && vTur < 2.5, kisiKumas = vTur < 0.5 || vTur > 8.5 || (vTur > 4.5 && vTur < 5.5);
+  // saç: teller başın tepesinden aşağı iner. Tutamlar ve tek tek teller tepe çevresindeki açıya bağlı gürültüden gelir; parlama telin boyunca uzar
+  bool kisiSac = vTur > 5.5 && vTur < 6.5; vec3 sacQ = vBind - uBasY; float sacB = length(sacQ.xz) + max(-sacQ.y, 0.0), sacF = atan(sacQ.x, sacQ.z + 1e-5) / 6.2831853, sacL = clamp(log2(max(vViewPosition.z, 0.05) * 1.7), 0.0, 6.0), sacTel = 0.0, sacD = 0.0;
+  vec3 sac1 = dFdx(-vViewPosition), sac2 = dFdy(-vViewPosition); vec2 sacG = vec2(dFdx(sacB), dFdy(sacB));
+  if (kisiSac) { vec2 u1 = vec2(sacF * 2.0, sacB * 0.8), u2 = vec2(sacF * 7.0 + 0.3, sacB * 1.7); float a1 = textureLod(uNoiseTex, u1, sacL).r, a2 = textureLod(uNoiseTex, u2, sacL + 1.0).g; sacTel = ((a1 - 0.5) * 1.1 + (a2 - 0.5) * 1.0) * (1.0 - smoothstep(4.0, 16.0, vViewPosition.z)); sacD = (textureLod(uNoiseTex, u1 + vec2(0.006, 0.0), sacL).r - a1) * 2.2 + (textureLod(uNoiseTex, u2 + vec2(0.008, 0.0), sacL + 1.0).g - a2) * 1.6; diffuseColor.rgb *= clamp(1.0 + 1.25 * sacTel, 0.35, 1.9); }
+  diffuseColor.rgb *= kisiM.rgb; diffuseColor.rgb *= kisiKumas ? 0.90 + 0.12 * kisiD.a + 0.08 * kisiE.r : kisiTen ? 0.94 + 0.07 * kisiD.r + 0.05 * kisiE.a : 1.0;`)
+      .replace('#include <normal_fragment_maps>', `
+  vec3 sacR1 = cross(sac2, normal), sacR2 = cross(normal, sac1), sacT3 = sacR1 * sacG.x + sacR2 * sacG.y; sacT3 *= sign(dot(sac1, sacR1)) / max(length(sacT3), 1e-9);
+  { vec3 kn = texture2D(normalMap, vNormalMapUv).xyz * 2.0 - 1.0; kn.y = -kn.y; vec2 kd = vec2(kisiD.r - texture2D(uNoiseTex, vMapUv * 33.0 + vec2(0.006, 0.0)).r, kisiD.r - texture2D(uNoiseTex, vMapUv * 33.0 + vec2(0.0, 0.006)).r); kn.xy = kn.xy * (kisiKumas ? 1.25 : 1.0) + kd * (kisiKumas ? 1.1 : kisiTen ? 0.5 : 0.0); normal = normalize(tbn * kn);
+    if (kisiSac) { vec3 sN = cross(normal, sacT3); normal = normalize(normal + sN * clamp(sacD * 1.6, -0.7, 0.7) * (1.0 - smoothstep(3.0, 10.0, vViewPosition.z))); } }`)
+      .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = kisiPur(vTur) + (kisiTen ? 0.10 * (kisiD.a - 0.5) : 0.0);')
+      .replace(/gl_FragColor\.a = 1\.0;/, 'gl_FragColor.a = 0.9;')      // görüntü hattı insanı ayırır: temas gölgesi yerine gölge haritası
+      // ten: ışık derinin içinde dağılır, gölge sınırı kızıllaşır. Kumaş: sıyıran ışıkta tüylerin parlaması
+      .replace('#include <lights_fragment_end>', `#include <lights_fragment_end>
+  #if NUM_DIR_LIGHTS > 0
+  { float nl = dot(normal, directionalLights[0].direction), nv = clamp(dot(normal, normalize(vViewPosition)), 0.0, 1.0);
+    if (kisiTen) { vec3 w = vec3(0.26, 0.12, 0.07), sar = max(vec3(nl) + w, 0.0) / (1.0 + w) - max(nl, 0.0); reflectedLight.directDiffuse += directionalLights[0].color * max(sar, 0.0) * (0.12 + 0.88 * rtVis) * BRDF_Lambert(material.diffuseColor) * vec3(0.75, 0.60, 0.55); }
+    else if (kisiSac) { vec3 hv = normalize(directionalLights[0].direction + normalize(vViewPosition)), tt = normalize(sacT3 + normal * (0.10 + sacTel * 0.30)); float th = dot(tt, hv), tp = sqrt(max(1.0 - th * th, 0.0)); reflectedLight.directSpecular *= 0.35; reflectedLight.directDiffuse *= 0.82; reflectedLight.directSpecular += directionalLights[0].color * rtVis * clamp(nl * 1.6 + 0.3, 0.0, 1.0) * (0.028 * pow(tp, 60.0) + material.diffuseColor * 0.065 * pow(tp, 12.0)) * clamp(1.0 + 1.6 * sacTel, 0.2, 2.4); }
+    else if (kisiKumas) { float tuy = pow(1.0 - nv, 3.0); reflectedLight.indirectDiffuse *= 1.0 + 0.55 * tuy; reflectedLight.directDiffuse *= 1.0 + 0.35 * tuy; } }
+  #endif`);
   };
-  m.userData.gor = uG.value; return m;
+  m.userData.gor = uG.value; m.userData.bas = uB.value; return m;
 }
 
 // üç boyut kütüphanesi bu dosyadan sonra yüklenir: geçici nesneler loadCrew içinde kurulur
@@ -110,10 +78,10 @@ const cerceve = (m, y, n) => { _y.copy(y).normalize(); _x.copy(n).addScaledVecto
 const duz = (m, up, on) => { _y.copy(up).normalize(); _x.crossVectors(_y, on).normalize(); _z.crossVectors(_x, _y); return m.makeBasis(_x, _y, _z); };      // yukarı ve bakış yönünden
 
 class Kisi {
-  constructor(D, geo, t) {
-    const k = D.kisi[t.kisi]; this.k = k; this.E = {}; for (const a of D.kemik) this.E[a] = k.eklem[a].map((p) => v(...p)); this.adlar = D.kemik;
+  constructor(D, ad, kilik, dk) {
+    const k = D.kisi.find((q) => q.ad === ad); this.k = k; this.E = {}; for (const a of D.kemik) this.E[a] = k.eklem[a].map((p) => v(...p)); this.adlar = D.kemik;
     this.kemik = D.kemik.map(() => { const b = new THREE.Bone(); b.matrixAutoUpdate = false; b.matrixWorldAutoUpdate = false; return b; }); this.B = {}; D.kemik.forEach((a, i) => { this.B[a] = this.kemik[i].matrixWorld; });
-    this.mesh = new THREE.SkinnedMesh(geo[t.kisi], malzeme(t, k)); this.mesh.bindMode = 'detached'; this.mesh.bind(new THREE.Skeleton(this.kemik, D.kemik.map(() => new THREE.Matrix4())), new THREE.Matrix4()); this.mesh.frustumCulled = false; this.mesh.name = 'murettebat'; this.renk = t.r; this.ko = [k.olcek, k.ad.includes('polo') ? 1 : 0, k.ad.includes('kadin') ? 1 : 0, t.sakal];
+this.mesh = new THREE.SkinnedMesh(ag(k, kilik), malzeme(dk)); this.mesh.bindMode = 'detached'; this.mesh.bind(new THREE.Skeleton(this.kemik, D.kemik.map(() => new THREE.Matrix4())), new THREE.Matrix4()); this.mesh.frustumCulled = false; this.mesh.name = 'murettebat'; this.mesh.material.userData.bas.set(0, this.E.bas[1].y + 0.005, this.E.bas[1].z - 0.025);
     // durgun duruşun çerçeveleri
     this.C0 = {}; const E = this.E; for (const s of ['L', 'R']) { const a = E['kol' + s], b = E['onkol' + s], n = v().crossVectors(_t.copy(a[1]).sub(a[0]), v().copy(b[1]).sub(b[0])).normalize(); for (const q of ['kol', 'onkol']) this.C0[q + s] = cerceve(new THREE.Matrix4(), v().copy(E[q + s][1]).sub(E[q + s][0]), n).invert(); this.C0['el' + s] = cerceve(new THREE.Matrix4(), v().copy(E['el' + s][1]).sub(E['el' + s][0]), v(...k.el[s].yan)).invert(); for (const q of ['uyluk', 'baldir']) this.C0[q + s] = cerceve(new THREE.Matrix4(), v().copy(E[q + s][1]).sub(E[q + s][0]), v(1, 0, 0)).invert(); }
     this.L = { kol: E.kolL[0].distanceTo(E.kolL[1]), on: E.onkolL[0].distanceTo(E.onkolL[1]), uy: E.uylukL[0].distanceTo(E.uylukL[1]), ba: E.baldirL[0].distanceTo(E.baldirL[1]), bilek: E.baldirL[1].y, legen: E.kok[0].y, elB: E.elL[0].distanceTo(E.elL[1]) };
@@ -140,8 +108,8 @@ class Kisi {
   }
 }
 
-function createCrew(D, geo) {
-  const grup = new THREE.Group(); grup.name = 'ekip'; const K = TAKIM.map((t) => new Kisi(D, geo, t)); for (const k of K) grup.add(k.mesh);
+function createCrew(D, kilik0, dk0) {
+  const grup = new THREE.Group(); grup.name = 'ekip'; const K = TAKIM.map((ad) => new Kisi(D, ad, kilik0, dk0)); for (const k of K) grup.add(k.mesh);
   let M = null, kx = 1, ky = 1, kz = 1, yer = null; const up = v(0, 1, 0), O = K.map((_, i) => ({ p: v(), up: v(), on: v(), gup: v(), gon: v(), bak: v(), bup: v(), el: [v(), v()], elA: [v(), v()], elB: [v(), v()], dir: [v(), v()], ay: [v(), v()], ayOn: [v(), v()], ayU: [v(0, 1, 0), v(0, 1, 0)], diz: [v(), v()], ust: [0, 0], q: 0.8, w: 0, sx: 0, cek: 0, cf: 0 }));
   const S = K.map(() => spec());
   const gur = (t, s) => Math.sin(t * 0.31 + s * 7.1) * 0.6 + Math.sin(t * 0.83 + s * 3.7) * 0.3 + Math.sin(t * 1.9 + s) * 0.1;
@@ -158,7 +126,9 @@ function createCrew(D, geo) {
     return L;
   }
   const api = {
-    grup, kisiler: K, gem, acik: true, anaD: false,
+    grup, kisiler: K, gem, acik: true, anaD: false, kilik: kilik0, gozluk: 1,
+    // giysi havaya göre: serin, sert ya da yağışlı havada yelkenci ceketi ve can yeleği; dokular inince değişir
+    giy(kl) { if (kl === api.kilik || api._giy === kl) return; api._giy = kl; dokular(kl).then((dk) => { if (api._giy !== kl) return; const eski = api.kilik; api.kilik = kl; api._giy = null; for (const k of K) { k.mesh.geometry = ag(k.k, kl); const m = k.mesh.material; m.map = dk[0]; m.normalMap = dk[1]; if (m.userData.base) { m.userData.base.map = dk[0]; m.userData.base.normalMap = dk[1]; } } DOKU.get(eski).then((e) => e.forEach((x) => x.dispose())); DOKU.delete(eski); for (const k of K) ag(k.k, eski).dispose(); }).catch((e) => { api._giy = null; console.warn('giysi yüklenemedi', e); }); },
     attach(model) {
       M = model; [kx, ky, kz] = model.k; grup.scale.set(1 / kx, 1 / ky, 1 / kz); model.root.add(grup); yer = yerlestir(); const n = clamp(model.d.spec.kisi, 1, KN_MAX); api.n = n; K.forEach((k, i) => { k.mesh.visible = i < n; O[i].w = 0; O[i].kur = false; }); api.anaD = !!model.yeke && (n === 2 || RIG.travZ > model.yeke.z - model.yeke.L); api.simit = model.wheels.length ? model.wheels.map((w) => ({ x: w.parent.position.x * kx, y: w.parent.position.y * ky, z: w.parent.position.z * kz, R: w.userData.R || 0.45 })).sort((a, b) => a.x - b.x) : null; gem.kur(model, n, yer);
     },
@@ -179,7 +149,8 @@ function createCrew(D, geo) {
         const A = U.uKisiA.value[i], B = U.uKisiB.value[i]; _t.copy(o.p).addScaledVector(o.up, -0.05); _t.x /= kx; _t.y /= ky; _t.z /= kz; _t.applyMatrix4(W); A.set(_t.x, _t.y, _t.z, 0.17); _t.copy(k.bas).addScaledVector(o.gup, -0.10); _t.x /= kx; _t.y /= ky; _t.z /= kz; _t.applyMatrix4(W); B.copy(_t);
         let gr = 1; if (i && g && g.benim && k.bas.distanceTo(K[0].bas) < 0.80) gr = 0;      // dümenci gözünde burnunun dibindeki kişi görüşü kapatmasın
         if (g && g.odak) for (let q2 = 0; q2 <= 12 && gr; q2++) { ta.copy(g.kam).lerp(g.odak, q2 / 12); tb.set(A.x, A.y, A.z); tc.copy(B).sub(tb); const u = clamp(ic.copy(ta).sub(tb).dot(tc) / tc.lengthSq(), -0.2, 1.1); if (tb.addScaledVector(tc, u).distanceTo(ta) < 0.46) gr = 0; }
-        const G = k.mesh.material.userData.gor; G.x = ani ? gr : G.x + clamp(gr - G.x, -dt * 5, dt * 5); G.y = i === 0 && g && g.benim ? 1 : 0; A.w *= G.x; k.mesh.visible = G.x > 0.01;
+        const G = k.mesh.material.userData.gor; G.x = ani ? gr : G.x + clamp(gr - G.x, -dt * 5, dt * 5); G.y = i === 0 && g && g.benim ? 1 : 0; G.z = api.gozluk; A.w *= G.x; k.mesh.visible = G.x > 0.01;
+        if (g && g.kam) { const e = k.mesh.geometry, uz = Math.hypot(g.kam.x - A.x, g.kam.y - A.y, g.kam.z - A.z) * (g.odakK || 1), du = Math.min(e.userData.ix.length - 1, uz > 45 ? 2 : uz > 14 ? 1 : 0); if (du !== e.userData.du) { e.userData.du = du; e.setIndex(e.userData.ix[du]); } }
       }
       for (let i = api.n; i < KN_MAX; i++) U.uKisiA.value[i].set(0, 0, 0, 0);
       const R0 = K[0].k.olcek; api.goz.set(0, 1.69 / R0, 0.27 / R0).applyMatrix4(K[0].B.bas); api.goz.x /= kx; api.goz.y /= ky; api.goz.z /= kz; O[0].kur = true; void P;

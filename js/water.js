@@ -177,11 +177,11 @@ void main() {
   // derinlik: yakında dip haritasından (kıyı dikse derin, kumsalsa sığ), uzakta yalnız kıyıya uzaklıktan
   float depth = mix(max(-shr.x, 0.0), 120.0 * (1.0 - exp(-max(sdw, 0.0) / 1400.0)), smoothstep(700.0, 1800.0, length(vWorld.xz - cameraPosition.xz)));
   float shallow = exp(-depth * 0.20);
-  float shore = 0.0;
+  float shore = 0.0, kapa = 1.0 - smoothstep(8.0, 260.0, textureLod(uGeoTex, p * uGeoUV.z + uGeoUV.xy, 0.0).g);      // kapa: koy ve liman içi (1), açık su (0)
   if (sdw < 70.0) {
     float sn = textureLod(uNoiseTex, p * 0.02, clamp(log2(fp * 5.12), 0.0, 8.0)).g;
     float band = smoothstep(0.55, 0.95, sin(sdw * 0.9 - uTime * 1.1 + sn * 7.0) * 0.5 + 0.5);
-    shore = exp(-max(sdw, 0.0) / (3.0 + 7.0 * clamp(uHs, 0.1, 1.6))) * (0.35 + 0.65 * band) * clamp(0.35 + uHs, 0.0, 1.0) + smoothstep(2.5, 0.0, sdw);
+    shore = exp(-max(sdw, 0.0) / (3.0 + 7.0 * clamp(uHs, 0.1, 1.6))) * (0.35 + 0.65 * band) * clamp(0.35 + uHs, 0.0, 1.0) * mix(1.0, 0.45, kapa) + smoothstep(mix(2.5, 0.7, kapa), 0.0, sdw) * (0.22 + 0.78 * clamp(uHs * 1.3, 0.0, 1.0)) * mix(1.0, 0.55, kapa);      // limanda rıhtım dibinde yalnız ince bir ıslak çizgi
   }
   // Sığda kırılan dalga: dalga, yüksekliği su derinliğine yaklaşınca dikleşip kırılır (kırılma ölçütü H ≈ 0,8 d). Resif ve batık kaya
   // bununla belli olur: üstünde beyaz su yanıp söner. Kırılan suyun içi hava kabarcıklıdır.
@@ -197,12 +197,12 @@ void main() {
   // Sığda dip görünür: kum, taş ve deniz çayırı. Işık suya iner ve göze döner; su önce kırmızıyı yutar, kum üstü turkuaz olur.
   // Dalgalar mercek gibidir: dipte ışık ağı dolaşır.
   if (depth < 24.0 && uTexOn > 0.5) {
-    float cosW = sqrt(1.0 - (1.0 - NoV * NoV) * 0.5625); vec3 T3 = exp(-vec3(0.36, 0.080, 0.056) * depth * (1.0 + 1.0 / max(cosW, 0.4)) * mix(1.0, 1.7, uCloud * uCloud));
+    float cosW = sqrt(1.0 - (1.0 - NoV * NoV) * 0.5625); vec3 T3 = exp(-vec3(0.36, 0.080, 0.056) * depth * (1.0 + 1.0 / max(cosW, 0.4)) * mix(1.0, 1.7, uCloud * uCloud) * mix(1.0, 1.35, kapa));
     vec2 pb = p - V.xz * (depth * 0.75 / max(cosW, 0.4)) + slope * depth * 0.35; float lb = clamp(log2(fp * 5.12), 0.0, 8.0);
     float b1 = textureLod(uNoiseTex, vec2(pb.x * 0.0066 + pb.y * 0.0047, pb.y * 0.0066 - pb.x * 0.0047) + (textureLod(uNoiseTex, pb * 0.0113 + 0.4, max(lb - 1.0, 0.0)).rb - 0.5) * 0.11, max(lb - 1.4, 0.0)).g, b2 = textureLod(uNoiseTex, pb * 0.034 + 0.57, lb).r, b3 = textureLod(uNoiseTex, pb * 0.21, min(lb + 2.6, 8.0)).a;
-    vec3 bot = mix(vec3(0.46, 0.42, 0.33), vec3(0.17, 0.155, 0.12), smoothstep(0.46, 0.58, b2 * 0.6 + b3 * 0.4 + (1.0 - smoothstep(1.0, 9.0, depth)) * 0.10)); bot = mix(bot, vec3(0.030, 0.044, 0.022), smoothstep(0.50, 0.56, b1 * 0.7 + b2 * 0.3) * smoothstep(1.6, 4.5, depth) * 0.92); bot *= 0.80 + 0.40 * b3;
+    vec3 bot = mix(vec3(0.46, 0.42, 0.33), vec3(0.17, 0.155, 0.12), smoothstep(0.46, 0.58, b2 * 0.6 + b3 * 0.4 + (1.0 - smoothstep(1.0, 9.0, depth)) * 0.10)); bot = mix(bot, vec3(0.030, 0.044, 0.022), smoothstep(0.50, 0.56, b1 * 0.7 + b2 * 0.3) * smoothstep(1.6, 4.5, depth) * 0.92); bot *= (0.80 + 0.40 * b3) * mix(1.0, 0.58, kapa);      // liman dibi: çamur, yosun, koyu taş
     float ca = (1.0 - smoothstep(0.02, 0.35, fp)) * (1.0 - smoothstep(3.0, 11.0, depth)) * smoothstep(0.25, 0.9, depth);
-    if (ca > 0.0) { float k1 = textureLod(uNoiseTex, pb * 0.16 + vec2(uTime * 0.021, -uTime * 0.013), 0.0).g, k2 = textureLod(uNoiseTex, pb * 0.19 - vec2(uTime * 0.017, uTime * 0.024) + 0.5, 0.0).a; bot *= 1.0 + ca * (1.6 * exp(-abs(k1 - k2) * 26.0) - 0.42) * sh; }
+    if (ca > 0.0) { float k1 = textureLod(uNoiseTex, pb * 0.16 + vec2(uTime * 0.021, -uTime * 0.013), 0.0).g, k2 = textureLod(uNoiseTex, pb * 0.19 - vec2(uTime * 0.017, uTime * 0.024) + 0.5, 0.0).a; bot *= 1.0 + ca * (0.95 * exp(-abs(k1 - k2) * mix(19.0, 9.0, smoothstep(1.0, 7.0, depth))) - 0.34) * sh * mix(0.55, 1.0, smoothstep(0.15, 0.6, uKeyDir.y)); }
     body = body * (1.0 - T3) + bot * T3 * Ein * 0.3183 * 0.92;
   }
   float crest = smoothstep(-0.15, 0.9, h / max(uHs, 0.12));
@@ -260,18 +260,23 @@ void main() {
     // dantel dokusu: iki ölçek, rüzgâr boyunca uzamış (köpük rüzgârla şeritlenir)
     float ft = textureGrad(uFoamTex, fuvA, fdA.xy, fdA.zw).r * 0.6 + textureGrad(uFoamTex, fuvB, fdB.xy, fdB.zw).g * 0.4;
     if (uTexOn < 0.5) ft = 0.5;
-    float th = 1.0 - dens;
+    float th = 1.0 - dens, yk = 1.0 - smoothstep(0.03, 0.30, fp);
+    // köpüğün kendi dokusu: kabarcık öbekleri kenarları kemirir, içinde delikler açar (yakında santim ölçeğinde çözülür)
+    float f3 = textureGrad(uFoamTex, fuvB * 3.3 + 0.17, fdB.xy * 3.3, fdB.zw * 3.3).r, f4 = textureGrad(uFoamTex, fuvB.yx * 1.37 + 0.61, fdB.yx * 1.37, fdB.wz * 1.37).g, f5 = textureGrad(uFoamTex, fuvB * 9.1 + 0.43, fdB.xy * 9.1, fdB.zw * 9.1).g;
+    float ftk = ft + ((f4 - 0.5) * 0.34 + (f3 - 0.5) * 0.46 + (f5 - 0.5) * 0.30) * yk;
     // kenar yumuşaklığı pikselin ayak iziyle büyür: uzakta tırtıklı kenar kalmaz
-    float ew = 0.17 + clamp(fp * 0.55, 0.0, 0.25), lace = smoothstep(th - 0.03, th + ew, ft) * (0.42 + 0.58 * smoothstep(0.05, 0.6, dens));
+    float ew = 0.30 + clamp(fp * 0.45, 0.0, 0.20), lace = smoothstep(th - 0.06, th + ew, ftk) * (0.38 + 0.62 * smoothstep(0.05, 0.75, dens));
     // uzakta dantel seçilemez: örtü oranı kadar soluk beyazlık kalır
     float mask = mix(lace, dens * dens * 0.9, smoothstep(0.25, 1.1, fp));
+    // suya karışmış hava: köpüğün altında ve çevresinde su sütlü, açık camgöbeğine döner
+    col = mix(col, (uKeyColor * max(uKeyDir.y, 0.0) * (0.25 + 0.75 * sh) * 0.3183 + uSkyAmb * 0.8) * vec3(0.085, 0.245, 0.255), 0.42 * dens * dens * (1.0 - smoothstep(0.6, 2.0, fp)));
     // Köpük düz beyaz boya değildir: kabarcık yığını kabarıktır. Güneşe doğru komşu kalınlıkla karşılaştırıp yüzü aydınlatır, ardını gölgeler;
     // kalın yer aktır, incelen yerden altındaki su görünür. Aklık gerçek köpük aklığıdır (taze 0,72; eskimiş 0,4).
     vec2 sL = vec2(dot(uKeyDir.xz, uWindVec), dot(uKeyDir.xz, vec2(-uWindVec.y, uWindVec.x))); sL *= 1.0 / max(length(sL), 0.05);
     float f2 = textureGrad(uFoamTex, fuvA + sL * vec2(0.13, 0.30) * 0.10, fdA.xy, fdA.zw).r * 0.6 + textureGrad(uFoamTex, fuvB + sL * vec2(0.55, 0.95) * 0.045, fdB.xy, fdB.zw).g * 0.4;
-    float f3 = textureGrad(uFoamTex, fuvB * 3.3 + 0.17, fdB.xy * 3.3, fdB.zw * 3.3).r, rel = clamp((ft - f2) * 3.2 + (f3 - 0.5) * 0.8, -0.6, 0.6) * (1.0 - smoothstep(0.08, 0.6, fp)), thick = smoothstep(th - 0.05, th + 0.62, ft + (f3 - 0.5) * 0.35);
+    float rel = clamp((ft - f2) * 3.2 + (f3 - 0.5) * 0.9 + (f5 - 0.5) * 0.6, -0.65, 0.6) * (1.0 - smoothstep(0.08, 0.6, fp)), thick = smoothstep(th - 0.05, th + 0.72, ftk);
     vec3 Nf = normalize(mix(N, vec3(0.0, 1.0, 0.0), 0.35)); float ndl = max(dot(Nf, uKeyDir), 0.0);
-    vec3 foamCol = mix(vec3(0.34, 0.40, 0.42), vec3(0.72, 0.725, 0.72), thick) * (uKeyColor * (0.10 + 0.90 * ndl) * (1.0 + rel) * (0.18 + 0.82 * sh) * 0.3183 + uSkyAmb * (0.92 + 0.62 * rel) * mix(0.66, 1.0, thick) * ao);
+    vec3 foamCol = mix(vec3(0.27, 0.35, 0.37), vec3(0.70, 0.71, 0.705), thick) * (uKeyColor * (0.10 + 0.90 * ndl) * (1.0 + rel) * (0.18 + 0.82 * sh) * 0.3183 + uSkyAmb * (0.92 + 0.62 * rel) * mix(0.66, 1.0, thick) * ao);
     col = mix(col, foamCol, mask);
   }
   gl_FragColor = vec4(col, 0.5);
