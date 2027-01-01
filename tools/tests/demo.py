@@ -34,6 +34,17 @@ with sync_playwright() as p:
         dokun('#b-crew') or dokun('[aria-label*=ürettebat]'); ev("__kare(3)"); foto('mürettebat menüsü')
     if SEN == 'menu':
         dokun('#start [data-start=seyir]'); ev("__git(5)"); dokun('#b-crew'); ev("__kare(3)"); foto('mürettebat menüsü'); dokun('#cr-ayi'); ev("__git(45)"); foto('ayı bacağı'); ev("__kare(20)"); foto('ayı bacağı, oturmuş kare'); dokun('#b-crew'); ev("__kare(3)"); foto('menü: ayı bacağında'); dokun('#cr-bas'); ev("__git(75)"); ev("__kare(20)"); foto('balon'); dokun('#b-crew'); ev("__kare(3)"); dokun('#cr-bas'); ev("__git(60)"); ev("__kare(20)"); foto('balon indi')
+    if SEN in ('gorevtam', 'gorevson'):      # yalnız kartın ilk düğmesine basarak bütün yol: Zea'dan Hydra'ya. gorevson: Poros koyundan sonrası
+        dokun('#start [data-start=gorev]'); ev("__git(3)"); son = ''; bos = 0
+        if SEN == 'gorevson': print(ev("""() => { const G = __sim; G.gorev.basla({ v: 2, adim: 'seyir', bacak: 'Poros', liman: 'Egina', idx: 9, saat: 14.5, basla: 8.75 }); const V = G.gorev.V, r = V.rota, h = r[V.idx], o = r[V.idx - 1]; G.bagla.sifirla && G.bagla.sifirla(); G.motor.durdur(); const a = Math.atan2(h.x - o.x, h.z - o.z); G.s.L.halyard = 1; G.s.L.furl = 0; G.sahne(h.x - Math.sin(a) * 200, h.z - Math.cos(a) * 200, 1, 100); G.pilot = { psi: Math.atan2(h.x - o.x, -(h.z - o.z)), twa: 60, side: 1 }; G.camSnap(); __git(4); return r.map((q, i) => i + ':' + q.ad + (q.elle ? '*' : '')).join(' | '); }"""))
+        for i in range(400):
+            q = ev("() => { const V = __sim.gorev.V, b = document.getElementById('g-b1'), c = document.getElementById('g-b2'); return { kart: document.getElementById('g-is').textContent, b1: b.hidden ? '' : b.textContent, b2: c.hidden ? '' : c.textContent, adim: V.adim, bacak: V.bacak, idx: V.idx, var: __sim.gorev.vardiya, olay: V.olay, oto: V.oto, mesgul: __sim.crewBusy(), ekip: [V.ekipBas, V.ekipIndir].join(), bag: __sim.bagla.V.asama }; }"); k = q['kart'] + q['b1'] + q['bacak']
+            if k != son: foto(f"{q['kart']} [{q['b1']} | {q['b2']}]"); son = k; bos = 0
+            if q['adim'] == 'bitti': break
+            if q['var']: ev("() => { for (let i = 0; i < 30; i++) __kare(1); }"); continue
+            if q['b1'] and not q['mesgul'] and q['ekip'] in ('0,0', ',') and not (q['adim'] == 'bagli' and q['bag'] == 'coz'): dokun('#g-b1')
+            ev("() => { for (let i = 0; i < 240; i++) __sim.adim(1 / 30); __kare(1); }"); bos += 1
+            if bos > 60: print('   TAKILDI', json.dumps(q, ensure_ascii=False)); foto('takıldı'); break
     if SEN == 'gorev':
         dokun('#start [data-start=gorev]'); ev("__git(4)"); foto('Zea'); dokun('#g-b1'); ev("__git(60)"); foto('çözüldü'); ev("__git(90)"); foto('kanalda'); ev("__git(120)"); foto('çıkış'); 
         for i in range(12):

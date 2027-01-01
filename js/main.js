@@ -596,10 +596,10 @@ async function boot(saved) {
     // kara: bu rotada kaç saniye sonra sığ
     let tk = 999; const fx = Math.sin(A.psi) * A.v, fz = -Math.cos(A.psi) * A.v; for (let u = 6; u <= 90; u += 6) if (sig(s.x + fx * u, s.z + fz * u)) { tk = u; break; }
     const ekipte = G.pilot && !G.tillerHeld && s.autoDumen;
-    const agir = s.motor.on && s.sog < 4.2 * KN; if (tk < 70 && G.t - goz.sigT > (agir ? 12 : 28) && (!agir || tk * A.v < 16 + BD.spec.boy)) { goz.sigT = G.t; const m = Math.round(tk * A.v / 10) * 10; say(`Gözcü: önümüz ${m} metre sonra sığ.${ekipte ? (tk < 60 ? ' Açılıyoruz.' : '') : ' Rotayı değiştir.'}`, 'warn', 4); }
+    const agir = s.motor.on && s.sog < 4.2 * KN; if (tk < 70 && !(G.bagla && G.bagla.etkin) && !(G.gorev.aktif && G.gorev.V.oto) && G.t - goz.sigT > (agir ? 12 : 28) && (!agir || tk * A.v < 16 + BD.spec.boy)) { goz.sigT = G.t; const m = Math.round(tk * A.v / 10) * 10; say(`Gözcü: önümüz ${m} metre sonra sığ.${ekipte ? (tk < 60 ? ' Açılıyoruz.' : '') : ' Rotayı değiştir.'}`, 'warn', 4); }
     if (!ekipte || agir) { goz.eski = null; return; }
     const kac = acil && acil.y.t < 50 && (acil.y.veren === 'A' || acil.y.t < 9) ? acil : null;
-    if (kac || tk < 60) {
+    if (kac || (tk < 60 && !(G.gorev.aktif && G.gorev.V.oto))) {
       const T = kac ? kac.T : { x: 1e6, z: 1e6, psi: 0, v: 0, L: 1 }, k = kacis(A, T, kac ? kac.gv + 8 : 0, sig); if (Math.abs(wrapPi(k.psi - A.psi)) > 0.1) { if (!goz.eski && kac) goz.eski = { ...G.pilot }; const a = wrapPi(wind.dir + wind.shift - k.psi), yeni = { twa: clamp(Math.abs(a) / DEG, 38, 176), side: a >= 0 ? 1 : -1 }; if (yeni.side !== G.pilot.side) say(Math.abs(s.twa) < 90 * DEG ? 'Dümenci: alesta tramola! Tramola!' : 'Dümenci: alesta kavança! Kavança!', 'crew', 2.6); G.pilot = yeni; goz.don = 6; }
     } else if (goz.eski) {      // eski rotada yeniden çatışma çıkmayacaksa dönülür
       goz.don -= 0.5; const pe = wrapPi(wind.dir + wind.shift - goz.eski.side * goz.eski.twa * DEG), A2 = { ...A, psi: pe, r: goz.eski.side }; if (goz.don <= 0 && !acil && !world.ai.some((b) => { if (b.gizli) return false; const T = world.tekneA(b, wind), y = yolHakki(A2, T); return y.uz < 340 && y.t > 0 && y.t < 95 && y.d < 14 + 0.8 * (A.L + T.L); })) { G.pilot = goz.eski; goz.eski = null; say('Dümenci: yol verdik, eski rotaya dönüyoruz.', 'crew', 2.6); } }

@@ -75,7 +75,7 @@ export function createBagla(G) {
     const Y = YERLER[ad]; if (!Y) return false; V.yer = Y; boat(); const psi = psiN(Y), o = 1.35 + L / 2; G.jumpTo(Y.x + Y.nx * o, Y.z + Y.nz * o); s.psi = psi; s.u = s.v = s.om = s.phi = s.dphi = s.sog = 0; s.moored = false; halatHazir(Y);
     for (const k of V.kic) { const [px, pz] = abs(k.a, k.b); k.on = 1; k.l = Math.hypot(k.bx - px, k.bz - pz); } const [kg, w, boy] = capa(), B = o + L * 0.47, uz = Math.min(boy * 0.8, Math.max(B + 16, 4.4 * L)), x = Y.x + Y.nx * uz, z = Y.z + Y.nz * uz, D = Math.max(2.5, geo.depth(x, z)), fb = 0.9 * Math.cbrt(L / 7.6) + 0.1, u = uz - B;
     let Lz = u + (D + fb) * 0.4; for (let i = 0; i < 60; i++) { if (zincir(u, D + fb, Lz, w)[0] < kg * 16) break; Lz += 0.15; } V.demir = { x, z, D, fb, kg, w, boy, L: Lz, kal: Lz, dus: 0, dusT: 1, ver: false, cek: 0, tuttu: 1, H: 0, kalkik: 0, taradi: 0, u, dip: 21, kaya: false, kalk: 0, uzak: uz, zincirde: false };
-    V.asama = 'bagli'; V.ust = 1; V.kalite = null; G.pilot = null; return true;
+    V.asama = 'bagli'; V.ust = 1; V.kalite = null; G.pilot = null; V.q = olc(Y); return true;
   }
   function sifirla() { V.asama = 'yok'; V.yer = null; V.demir = null; V.kic = []; V.ust = 0; }
 
