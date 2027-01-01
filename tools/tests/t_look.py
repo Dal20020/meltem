@@ -1,6 +1,6 @@
 # Oyuncunun gördüğü kare: dikey telefon, varsayılan takip kamerası. Görüntü kalitesini eleştirel gözle incelemek için.
 import sys, json, os
-sys.path.insert(0, '/home/claude/sailtest')
+sys.path.insert(0, __import__('os').path.dirname(__import__('os').path.abspath(__file__)))
 import shot
 from playwright.sync_api import sync_playwright
 port = shot.serve()
@@ -21,5 +21,5 @@ with sync_playwright() as p:
           for (const el of document.querySelectorAll('#hud, #drawer, #sheet, .hud, #lesson, #toast, #msg')) el.style.visibility = 'hidden';
           __run(2); G.camSnap(); __run(40);
           return JSON.stringify({ kn: +(s.sog / 0.5144).toFixed(1), heel: +(s.phi * 57.3).toFixed(0), hs: +G.waves.hs.toFixed(2), st: G.adaptState() }); }""", c)
-        path = f'/home/claude/sailtest/{out}_{k}.png'; pg.screenshot(path=path, timeout=240000); print(k, c[:4], r)
+        path = f'/tmp/{out}_{k}.png'; pg.screenshot(path=path, timeout=240000); print(k, c[:4], r)
     print('hatalar:', errs[:3]); b.close()

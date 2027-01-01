@@ -1,5 +1,5 @@
 // İzin taşıdığı enerjiden dalga direnci: R = 2 γ E / U (sönüm γ ile dengedeki toplam enerji E). Gerçek teknelerin artık direnciyle karşılaştır.
-import { OceanCore, WAKE, GRAV, TAU } from '/home/claude/meltem/js/ocean.js';
+import { OceanCore, WAKE, GRAV, TAU } from '../../js/ocean.js';
 const core = new OceanCore([WAKE.C]); core.setState({ kn: 10, fetch: 1e12, swellK: 1, dir: 0 }, true);
 const W = core.wake;
 function run(U, o) {

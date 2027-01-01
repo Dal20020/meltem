@@ -137,8 +137,14 @@ export function createTowns(geo, scene, renderer, planJson) {
   for (const k of PARCA) { const m = Math.max(1, Math.round(k.a * 2 / 11)); for (let q = 0; q < m; q++) { const f = (q + 0.5) / m, x = k.ax + (k.bx - k.ax) * f, z = k.az + (k.bz - k.az) * f; kv(x, z).me.push({ k, x, z, L: k.a * 2 / m, son: k.son && q === m - 1, bas: q === 0 && k.i > 0 }); } }
   // rıhtım duvarı: yol çizgisinden kıyıya inilir, su kenarı boyunca kesme taş duvar ve harpuşta taşı örülür (arazi ağının yumuşattığı köşe keskinleşir)
   const kiyiya = (x, z) => { for (let k = 0; k < 6; k++) { const d = geo.shore(x, z); if (Math.abs(d) < 0.12) break; const e = 3, gx = geo.sd(x + e, z) - geo.sd(x - e, z), gz = geo.sd(x, z + e) - geo.sd(x, z - e), l = Math.hypot(gx, gz); if (l < 0.5) return null; x -= gx / l * d; z -= gz / l * d; } return Math.abs(geo.shore(x, z)) < 0.8 ? [x, z, 0] : null; };
+  const isin = (x, z, nx, nz) => { for (let t = 1.5; t < 46; t += 1.5) if (geo.shore(x + nx * t, z + nz * t) > 0) { let a = t - 1.5, b = t; for (let k = 0; k < 6; k++) { const m = (a + b) / 2; if (geo.shore(x + nx * m, z + nz * m) > 0) b = m; else a = m; } return [x + nx * b, z + nz * b, 0]; } return null; };
   function rihtim(B, ox, oz, ax, az, bx, bz) {
-    const a = kiyiya(ax, az), b = kiyiya(bx, bz); if (!a || !b) return; const dx = b[0] - a[0], dz = b[1] - a[1], L = Math.hypot(dx, dz); if (L < 0.8 || L > 22) return; const mx = (a[0] + b[0]) / 2, mz = (a[1] + b[1]) / 2; if (geo.height((ax + bx) / 2, (az + bz) / 2) > 3.2) return;
+    let a = kiyiya(ax, az), b = kiyiya(bx, bz), L = a && b ? Math.hypot(b[0] - a[0], b[1] - a[1]) : 99;
+    if (L < 0.8 || L > 22) {      // kıyıya en kısa yol belirsizse (dar burun, köşe): yola dik, denize doğru
+      const l = Math.hypot(bx - ax, bz - az) || 1, cx = (ax + bx) / 2, cz = (az + bz) / 2; let px = -(bz - az) / l, pz = (bx - ax) / l; if (geo.sd(cx + px * 16, cz + pz * 16) < geo.sd(cx - px * 16, cz - pz * 16)) { px = -px; pz = -pz; }
+      a = isin(ax, az, px, pz); b = isin(bx, bz, px, pz); L = a && b ? Math.hypot(b[0] - a[0], b[1] - a[1]) : 99; if (L < 0.8 || L > 22) return;
+    }
+    const dx = b[0] - a[0], dz = b[1] - a[1]; const mx = (a[0] + b[0]) / 2, mz = (a[1] + b[1]) / 2; if (geo.height((ax + bx) / 2, (az + bz) / 2) > 3.2) return;
     let nx = -dz / L, nz = dx / L; if (geo.sd(mx + nx * 4, mz + nz * 4) < geo.sd(mx - nx * 4, mz - nz * 4)) { nx = -nx; nz = -nz; } const yaw = Math.atan2(nx, nz), h = hash2(Math.round(mx * 2), Math.round(mz * 2), 81), t = 0.88 + 0.24 * h, T0 = [0.36 * t, 0.345 * t, 0.31 * t], T1 = [0.50 * t, 0.48 * t, 0.435 * t];
     B.kutu.koy(mx - nx * 0.95 - ox, -1.7, mz - nz * 0.95 - oz, L + 0.5, 2.86, 2.6, 0, T0, yaw, T0, 1 + h * 96, 3); B.kutu.koy(mx + nx * 0.12 - ox, 1.12, mz + nz * 0.12 - oz, L + 0.35, 0.17, 0.62, 0, T1, yaw, T1, 1 + h * 60, 3);
     if (h < 0.55) { B.kutu.koy(mx - nx * 0.55 - ox, 1.2, mz - nz * 0.55 - oz, 0.24, 0.42, 0.24, 0, [0.045, 0.045, 0.05], yaw, T1, 1, 2); B.kutu.koy(mx - nx * 0.55 - ox, 1.58, mz - nz * 0.55 - oz, 0.36, 0.10, 0.36, 0, [0.045, 0.045, 0.05], yaw, T1, 1, 2); }      // iskele babası

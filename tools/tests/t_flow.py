@@ -1,7 +1,7 @@
 # Eğitimin baştan sona akış sınaması: her adım "Göster" işleviyle (teknenin kendisi) oynatılır, bilgi kartları kendiliğinden geçilir.
 # Her adımın kaç saniyede tamamlandığı yazılır; takılan adım "TAKILDI" diye işaretlenir. Görüntü alınmaz.
 import sys, json, os
-sys.path.insert(0,'/home/claude/sailtest')
+sys.path.insert(0, __import__('os').path.dirname(__import__('os').path.abspath(__file__)))
 import shot
 from playwright.sync_api import sync_playwright
 port=shot.serve()

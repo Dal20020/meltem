@@ -1,6 +1,6 @@
-# Halat mantığının ekranda görünüşü: laçka, yüklü, kilitli şeritler; engel nedeni ve önce el atılacak halat. Çıktı: /home/claude/sailtest/hg_*.png
+# Halat mantığının ekranda görünüşü: laçka, yüklü, kilitli şeritler; engel nedeni ve önce el atılacak halat. Çıktı: /tmp/hg_*.png
 import sys, os, json
-sys.path.insert(0,'/home/claude/sailtest')
+sys.path.insert(0, __import__('os').path.dirname(__import__('os').path.abspath(__file__)))
 import shot
 from playwright.sync_api import sync_playwright
 port=shot.serve()

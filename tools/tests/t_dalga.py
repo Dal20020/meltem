@@ -1,6 +1,6 @@
 # Baş dalgaya girerken: 26 kn, 1,8 m deniz; serpinti ve köpük (yakın bakış), art arda anlar
 import sys, json, time
-sys.path.insert(0, '/home/claude/sailtest')
+sys.path.insert(0, __import__('os').path.dirname(__import__('os').path.abspath(__file__)))
 import shot
 from playwright.sync_api import sync_playwright
 from PIL import Image
@@ -20,4 +20,4 @@ with sync_playwright() as p:
         f = f'/tmp/{TAG}_{k}.png'; pg.screenshot(path=f, timeout=240000); ims.append(Image.open(f).convert('RGB')); print(k, q)
         pg.evaluate("__sim.ff(1.2); __sim.camSnap()")
     print(pg.evaluate("JSON.stringify((__sim.shaderErrors||[]).slice(0,2))")[:900], logs[:3]); b.close()
-w, h = ims[0].size; S = Image.new('RGB', (w * 2 + 6, h * 3 + 12)); [S.paste(i, ((k % 2) * (w + 6), (k // 2) * (h + 6))) for k, i in enumerate(ims)]; S.save(f'/home/claude/sailtest/{TAG}_sheet.png'); print(S.size)
+w, h = ims[0].size; S = Image.new('RGB', (w * 2 + 6, h * 3 + 12)); [S.paste(i, ((k % 2) * (w + 6), (k // 2) * (h + 6))) for k, i in enumerate(ims)]; S.save(f'/tmp/{TAG}_sheet.png'); print(S.size)

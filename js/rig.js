@@ -34,7 +34,7 @@ function jibPoint(u, v, st, o) {
   const c = jibChord(v) * st.out, ang = st.jib + st.jtwist * v * st.jside;
   const sn = Math.sin(ang), cs = Math.cos(ang);
   const lx = RIG.jibTack[0] + JLUFF[0] * v, ly = RIG.jibTack[1] + JLUFF[1] * v, lz = RIG.jibTack[2] + JLUFF[2] * v;
-  let d = st.jdepth * c * camberProfile(u, 0.38) * (0.5 + 0.5 * Math.sin(Math.PI * v)) * st.jcamber;
+  let d = st.jdepth * c * camberProfile(u, 0.38) * (0.5 + 0.5 * Math.sin(Math.PI * v) + st.jfoot * 0.75 * (1 - v) * (1 - v)) * st.jcamber;
   d += st.jluff * 0.10 * c * (0.2 + 0.8 * u) * Math.sin(6.2832 * (2.4 * u - 5.2 * st.t) + v * 11.0) * (0.6 + 0.4 * Math.sin(st.t * 15.0 + v * 4.0));
   o[0] = lx + c * u * sn + cs * d;
   o[1] = ly + 0.115 * c * u * (1 - v);
@@ -137,7 +137,7 @@ export function createRig(model, scene) {
   const { root, M, geo } = model, [kx, ky, kz] = model.k;
   LUFF = sub(RIG.mainHead, RIG.mainTack); JLUFF = sub(RIG.jibHead, RIG.jibTack);
   const st = { boom: 0, twist: 0.15, side: 1, camber: 0, depth: 0.12, depthLow: 0.12, depthUp: 0.12, draft: 0.44, drop: 1, luff: 0, t: 0, reefSlack: 0, lift: 0, wrinkle: 0,
-    jib: 0, jtwist: 0.2, jside: 1, jcamber: 0, jdepth: 0.13, jluff: 0, out: 0 };
+    jib: 0, jtwist: 0.2, jfoot: 0, jside: 1, jcamber: 0, jdepth: 0.13, jluff: 0, out: 0 };
   // --- bumba ---
   const boom = new THREE.Group(); boom.position.set(...RIG.goose); boom.rotation.order = 'YXZ'; root.add(boom);
   const bm = new THREE.Mesh(bumbaAg(RIG.boomLen), M.direk || M.alu); boom.add(bm); { const k = new THREE.Mesh(bumbaUcu(RIG.boomLen), M.black); boom.add(k); }
@@ -185,7 +185,7 @@ export function createRig(model, scene) {
     balP: new Rope(root, M.rope.balP, 0.006, 24), balS: new Rope(root, M.rope.balS, 0.006, 24), balH: new Rope(root, M.rope.halyard, 0.005, 2), tackR: new Rope(root, M.rope.back, 0.005, 3),
     dirMandar: new Rope(root, M.rope.halyard, 0.005, 5),      // mandarın direkten çıkıp direk dibine inen dış parçası: ekip burada asılır
     balanc: new Rope(root, M.rope.back, 0.0035, 12),      // balançina: direk tepesinden bumba cundasına
-    furl: new Rope(root, M.rope.furl, 0.004, 12), trav: new Rope(root, M.rope.trav, 0.004, 4),
+    furl: new Rope(root, M.rope.furl, 0.004, 12), trav: new Rope(root, M.rope.trav, 0.004, 4), rayP: new Rope(root, M.rope.trav, 0.0035, 9), rayS: new Rope(root, M.rope.trav, 0.0035, 9),
     moor: new Rope(scene, M.rope.plain, 0.009, 12), kicH: [new Rope(scene, M.rope.plain, 0.010, 12), new Rope(scene, M.rope.plain, 0.010, 12)], zinc: new Rope(scene, M.steel, 0.011, 14),
   };
   const araba = !!model.d.spec.araba, car = new THREE.Mesh(geo.box, M.black); car.scale.set(0.11, 0.05, 0.07); car.visible = araba; root.add(car); R.trav.mesh.visible = araba;
@@ -194,6 +194,9 @@ export function createRig(model, scene) {
   // makaralar: instancing (ıskota palangası, baskı, kıç ıstralya, direk dibi)
   const blockGeo = new THREE.CylinderGeometry(0.03, 0.03, 0.022, 12); blockGeo.rotateZ(Math.PI / 2);
   const blocks = new THREE.InstancedMesh(blockGeo, M.steel, 12); blocks.frustumCulled = false; root.add(blocks);
+  // flok ıskotasının arabaları: yan raydaki kızak, üstünde ayakta duran makara, yan yanakları ve kilit pimi
+  const flokRay = model.d.phys.flokRay !== 0 && !RIG.ray, rayAr = [-1, 1].map(() => { const g = new THREE.Group(), p = (ge, m, x, y, z, a, b, c) => { const q = new THREE.Mesh(ge, m); q.position.set(x, y, z); q.scale.set(a, b, c); g.add(q); }; p(geo.box, M.black, 0, 0.012, 0, 0.050, 0.026, 0.105); p(blockGeo, M.steel, 0, 0.060, 0.004, 0.9, 1.05, 1.05); for (const e of [-1, 1]) p(geo.box, M.black, e * 0.0155, 0.055, 0.002, 0.007, 0.074, 0.050); p(geo.box, M.steel, 0.019, 0.034, 0.040, 0.008, 0.022, 0.008); g.visible = flokRay; root.add(g); return g; });
+  R.rayP.mesh.visible = R.rayS.mesh.visible = flokRay;
   const dm = new THREE.Object3D();
   // usturmaçalar: her bordada üç tane, küpeşteden ince halatla sarkar; yalnız limanda asılır
   const usG = new THREE.CapsuleGeometry(0.115, 0.52, 5, 12), usM = new THREE.MeshStandardMaterial({ color: 0xdedbd2, roughness: 0.52, metalness: 0 }), ustur = new THREE.InstancedMesh(usG, usM, 6), usIp = new THREE.InstancedMesh(geo.cyl6, M.wire, 6); ustur.frustumCulled = usIp.frustumCulled = false; ustur.visible = usIp.visible = false; root.add(ustur, usIp);
@@ -268,7 +271,7 @@ export function createRig(model, scene) {
       st.lift = s.boomLift; st.wrinkle = s.wrinkle * Math.min(1, Math.abs(s.camber) * 1.5);
       const needReef = Ln.halyard < 0.93; st.reefSlack = needReef ? 1 - (Ln.halyard > 0.78 ? Ln.reef1 : Ln.reef2) : 0;
       st.jib = s.jib; st.jside = Math.sign(s.jibCamber) || Math.sign(s.jib) || 1; st.jcamber = s.jibCamber; st.jdepth = s.depthJib; st.jluff = s.luffJib * Math.min(1, s.aws / 4);
-      st.out = clamp(1 - Ln.furl, 0, 1); st.jtwist = (0.12 + 0.25 * clamp(Math.abs(s.jib) / 1.2, 0, 1));
+      st.out = clamp(1 - Ln.furl, 0, 1); st.jtwist = (0.12 + 0.25 * clamp(Math.abs(s.jib) / 1.2, 0, 1)) - 0.26 * clamp(s.flokSapma || 0, -0.8, 0.45); st.jfoot = clamp(s.flokSapma || 0, -0.7, 0.7);
       boom.rotation.y = s.boom; boom.rotation.x = -st.lift;
       const mainUp = Ln.halyard > 0.04, jibUp = st.out > 0.04;
       main.mesh.visible = mainUp; jib.mesh.visible = jibUp;
@@ -318,10 +321,16 @@ export function createRig(model, scene) {
       for (let k = 0; k < 2; k++) { const o = (k - 0.5) * 0.03; R.vang[k].set(0, vb[0] + o, vb[1], vb[2]); R.vang[k].set(1, vm[0] + o, vm[1], vm[2]); R.vang[k].commit(2); }
       setBlock(2, vb); setBlock(3, vm);
       // flok ıskotaları: ıskota yakası -> ray arabası -> vinç. Rüzgârüstündeki boşta olan direğin önünden dolanır
+      const rayZ = RIG.jibCar[2] + (flokRay ? 0.42 - 0.84 * clamp(Ln.flokAraba, 0, 1) : 0), rayY = deckFloor(RIG.jibCar[0], rayZ);
+      cp(L('jibCar'), [(Math.sign(s.jib) || 1) * RIG.jibCar[0], rayY + 0.07, rayZ]);
       const clew = jibUp ? jibPoint(1, 0, st, L('jibClew')) : cp(L('jibClew'), [RIG.jibTack[0], RIG.jibTack[1] + 0.9, RIG.jibTack[2] + 0.35]);
       for (const sg of [1, -1]) {
         const r = sg > 0 ? R.jibS : R.jibP, v = sg > 0 ? Ln.jibS : Ln.jibP;
-        const carP = [sg * RIG.jibCar[0], deckFloor(RIG.jibCar[0], RIG.jibCar[2]) + 0.05, RIG.jibCar[2]], win = [sg * RIG.winch[0], deckFloor(RIG.winch[0], RIG.winch[2]) + 0.075, RIG.winch[2]];
+        if (flokRay) {      // arabayı öne çeken halat: kızaktan rayın önündeki makaraya, oradan geriye koç boynuzuna
+          const g = rayAr[sg < 0 ? 0 : 1], q = sg < 0 ? R.rayP : R.rayS, x = sg * RIG.jibCar[0], xi = x - sg * 0.055, z0 = RIG.jibCar[2] - 0.56, z1 = RIG.jibCar[2] + 0.74; g.position.set(x, rayY + 0.022, rayZ);
+          q.set(0, x, rayY + 0.034, rayZ - 0.05); q.set(1, x, deckFloor(RIG.jibCar[0], z0) + 0.030, z0); q.set(2, (x + xi) / 2, deckFloor(RIG.jibCar[0], z0) + 0.030, z0 - 0.028); for (let i = 3; i < 9; i++) { const z = z0 + (z1 - z0) * (i - 3) / 5; q.set(i, xi, deckFloor(Math.abs(xi), z) + 0.014, z); } q.commit(9);
+        }
+        const carP = [sg * RIG.jibCar[0], rayY + (flokRay ? 0.112 : 0.05), rayZ], win = [sg * RIG.winch[0], deckFloor(RIG.winch[0], RIG.winch[2]) + 0.075, RIG.winch[2]];
         const sameSide = clew[0] * sg >= -0.05, loaded = sg > 0 ? s.load.jibS : s.load.jibP;
         const slack = clamp(v * 0.9 - loaded * 0.6, 0, 1) * (jibUp ? 1 : 0.6);
         let n = 0;
@@ -385,7 +394,7 @@ export function createRig(model, scene) {
         if (!isJib) { fn(0.95, vq, st, tmp2); dx = tmp[0] - tmp2[0]; dz = tmp[2] - tmp2[2]; }
         const dl = Math.hypot(dx, dz) || 1; dx /= dl; dz /= dl;
         const nx = dz, nz = -dx;                              // yelken normali (yatay)
-        const trim = isJib ? s.trimJib : s.trimMain;
+        const trim = isJib ? s.trimJib + (s.flokSapma || 0) * 15 * (q.v - 0.5) : s.trimMain;      // araba arkadaysa tepe açıktır: üst kurdele önce kalkar; öndeyse alttaki
         let lift = 0, stall = 0;
         if (isJib) { if (q.side === wSide) lift = smoothstep(-2.5, -6.5, trim); else stall = smoothstep(5, 10, trim); }
         else stall = Math.min(1, smoothstep(5, 11, trim) + smoothstep(1.5, 6, s.twistOpt - s.twist) * (0.35 + 0.65 * q.v));
@@ -440,7 +449,7 @@ export function createRig(model, scene) {
     },
   };
   const HL = { mainSheet: [...R.anaP, R.anaKP, ...R.anaS, R.anaKS], mainP: [...R.anaP, R.anaKP], mainS: [...R.anaS, R.anaKS], preventer: [R.prev], balMandar: [R.balH], balP: [R.balP], balS: [R.balS], gonUst: [R.gUst], gonAlt: [R.gAlt], tack: [R.tackR], vang: R.vang, jibP: [R.jibP], jibS: [R.jibS], halyard: [R.halUp, R.halDeck], reef1: [R.reef1], reef2: [R.reef2],
-    cunningham: [R.cunn], outhaul: [R.out], backstay: R.back, furl: [R.furl], traveler: [R.trav], moor: [R.moor], balanc: [R.balanc] };
+    cunningham: [R.cunn], outhaul: [R.out], backstay: R.back, furl: [R.furl], traveler: [R.trav], flokAraba: [R.rayP, R.rayS], moor: [R.moor], balanc: [R.balanc] };
   let hlSig = '';
   const STATIC = {
     mast: RIG.mp(0.6), spreader: [0.5, RIG.mp(0.47)[1], RIG.mp(0.47)[2] + 0.1], forestay: RIG.fs(0.5), backstay: [0, 6.2, 1.6], shroud: [0.95, 3.4, -0.6],

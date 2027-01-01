@@ -1,6 +1,6 @@
 # Emir ve ekip: halat ancak biri başına varınca kıpırdıyor mu, işler sırayla mı yapılıyor, ekip komutları ve tramola gerçek sürede bitiyor mu.
 import sys, os, json
-sys.path.insert(0,'/home/claude/sailtest')
+sys.path.insert(0, __import__('os').path.dirname(__import__('os').path.abspath(__file__)))
 import shot
 from playwright.sync_api import sync_playwright
 port=shot.serve(); tekneler=sys.argv[1].split(',') if len(sys.argv)>1 else ['b76','b55','b116']; kotu=0

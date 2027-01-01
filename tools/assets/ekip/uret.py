@@ -21,6 +21,8 @@ def kur(ad, kilik):
     elif ad == 'genc': p = g('outfit_male_casualsuit06', tisort06('#c8402f', '#27364f')); y1 = E['baldirL'][0][1] + 0.55; bollas(p, E, 0.0, y1, 0.16); kirp(p, y1); bacak = y1 + 0.5; L.append(ts(p, 7400)); L.append(ts(g('shoes_shoes02', spor2('#44566f'), 4, 0.8, False), 1700))
     else: p = g('outfit_male_casualsuit03', gomlek03('#1f3154', '#e8e6df', '#a89b80')); y1 = E['baldirL'][0][1] + 0.35; bollas(p, E, 0.0, y1, 0.15); kirp(p, y1); bacak = y1 + 0.5; L.append(ts(p, 7000)); L.append(ts(g('shoes_shoes01', boya(ac(DK + 'outfit_shoes01.jpg'), '#5a4632', 0.8), 4, 0.8), 1700))
     BP = govde_parcalari(B, V, G, F, U, uv, K['deri'], giz, bacak if (kis or ad != 'kadin') else -0.05, kis or ad in ('kaptan', 'adam')); [bronz(q, K['bronz']) for q in BP]; yuz_isle(BP[0], gz, *(K['sakal'] or (0.0, '#000000')), K['yanik'])
+    if K['kep'] or (kis and ad == 'genc'):      # şapkanın altında kalan kafa derisi biraz içeri çekilir: kumaşın arasından görünmesin
+        q = BP[0].X; ic = q[:, 1] > 8.36; q[ic, 0] *= 0.955; q[ic, 2] = 0.42 + (q[ic, 2] - 0.42) * 0.955; q[ic, 1] = 8.36 + (q[ic, 1] - 8.36) * 0.93
     for p, h in zip(BP, (5200, 2600, 2400)):
         p.E_ = E
         if p.tur == 2 and p is BP[1] and kis: eldiven(p)

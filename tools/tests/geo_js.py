@@ -1,6 +1,6 @@
 # geo.js'i boş sayfada yükler, verilen js dosyasını (g = createGeo()) çalıştırır, sonucu yazar: geo_js.py betik.js
 import sys, os
-sys.path.insert(0,'/home/claude/sailtest')
+sys.path.insert(0, __import__('os').path.dirname(__import__('os').path.abspath(__file__)))
 import shot
 from playwright.sync_api import sync_playwright
 port=shot.serve(); js=open(sys.argv[1],encoding='utf8').read()

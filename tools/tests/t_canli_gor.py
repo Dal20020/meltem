@@ -1,9 +1,9 @@
 # Canlı kipin ekranları: açılış (dikey, yatay), hava menüsü, fırtınada bağlı başlangıç
 import sys, os, json
-sys.path.insert(0,'/home/claude/sailtest')
+sys.path.insert(0, __import__('os').path.dirname(__import__('os').path.abspath(__file__)))
 import shot
 from playwright.sync_api import sync_playwright
-exec(open('/home/claude/sailtest/t_canli.py').read().split("hangi=sys.argv")[0])
+exec(open(__import__('os').path.join(__import__('os').path.dirname(__import__('os').path.abspath(__file__)), 't_canli.py')).read().split("hangi=sys.argv")[0])
 S['o']=('2027-01-02T07:30:00Z',12,335,19,2,35,0,30000,0.6,0.5,0.2,190,5)
 with sync_playwright() as p:
     b=p.chromium.launch(executable_path='/usr/bin/google-chrome', headless=True, args=['--use-gl=angle','--use-angle=swiftshader','--enable-unsafe-swiftshader','--ignore-gpu-blocklist','--no-sandbox','--disable-background-networking'])

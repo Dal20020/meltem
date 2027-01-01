@@ -1,6 +1,6 @@
 # Kıçtan kara bağlanma: demir, tornistan, halatlar, bekleme, ayrılma. t_bagla.py [tekneler] [limanlar] [resim]
 import sys, os, json
-sys.path.insert(0,'/home/claude/sailtest')
+sys.path.insert(0, __import__('os').path.dirname(__import__('os').path.abspath(__file__)))
 import shot
 from playwright.sync_api import sync_playwright
 port=shot.serve(); TEK=(sys.argv[1] if len(sys.argv)>1 else 'b55,b76,b116,b152').split(','); LIM=(sys.argv[2] if len(sys.argv)>2 else 'Egina,Poros,Hydra').split(','); RES=len(sys.argv)>3

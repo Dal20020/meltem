@@ -1,6 +1,6 @@
 # Sayfada JS çalıştırır: t_js.py 'x,z' 'ifade'   (önce oraya ışınlanır, 2 kare çizer)
 import sys, time
-sys.path.insert(0, '/home/claude/sailtest')
+sys.path.insert(0, __import__('os').path.dirname(__import__('os').path.abspath(__file__)))
 import shot
 from playwright.sync_api import sync_playwright
 port = shot.serve(); X, Z = map(float, sys.argv[1].split(',')); src = open(sys.argv[2]).read() if sys.argv[2].endswith('.js') else sys.argv[2]

@@ -116,7 +116,7 @@ with sync_playwright() as p:
     msgs = pg.evaluate("(document.getElementById('gunc-kart') || {}).textContent || ''")
     check('seyirde güncelleme: kart çıktı', 'Yeni sürüm hazır' in msgs and 'Güncelle' in msgs, msgs)
     pg.click('#b-menu'); time.sleep(0.4)
-    pg.screenshot(path='/home/claude/sailtest/pwa_menu.png')
+    pg.screenshot(path='/tmp/pwa_menu.png')
     pg.evaluate("document.querySelector('#gunc-kart .pri').click()")
     t = time.time()
     while time.time() - t < 120:
@@ -150,7 +150,7 @@ with sync_playwright() as p:
     ctx.set_offline(True); pg.reload(); pg.wait_for_function(READY, timeout=240000); st = pg.evaluate(STATE)
     check('önbellek yeniden dolduktan sonra çevrimdışı açılış', st['ready'] and not st['err'], st['err'] or ''); ctx.set_offline(False)
 
-    pg.screenshot(path='/home/claude/sailtest/pwa_start.png')
+    pg.screenshot(path='/tmp/pwa_start.png')
     seen = set()
     for l in logs:
         if l[:160] in seen: continue

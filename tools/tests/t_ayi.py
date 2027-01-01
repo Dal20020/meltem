@@ -1,6 +1,6 @@
 # Pupa ve ayı bacağı oyunda: sönük flok, ekip komutu, gönder, kavança; halat şeritleri görünür. t_ayi.py [ETİKET] [görünüşler] (TEKNE=b116)
 import sys, json, time, os
-sys.path.insert(0, '/home/claude/sailtest')
+sys.path.insert(0, __import__('os').path.dirname(__import__('os').path.abspath(__file__)))
 import shot
 from playwright.sync_api import sync_playwright
 from PIL import Image
@@ -26,6 +26,6 @@ with sync_playwright() as p:
         if SEL and v[0] not in SEL: continue
         t = time.time()
         r = pg.evaluate("""(v) => { const G = __sim; G.cam.mode = v[1]; G.cam.yaw = v[2]; G.cam.pitch = v[3]; G.cam.dist = v[4]; if (G.ekip) G.ekip.attach(G.model); G.camSnap(); __run(12); return __dur(); }""", v)
-        f = f'/home/claude/sailtest/{TAG}_{v[0]}.png'; pg.screenshot(path=f, timeout=240000); ims.append(Image.open(f).convert('RGB').resize((W * 5 // 4, H * 5 // 4))); print(v[0], json.dumps(r), '%.0f s' % (time.time() - t), flush=True)
+        f = f'/tmp/{TAG}_{v[0]}.png'; pg.screenshot(path=f, timeout=240000); ims.append(Image.open(f).convert('RGB').resize((W * 5 // 4, H * 5 // 4))); print(v[0], json.dumps(r), '%.0f s' % (time.time() - t), flush=True)
     print(pg.evaluate("JSON.stringify((__sim.shaderErrors||[]).slice(0,2))")[:900], list(dict.fromkeys(logs))[:5]); b.close()
-w, h = ims[0].size; n = len(ims); c = n if n <= 4 else (n + 1) // 2; S = Image.new('RGB', (w * c, h * ((n + c - 1) // c))); [S.paste(i, ((k % c) * w, (k // c) * h)) for k, i in enumerate(ims)]; S.save(f'/home/claude/sailtest/{TAG}_sheet.png'); print(S.size)
+w, h = ims[0].size; n = len(ims); c = n if n <= 4 else (n + 1) // 2; S = Image.new('RGB', (w * c, h * ((n + c - 1) // c))); [S.paste(i, ((k % c) * w, (k // c) * h)) for k, i in enumerate(ims)]; S.save(f'/tmp/{TAG}_sheet.png'); print(S.size)

@@ -1,4 +1,4 @@
-import { OceanCore, CASC, NOC, sampleHeight } from '/home/claude/meltem/js/ocean.js';
+import { OceanCore, CASC, NOC, sampleHeight } from '../../js/ocean.js';
 const core = new OceanCore();
 for (const dirDeg of [0, 45, 135, 250]) {
   const st = { kn: 14, fetch: 1e12, swellK: 0, dir: dirDeg * Math.PI / 180 };

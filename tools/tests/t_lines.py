@@ -1,11 +1,11 @@
 # Halat etkilerinin görsel denetimi: baskı boş/kasılı (bumba ucu, burkulma), düz/torbalı yelken, yaka kırışıkları,
 # çekilen halatın bildirim satırı ve trim göstergesindeki biçim satırları.
 import sys, json
-sys.path.insert(0, '/home/claude/sailtest')
+sys.path.insert(0, __import__('os').path.dirname(__import__('os').path.abspath(__file__)))
 import shot
 from playwright.sync_api import sync_playwright
 from PIL import Image
-OUT = '/home/claude/sailtest'
+OUT = '/tmp'
 port = shot.serve(); logs = []
 with sync_playwright() as p:
     b = p.chromium.launch(executable_path='/usr/bin/google-chrome', headless=True, args=['--host-resolver-rules=MAP fonts.googleapis.com 127.0.0.1:9, MAP fonts.gstatic.com 127.0.0.1:9', '--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist', '--no-sandbox', '--no-proxy-server'])

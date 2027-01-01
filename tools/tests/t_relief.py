@@ -1,6 +1,6 @@
 # Arazi kabartması: ekran kartı ile işlemci aynı sonucu veriyor mu; kabartma resimleri.
 import sys, base64, json
-sys.path.insert(0, '/home/claude/sailtest')
+sys.path.insert(0, __import__('os').path.dirname(__import__('os').path.abspath(__file__)))
 import shot
 from playwright.sync_api import sync_playwright
 port = shot.serve(); PTS = json.loads(sys.argv[1]) if len(sys.argv) > 1 else [['hydra', -1900, 33600, 0], ['hydra1', -1900, 33600, 1], ['hydra3', -1900, 33600, 3], ['poros', -7200, 15300, 0]]

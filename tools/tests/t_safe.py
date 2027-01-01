@@ -1,11 +1,11 @@
 # Ana ekran uygulaması düzeni: çentik ve ana ekran çizgisi payları (safe-area) taklit edilir.
 # iPhone 14 dikey: üst 47, alt 34. Yatay: sol/sağ 47, alt 21.
 import sys, json, os
-sys.path.insert(0, '/home/claude/sailtest')
+sys.path.insert(0, __import__('os').path.dirname(__import__('os').path.abspath(__file__)))
 import shot
 from playwright.sync_api import sync_playwright
 from PIL import Image
-OUT = '/home/claude/sailtest'
+OUT = '/tmp'
 def run(tag, w, h, insets):
     port = shot.serve(); logs = []
     with sync_playwright() as p:

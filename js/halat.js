@@ -13,12 +13,12 @@
 import { BOAT, LINE_DEF, REEF_MARK, DEG, B0, acM, acMi, jibSlack, jibSlackInv, sheetToBoomDeg, boatScale, haulLine } from './physics.js';
 
 const c01 = (x) => Math.min(Math.max(x, 0), 1), P = (v) => '%' + Math.round(v * 100);
-export const AD = { mainP: 'iskele ana ıskota', mainS: 'sancak ana ıskota', jibP: 'iskele flok ıskotası', jibS: 'sancak flok ıskotası', halyard: 'mandar', furl: 'sarma halatı', reef1: '1. camadan halatı', reef2: '2. camadan halatı', vang: 'pupa palangası', balanc: 'balançina', backstay: 'kıç ıstralya gergisi', outhaul: 'alt yaka gergisi', cunningham: 'kaningam', traveler: 'araba', preventer: 'bumba önleyici', balMandar: 'balon mandarı', balP: 'iskele balon ıskotası', balS: 'sancak balon ıskotası', gonUst: 'gönder üst baskı', gonAlt: 'gönder alt baskı', tack: 'tack halatı' };
+export const AD = { mainP: 'iskele ana ıskota', mainS: 'sancak ana ıskota', jibP: 'iskele flok ıskotası', jibS: 'sancak flok ıskotası', halyard: 'mandar', furl: 'sarma halatı', reef1: '1. camadan halatı', reef2: '2. camadan halatı', vang: 'pupa palangası', balanc: 'balançina', backstay: 'kıç ıstralya gergisi', outhaul: 'alt yaka gergisi', cunningham: 'kaningam', traveler: 'araba', flokAraba: 'flok arabası', preventer: 'bumba önleyici', balMandar: 'balon mandarı', balP: 'iskele balon ıskotası', balS: 'sancak balon ıskotası', gonUst: 'gönder üst baskı', gonAlt: 'gönder alt baskı', tack: 'tack halatı' };
 const buyuk = (t) => t[0].toLocaleUpperCase('tr') + t.slice(1);
 const KARSI = { mainP: 'mainS', mainS: 'mainP', jibP: 'jibS', jibS: 'jibP', balP: 'balS', balS: 'balP' };
 const KOS = { mainP: 1.5, mainS: 1.5, jibP: 2.4, jibS: 2.4, balP: 1.8, balS: 1.8, vang: 1.6, balanc: 1.6, preventer: 2.0 };      // koyverilen halatın akma hızı (oran/s)
 // halatın boşundan kasılmışına elden geçen boyu (m, 7,6 m teknede; büyükte boyla uzar) ve elin hızı: alma, boşlama (m/s)
-export const BOY = { halyard: 9, balMandar: 9.5, jibP: 4.5, jibS: 4.5, balP: 6, balS: 6, mainP: 7, mainS: 7, furl: 5, reef1: 3, reef2: 3.6, vang: 1.4, balanc: 1.6, cunningham: 0.9, outhaul: 0.8, backstay: 1.0, traveler: 1.2, tack: 2.4, gonUst: 1.6, gonAlt: 1.6, preventer: 5 };
+export const BOY = { halyard: 9, balMandar: 9.5, jibP: 4.5, jibS: 4.5, balP: 6, balS: 6, mainP: 7, mainS: 7, furl: 5, reef1: 3, reef2: 3.6, vang: 1.4, balanc: 1.6, cunningham: 0.9, outhaul: 0.8, backstay: 1.0, traveler: 1.2, flokAraba: 1.3, tack: 2.4, gonUst: 1.6, gonAlt: 1.6, preventer: 5 };
 // Süreler gerçek teknelerden: 10 m'lik teknede ana yelken elle 15 saniyede basılır, flok 3-5 saniyede açılır; camadan 60-90 saniye (alışkın ekip), acemiyle
 // 2-3 dakika. Boş halat elle 1-1,5 m/s gelir; vinçte yük artarken 0,17'den 0,05 m/s'ye düşer; kilidi açmak, mandarı vince almak 1-2 saniyedir.
 const HIZ = { halyard: [1.15, 1.7], balMandar: [2.0, 1.7], jibP: [1.4, 2.4], jibS: [1.4, 2.4], balP: [1.6, 2.4], balS: [1.6, 2.4], mainP: [1.7, 2.4], mainS: [1.7, 2.4], furl: [1.0, 1.4], reef1: [0.75, 1.5], reef2: [0.75, 1.5], preventer: [1.2, 1.8], vang: [0.5, 0.9], balanc: [0.6, 1.0] };
@@ -93,6 +93,7 @@ export function kisit(s, key, yon) {
       if (L.halyard > REEF_MARK[n] + 0.03) ekle(0.12, `${n}. camadan halatı gergin, gelmez: önce mandarı ${P(REEF_MARK[n])} işaretine indir.`, { halyard: -1 });
       else { if (anaBagli() && !s.autoMain) ekle(0.35, 'Ana ıskota kasılı: bumba ucu kalkıp yeni köşeye yanaşamıyor.', anaCoz()); if (L.vang > 0.35 && !s.autoTune) ekle(0.35, 'Pupa palangası bumbayı aşağıda tutuyor: köşe bumbaya inemez.', { vang: -1 }); if (s.fMain > 620 && s.luffMain < 0.35) ekle(0.35, 'Yelken dolu: camadan halatı gelmez. Ana ıskotayı boşla.', { mainP: -1, mainS: -1 }); }
     } break;
+    case 'flokAraba': if (yon > 0 && s.fJib > 1500 && s.luffJib < 0.4) ekle(L.flokAraba, 'Flok ıskotası yüklü: araba öne gelmez. Iskotayı boşla ya da orsala, yük kalkınca kas.', { [s.jibKey]: -1 }); break;
     case 'furl': if (yon > 0 && s.gonder) ekle(L.furl, 'Gönder flokun yakasında: önce gönderi al.'); break;
     case 'jibP': case 'jibS': if (yon > 0) {
       if (L.furl > 0.93) ekle(0.90, 'Flok sarılı: önce sarma halatını boşla, flok açılsın.', { furl: -1 });

@@ -1,6 +1,6 @@
 # Çalışan ekip: istenen işi yaptırır, güverteye yakın kameradan ardışık kareler alır. t_ekip.py ETİKET senaryo[,senaryo] (TEKNE=b76, KN=12)
 import sys, json, time, os
-sys.path.insert(0, '/home/claude/sailtest')
+sys.path.insert(0, __import__('os').path.dirname(__import__('os').path.abspath(__file__)))
 import shot
 from playwright.sync_api import sync_playwright
 from PIL import Image, ImageDraw
@@ -49,7 +49,7 @@ with sync_playwright() as p:
         pg.evaluate("""([hz, twa]) => { const G = __sim, s = G.s, W = G.set.windDir * Math.PI / 180, t = twa / 57.2958; window.__cek = null; window.__ozel = null; G.s.moored = false; G.tillerHeld = false; s.psi = W - t; s.u = 2.2; s.L.halyard = 1; s.L.reef1 = s.L.reef2 = 0; s.L.furl = 0; s.autoMain = s.autoJib = s.autoTune = s.autoDumen = true; G.pilot = { twa, side: 1 }; for (let i = 0; i < 240; i++) G.ff(1 / 30); s.crew = 1; G.ekip.attach(G.model); __sn(0.2); (0, eval)('var __k; (() => { const G = __sim, s = G.s; ' + hz + ' })()'); __sn(0.1); }""", [hz, twa])
         for ad, js, sn in kareler:
             t0 = time.time(); r = pg.evaluate("""([js, sn, c]) => { (0, eval)('(() => { const G = __sim, s = G.s; ' + js + ' })()'); __sn(sn); const k = Math.cbrt(__sim.model.k[0] * __sim.model.k[1] * __sim.model.k[2]); __kam(c.map((q, i) => i === 6 ? q : i === 1 || i === 4 ? q + (k - 1) * 0.9 : q * (0.55 + 0.45 * k) * (Math.abs(q) > 1.4 || i === 2 || i === 5 ? 1 : 1))); __net(8); const Q = __sim.ekip.gem ? __sim.ekip.gem.Q.slice(1).map((q) => [q.gorev ? q.gorev.id : '-', q.mod, +q.x.toFixed(2), +q.z.toFixed(2), +(q.H.p.y - q.y).toFixed(2), q.ist.diz, q.yol.length]) : 0; const s = __sim.s, d = 57.2958; Q.push({ M: +s.ekipM.toFixed(2), crew: +s.crew.toFixed(2), P: Math.round(s.ekipP), yatma: +(s.phi * d).toFixed(1), kic: +(s.pitch * d).toFixed(2), kn: +(s.u / 0.5144).toFixed(1) }); return Q; }""", [js, sn, c])
-            f = f'/home/claude/sailtest/{TAG}_{tk}_{sen}_{ad}.png'; pg.screenshot(path=f, timeout=240000); im = Image.open(f).convert('RGB'); ImageDraw.Draw(im).text((10, 8), f'{tk} {sen}/{ad}', fill=(255, 60, 20)); ims.append(im); print(tk, sen, ad, json.dumps(r, ensure_ascii=False), '%.0f s' % (time.time() - t0), flush=True)
+            f = f'/tmp/{TAG}_{tk}_{sen}_{ad}.png'; pg.screenshot(path=f, timeout=240000); im = Image.open(f).convert('RGB'); ImageDraw.Draw(im).text((10, 8), f'{tk} {sen}/{ad}', fill=(255, 60, 20)); ims.append(im); print(tk, sen, ad, json.dumps(r, ensure_ascii=False), '%.0f s' % (time.time() - t0), flush=True)
     print(pg.evaluate("JSON.stringify((__sim.shaderErrors||[]).slice(0,2))")[:900], list(dict.fromkeys(logs))[:5]); b.close()
 w, h = ims[0].size; n = len(ims); c = int(os.environ.get('SUT', min(4, n))); A = Image.new('RGB', (w * c, h * ((n + c - 1) // c))); [A.paste(i, ((k % c) * w, (k // c) * h)) for k, i in enumerate(ims)]
-k = min(1, 2000 / A.size[0]); A = A.resize((int(A.size[0] * k), int(A.size[1] * k))); A.save(f'/home/claude/sailtest/{TAG}_sheet.png'); print(A.size)
+k = min(1, 2000 / A.size[0]); A = A.resize((int(A.size[0] * k), int(A.size[1] * k))); A.save(f'/tmp/{TAG}_sheet.png'); print(A.size)

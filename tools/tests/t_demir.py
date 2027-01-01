@@ -1,6 +1,6 @@
 # Serbest demirleme: kumluk koyda demir at, kaloma ver, rüzgârda tut, demir al. t_demir.py [tekne] [kn]
 import sys, os, json
-sys.path.insert(0,'/home/claude/sailtest')
+sys.path.insert(0, __import__('os').path.dirname(__import__('os').path.abspath(__file__)))
 import shot
 from playwright.sync_api import sync_playwright
 port=shot.serve(); TEK=next((a for a in sys.argv[1:] if a.startswith('b')),'b76'); KN=float(next((a for a in sys.argv[1:] if a.isdigit()),12))

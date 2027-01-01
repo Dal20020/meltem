@@ -1,6 +1,6 @@
 # Çatışma, oturma, yol verme: görüntü üretmeden sayısal sınama. t_carp.py [bölüm,...]  (TEKNE=b76)
 import sys, json, os
-sys.path.insert(0, '/home/claude/sailtest')
+sys.path.insert(0, __import__('os').path.dirname(__import__('os').path.abspath(__file__)))
 import shot
 from playwright.sync_api import sync_playwright
 port = shot.serve(); SEC = sys.argv[1].split(',') if len(sys.argv) > 1 else None; kotu = 0

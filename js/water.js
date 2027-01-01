@@ -196,11 +196,13 @@ void main() {
   vec3 body = alb * Ein * 0.3183;
   // Sığda dip görünür: kum, taş ve deniz çayırı. Işık suya iner ve göze döner; su önce kırmızıyı yutar, kum üstü turkuaz olur.
   // Dalgalar mercek gibidir: dipte ışık ağı dolaşır.
+  float liman = kapa * smoothstep(0.03, 0.17, textureLod(uGeoNrm, p * uGeoUV.z + uGeoUV.xy, 3.5).a);      // kent limanı: dipte çamur ve yosun, su bulanık ve yeşile çalar
+  body *= mix(vec3(1.0), vec3(0.92, 1.04, 0.86), liman);
   if (depth < 24.0 && uTexOn > 0.5) {
-    float cosW = sqrt(1.0 - (1.0 - NoV * NoV) * 0.5625); vec3 T3 = exp(-vec3(0.36, 0.080, 0.056) * depth * (1.0 + 1.0 / max(cosW, 0.4)) * mix(1.0, 1.7, uCloud * uCloud) * mix(1.0, 1.35, kapa));
+    float cosW = sqrt(1.0 - (1.0 - NoV * NoV) * 0.5625); vec3 T3 = exp(-vec3(0.36, 0.080, 0.056) * depth * (1.0 + 1.0 / max(cosW, 0.4)) * mix(1.0, 1.7, uCloud * uCloud) * mix(1.0, 1.35, kapa) - vec3(0.10, 0.055, 0.13) * depth * liman);
     vec2 pb = p - V.xz * (depth * 0.75 / max(cosW, 0.4)) + slope * depth * 0.35; float lb = clamp(log2(fp * 5.12), 0.0, 8.0);
     float b1 = textureLod(uNoiseTex, vec2(pb.x * 0.0066 + pb.y * 0.0047, pb.y * 0.0066 - pb.x * 0.0047) + (textureLod(uNoiseTex, pb * 0.0113 + 0.4, max(lb - 1.0, 0.0)).rb - 0.5) * 0.11, max(lb - 1.4, 0.0)).g, b2 = textureLod(uNoiseTex, pb * 0.034 + 0.57, lb).r, b3 = textureLod(uNoiseTex, pb * 0.21, min(lb + 2.6, 8.0)).a;
-    vec3 bot = mix(vec3(0.46, 0.42, 0.33), vec3(0.17, 0.155, 0.12), smoothstep(0.46, 0.58, b2 * 0.6 + b3 * 0.4 + (1.0 - smoothstep(1.0, 9.0, depth)) * 0.10)); bot = mix(bot, vec3(0.030, 0.044, 0.022), smoothstep(0.50, 0.56, b1 * 0.7 + b2 * 0.3) * smoothstep(1.6, 4.5, depth) * 0.92); bot *= (0.80 + 0.40 * b3) * mix(1.0, 0.58, kapa);      // liman dibi: çamur, yosun, koyu taş
+    vec3 bot = mix(vec3(0.46, 0.42, 0.33), vec3(0.17, 0.155, 0.12), smoothstep(0.46, 0.58, b2 * 0.6 + b3 * 0.4 + (1.0 - smoothstep(1.0, 9.0, depth)) * 0.10)); bot = mix(bot, vec3(0.030, 0.044, 0.022), smoothstep(0.50, 0.56, b1 * 0.7 + b2 * 0.3) * smoothstep(1.6, 4.5, depth) * 0.92); bot *= (0.80 + 0.40 * b3) * mix(1.0, 0.58, kapa); bot = mix(bot, vec3(0.098, 0.094, 0.066) * (0.72 + 0.56 * b2), liman * 0.78);
     float ca = (1.0 - smoothstep(0.02, 0.35, fp)) * (1.0 - smoothstep(3.0, 11.0, depth)) * smoothstep(0.25, 0.9, depth);
     if (ca > 0.0) { float k1 = textureLod(uNoiseTex, pb * 0.16 + vec2(uTime * 0.021, -uTime * 0.013), 0.0).g, k2 = textureLod(uNoiseTex, pb * 0.19 - vec2(uTime * 0.017, uTime * 0.024) + 0.5, 0.0).a; bot *= 1.0 + ca * (0.95 * exp(-abs(k1 - k2) * mix(19.0, 9.0, smoothstep(1.0, 7.0, depth))) - 0.34) * sh * mix(0.55, 1.0, smoothstep(0.15, 0.6, uKeyDir.y)); }
     body = body * (1.0 - T3) + bot * T3 * Ein * 0.3183 * 0.92;
@@ -249,7 +251,7 @@ void main() {
   // eşiklenir: taze köpük yoğun ve parlaktır, eskidikçe incelir, bir ağ gibi açılır ve dağılır. Hiçbir köpük düz beyaz leke değildir.
   float wc = clamp((uWindKn - 11.0) / 21.0, 0.0, 1.0);
   vec2 pw = vec2(dot(p, uWindVec), dot(p, vec2(-uWindVec.y, uWindVec.x)));
-  float streak = max(wc - 0.45, 0.0) * 0.5 * smoothstep(0.52, 0.85, texture(uNoiseTex, pw * vec2(0.0035, 0.045) + uPA[6]).g);
+  float streak = max(wc - 0.40, 0.0) * 0.92 * smoothstep(0.50, 0.80, texture(uNoiseTex, pw * vec2(0.0035, 0.045) + uPA[6]).g * 0.72 + texture(uNoiseTex, pw * vec2(0.011, 0.150) + uPA[7]).a * 0.28);
   float hullFoam = exp(-max(hullD, 0.0) * 4.5) * clamp(uBoatSpeed * 0.42, 0.0, 1.0) * (0.35 + 0.9 * smoothstep(0.5, 0.97, hullS));
   float dWake = clamp((wk - 0.22) * 1.25, 0.0, 0.75);
   // dantel dokusunun türevleri dalın dışında alınır (dalın içinde tanımsızdır: köpük kenarında yanlış kademe seçilir)
@@ -415,7 +417,7 @@ export function createWater(renderer) {
       origin.set(ox, oz);
       wakeMat.uniforms.uOrigin.value.copy(origin);
       wakeMat.uniforms.uDecay.value = Math.min(0.2, dt / 10);
-      wakeMat.uniforms.uFoamFade.value = Math.min(0.3, dt / 3.2);
+      wakeMat.uniforms.uFoamFade.value = Math.min(0.3, dt / (3.2 + 2.6 * Math.min(1, Math.max(0, (U.uWindKn.value - 17) / 16))));      // sert havada köpük suya daha derin karışır, geç söner
       wakeMat.uniforms.uBlur.value.set(Math.min(0.2, 0.05 * dt / (texel * texel)), Math.min(0.2, 0.06 * dt / (texel * texel)));
       wakeMat.uniforms.uPrev.value = wa.texture;
       pass.render(renderer, wakeMat, wb);

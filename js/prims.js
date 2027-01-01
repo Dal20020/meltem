@@ -161,7 +161,7 @@ void main() {
       // yıpranma: zeminden yürüyen nem, saçak altı akıntı izi, dökük sıva
       float w1 = gur(q * 0.031 + sd * 0.7, lod - 3.0, 1), w2 = gur(q * 0.14 + sd * 1.3, lod - 1.0, 0), ak = gur(vec2(hz * 0.85 + sd, vL.y * 0.025), lod, 0), zem = vL.y - 1.5;
       alb *= 0.93 + 0.12 * w1; alb = mix(alb, alb * vec3(0.60, 0.63, 0.55), (1.0 - smoothstep(0.1, 0.8 + 1.1 * w2, zem)) * (0.16 + 0.6 * age)); alb *= 1.0 - 0.34 * age * smoothstep(vTop - 2.8, vTop - 0.3, vL.y) * smoothstep(0.5, 0.78, ak);
-      if (vTas < 0.5 && !kaide && ev) { float pk = smoothstep(0.66 - 0.14 * age, 0.70 - 0.14 * age, w1 * 0.55 + w2 * 0.45) * step(0.30, age) * nk; alb = mix(alb, vec3(0.36, 0.32, 0.26) * (0.6 + 0.8 * w2), pk * 0.75); }
+      if (vTas < 0.5 && !kaide && ev) { float pk = smoothstep(0.705 - 0.13 * age, 0.745 - 0.13 * age, w1 * 0.55 + w2 * 0.45) * step(0.36, age) * nk; alb = mix(alb, vec3(0.36, 0.32, 0.26) * (0.6 + 0.8 * w2), pk * 0.75); }
       // saçak gölgesi (kırma çatı 0,4 m, düz dam ve parapet silmesi 0,12 m dışarı taşar)
       float sac = vOlcu.w > 0.05 ? 0.40 : 0.12, st = vTop - (vOlcu.w > 0.05 ? 0.25 : 0.05) - vL.y; if (ev) { sun *= smoothstep(-0.03, 0.05, st - sac * ld.y); ao *= 0.70 + 0.30 * smoothstep(0.0, 0.7, st); }
 

@@ -1,6 +1,6 @@
 # Teknenin kare süresindeki payı (yazılımla çizim; oran için): görünürken ve gizliyken. MELTEM_ROOT ile sürüm seçilir.
 import sys, json, os
-sys.path.insert(0, '/home/claude/sailtest')
+sys.path.insert(0, __import__('os').path.dirname(__import__('os').path.abspath(__file__)))
 import shot
 from playwright.sync_api import sync_playwright
 port = shot.serve(); W, H = 390, 780; ids = sys.argv[1].split(',') if len(sys.argv) > 1 else ['b76', 'b137']

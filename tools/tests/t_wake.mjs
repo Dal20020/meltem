@@ -1,6 +1,6 @@
 // İz dalgaları: düz giden bir teknenin arkasındaki desen Kelvin izine uyuyor mu?
 // Beklenen: iz yarı açısı 19,47° (hızdan bağımsız), tam arkadaki enine dalga boyu 2πU²/g.
-import { OceanCore, WAKE, GRAV, TAU } from '/home/claude/meltem/js/ocean.js';
+import { OceanCore, WAKE, GRAV, TAU } from '../../js/ocean.js';
 const core = new OceanCore([WAKE.C]);
 core.setState({ kn: 10, fetch: 1e12, swellK: 1, dir: 0 }, true);
 const W = core.wake, N = WAKE.N;

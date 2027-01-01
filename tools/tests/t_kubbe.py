@@ -1,6 +1,6 @@
 # Bulut denetimi (oyun açılmadan): t_kubbe.py ETİKET '[[ad, {sunEl, sunAz, turb, cloud, dark}, bakış azimutu, yüksekliği, açı], ...]'
 import sys, json, os, time
-sys.path.insert(0, '/home/claude/sailtest')
+sys.path.insert(0, __import__('os').path.dirname(__import__('os').path.abspath(__file__)))
 import shot
 from playwright.sync_api import sync_playwright
 from PIL import Image

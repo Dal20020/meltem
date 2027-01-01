@@ -1,6 +1,6 @@
 # Fırtınada deniz: dalgalar ve teknenin hareketi ne kadar belli? Art arda kareler + hareket ölçüsü.
 import sys, json
-sys.path.insert(0, '/home/claude/sailtest')
+sys.path.insert(0, __import__('os').path.dirname(__import__('os').path.abspath(__file__)))
 import shot
 from playwright.sync_api import sync_playwright
 from PIL import Image
@@ -28,13 +28,13 @@ with sync_playwright() as p:
     for i, cam in enumerate(cams):
         r = pg.evaluate("JSON.stringify(__hold(-55, 1.7))")
         pg.evaluate("__cam(%s, %s, %s); __run(8)" % cam)
-        path = f'/home/claude/sailtest/{TAG}_{i}.png'; pg.screenshot(path=path, timeout=180000); shots.append(path)
+        path = f'/tmp/{TAG}_{i}.png'; pg.screenshot(path=path, timeout=180000); shots.append(path)
     print('shader errors:', pg.evaluate("JSON.stringify((__sim.shaderErrors || []).slice(0, 2))")[:600])
     print('upwind', pg.evaluate("JSON.stringify(__hold(-55, 20))"))
     print('down', pg.evaluate("JSON.stringify(__hold(-150, 25))"))
-    pg.evaluate("__cam(0.5, 0.2, 15); __run(8)"); path = f'/home/claude/sailtest/{TAG}_6.png'; pg.screenshot(path=path, timeout=180000); shots.append(path)
+    pg.evaluate("__cam(0.5, 0.2, 15); __run(8)"); path = f'/tmp/{TAG}_6.png'; pg.screenshot(path=path, timeout=180000); shots.append(path)
     b.close()
 ims = [Image.open(s) for s in shots]; w, h = ims[0].size
 sheet = Image.new('RGB', (w * 4 + 24, h * 2 + 8), (40, 40, 40))
 for k, im in enumerate(ims): sheet.paste(im, ((k % 4) * (w + 8), (k // 4) * (h + 8)))
-sheet.resize((sheet.width // 2, sheet.height // 2), Image.LANCZOS).save(f'/home/claude/sailtest/{TAG}_sheet.png')
+sheet.resize((sheet.width // 2, sheet.height // 2), Image.LANCZOS).save(f'/tmp/{TAG}_sheet.png')

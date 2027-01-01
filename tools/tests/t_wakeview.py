@@ -1,6 +1,6 @@
 # Teknenin iz dalgaları: sakin suda sabit hızla giden tekne, yukarıdan ve arkadan. İz görünüyor mu?
 import sys, json
-sys.path.insert(0, '/home/claude/sailtest')
+sys.path.insert(0, __import__('os').path.dirname(__import__('os').path.abspath(__file__)))
 import shot
 from playwright.sync_api import sync_playwright
 port = shot.serve()
@@ -22,5 +22,5 @@ with sync_playwright() as p:
     print(r)
     for k, v in enumerate(views):
         pg.evaluate("""(v) => { const G = __sim, s = G.s; G.cam.mode = 'takip'; G.cam.heading = s.psi; G.cam.yaw = v[0]; G.cam.pitch = v[1]; G.cam.dist = v[2]; __run(2); G.camSnap(); __run(24); }""", v)
-        pg.screenshot(path=f'/home/claude/sailtest/wv_{k}.png', timeout=240000)
+        pg.screenshot(path=f'/tmp/wv_{k}.png', timeout=240000)
     print('hatalar:', errs[:3]); b.close()

@@ -1,6 +1,6 @@
 # Tekneleri yalın görüntüleyicide çeker: tekne_gor.py ETİKET id,id… görünüş,görünüş… [en boy]
 import sys, time
-sys.path.insert(0, '/home/claude/sailtest')
+sys.path.insert(0, __import__('os').path.dirname(__import__('os').path.abspath(__file__)))
 import shot, os
 from playwright.sync_api import sync_playwright
 from PIL import Image
@@ -18,9 +18,9 @@ with sync_playwright() as p:
     ims = []
     for i in ids:
         for g in gs:
-            t = time.time(); r = pg.evaluate('([i, o]) => goster(i, o)', [i, G[g]]); f = f'/home/claude/sailtest/tg_{i}_{g}.png'; pg.screenshot(path=f); ims.append(f); print(i, g, r, '%.1f s' % (time.time() - t))
+            t = time.time(); r = pg.evaluate('([i, o]) => goster(i, o)', [i, G[g]]); f = f'/tmp/tg_{i}_{g}.png'; pg.screenshot(path=f); ims.append(f); print(i, g, r, '%.1f s' % (time.time() - t))
     print('hatalar:', list(dict.fromkeys(errs))[:6]); b.close()
 I = [Image.open(f).convert('RGB') for f in ims]; c = len(gs) if len(gs) > 1 else min(len(I), 3 if len(I) > 4 else 2); c = min(c, len(I)); r = (len(I) + c - 1) // c
 S = Image.new('RGB', (W * c + 4 * (c - 1), H * r + 4 * (r - 1)), (20, 20, 20))
 for k, im in enumerate(I): S.paste(im, ((k % c) * (W + 4), (k // c) * (H + 4)))
-S.save(f'/home/claude/sailtest/tg_{tag}.png'); print('yazıldı', S.size)
+S.save(f'/tmp/tg_{tag}.png'); print('yazıldı', S.size)

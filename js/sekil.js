@@ -95,6 +95,12 @@ export const SEKIL = {
     let o = ruzgar(40, 4, 3, 15, 20) + `<path d="M300 76C250 40 150 32 50 44L50 110C150 122 250 112 300 76Z" fill="rgba(243,239,229,0.10)" stroke="${K.kagit}" stroke-width="1.8"/><circle cx="214" cy="76" r="4.500" fill="${K.kagit}"/>` + ciz('M214 76L104 78', K.sol, 3, 'stroke-dasharray="6 5"') + ciz('M214 76L108 100', K.kagit, 4) + ciz('M104 48V108', K.kagit, 3) + `<rect x="98" y="92" width="12" height="15" rx="3" fill="${K.tur}"/>` + ok(90, 66, 90, 92, K.tur, 3, 8);
     return svg(330, 132, o + yaz(118, 60, 'ray', { a: 'start', b: 12 }) + yaz(120, 128, 'araba rüzgâraltında: bumba açılır', { a: 'start', r: K.tur, b: 12 }));
   },
+  // flok arabası: önde, doğru yerde, arkada. Iskotanın çizgisi uzatılınca ön kenarın neresine baktığı anlatılır
+  flokaraba() {
+    const p = (x, ad, k, alt, r) => { const b = [x - 34, 104], t = [x + 8, 12], y = [x + 26, 88], ar = x + 30 + k * 13, uz = k < 0 ? 0.74 : k > 0 ? 0.24 : 0.5, h = [b[0] + (t[0] - b[0]) * uz, b[1] + (t[1] - b[1]) * uz];
+      return ciz(`M${b[0]} ${b[1]}L${t[0]} ${t[1]}Q${f(t[0] + 14 + k * 5)} ${f(50 + k * 4)} ${y[0]} ${y[1]}Q${f(x - 4)} ${f(k < 0 ? 104 : k > 0 ? 94 : 99)} ${b[0]} ${b[1]}Z`, K.kagit, 2.2) + ciz(`M${b[0] - 6} 116H${x + 52}`, K.sol, 2) + ciz(`M${x + 12} 113H${x + 50}`, K.kagit, 3) + ciz(`M${f(ar)} 110L${y[0]} ${y[1]}`, r, 2.8) + ciz(`M${y[0]} ${y[1]}L${f(h[0])} ${f(h[1])}`, r, 1.6, 'stroke-dasharray="4 4"') + `<rect x="${f(ar - 6)}" y="107" width="12" height="9" rx="2.5" fill="${r}"/>` + yaz(x + 4, 132, ad, { b: 12.5, r }) + alt.split('|').map((t, i) => yaz(x + 4, 146 + i * 13, t, { b: 11, r: K.sol })).join(''); };
+    return svg(330, 164, p(54, 'önde', -1, 'alt torbalı|tepe kapalı', K.ruz) + p(162, 'doğru', 0, 'kurdeleler|birlikte kalkar', K.tur) + p(270, 'arkada', 1, 'alt düz|tepe açık', K.ruz));
+  },
   // tramola ya da kavança: üç an
   donus(t = 'tramola') {
     const tr = t === 'tramola', p = (x, n, yon, sac, hal, ad) => tekne(x, 74, yon, sac, { boy: 1.35, hal }) + `<circle cx="${x - 36}" cy="44" r="9" fill="${K.tur}"/>` + yaz(x - 36, 48.5, n, { b: 12.5, r: '#1b0d05', k: 700 }) + yaz(x, 128, ad, { b: 12, r: K.kagit });
@@ -117,6 +123,27 @@ export const SEKIL = {
     return svg(330, 146, w + tekne(86, 104, 70, 26, { boy: 1.2, r: K.isk }) + tekne(200, 74, 70, 26, { boy: 1.2, r: K.san }) + ciz('M108 98C150 78 170 116 250 104', K.isk, 2.2, 'stroke-dasharray="5 5"') + yaz(8, 138, 'arkadan yetişen: açığından geçer', { a: 'start', b: 12, r: K.isk }) + yaz(324, 50, 'öndeki: düz gider', { a: 'end', b: 12, r: K.san }));
   },
   // dümen suyu saptırır
+  // gaz kolu ve pervane
+  motor() {
+    const kol = (x, y, t, a, r, v) => `<rect x="${x - 13}" y="22" width="26" height="84" rx="13" fill="rgba(243,239,229,0.08)" stroke="${K.cok}" stroke-width="1.5"/><line x1="${x - 7}" y1="64" x2="${x + 7}" y2="64" stroke="${K.sol}" stroke-width="1.5"/><rect x="${x - 17}" y="${y - 8}" width="34" height="16" rx="6" fill="${r}"/>` + yaz(x, 16, t, { b: 12.5, r }) + (v ? ok(x + 30, v > 0 ? 82 : 46, x + 30, v > 0 ? 46 : 82, r, 3, 7) : ciz(`M${x + 24} 64h12`, K.sol, 3)) + yaz(x + 7, 121, a, { b: 11.5, r: K.sol });
+    return svg(330, 126, kol(52, 42, 'İLERİ', 'tekne ileri', K.san, 1) + kol(160, 64, 'BOŞ', 'pervane durur', K.kagit, 0) + kol(268, 86, 'TORNİSTAN', 'geri, fren', K.tur, -1));
+  },
+  // demir: yandan görünüş. Zincir dipte yatar, derinliğin beş katı
+  demir() {
+    const y = 34, dip = 104; let o = `<rect x="0" y="${y}" width="330" height="${dip - y}" fill="${K.su}"/>` + dalga(0, 330, y, 22, 1.2, K.ruz, 1.6) + `<path d="M0 ${dip}L330 ${dip}L330 126L0 126Z" fill="rgba(214,186,130,0.30)"/>`;
+    o += `<g transform="translate(262 ${y - 2})"><path d="M-34 -7L30 -9L26 5L-28 6Z" fill="rgba(243,239,229,0.16)" stroke="${K.kagit}" stroke-width="1.8"/><line x1="-6" y1="-8" x2="-4" y2="-30" stroke="${K.kagit}" stroke-width="2"/></g>`;
+    o += ciz(`M228 ${y - 7}C212 70 190 ${dip - 4} 150 ${dip - 1}L62 ${dip}`, K.tur, 3) + `<g transform="translate(56 ${dip + 2})"><path d="M8 -2L-10 2M-10 2L-16 -7M-10 2L-14 10L-2 6" fill="none" stroke="${K.kagit}" stroke-width="3" stroke-linecap="round"/></g>`;
+    o += ok(300, 66, 300, y + 3, K.sol, 1.8, 5) + ok(300, 74, 300, dip - 2, K.sol, 1.8, 5) + yaz(313, 73, '6 m', { b: 11.5 }) + yaz(92, 90, 'kaloma: 30 metre zincir', { r: K.tur, b: 12.5 }) + yaz(92, 121, 'demir dipte yatar, zincir yatay çeker', { b: 11.5, a: 'start' }) + ok(20, 16, 48, 16, K.ruz, 2.4, 6) + yaz(74, 20, 'rüzgâr', { r: K.ruz, b: 11.5 });
+    return svg(330, 128, o);
+  },
+  // kıçtan kara: üstten görünüş
+  kictan() {
+    let o = `<rect x="0" y="0" width="330" height="126" fill="${K.su}"/><rect x="0" y="0" width="34" height="126" fill="rgba(214,200,170,0.34)" stroke="${K.sol}" stroke-width="1.5"/>` + `<text transform="translate(21 63) rotate(-90)" fill="${K.kagit}" font-size="12" text-anchor="middle" font-weight="600">rıhtım</text>`;
+    for (const q of [22, 104]) o += `<g transform="translate(78 ${q}) rotate(90)" opacity="0.45"><path d="M0 -34C12 -16 13 6 9 27L-9 27C-13 6 -12 -16 0 -34Z" fill="rgba(243,239,229,0.12)" stroke="${K.kagit}" stroke-width="1.4"/></g>`;
+    o += `<g transform="translate(80 63) rotate(90)"><path d="M0 -34C12 -16 13 6 9 27L-9 27C-13 6 -12 -16 0 -34Z" fill="rgba(243,239,229,0.22)" stroke="${K.kagit}" stroke-width="2"/></g>`;
+    o += ciz('M53 55L36 46', K.san, 3) + ciz('M53 71L36 80', K.isk, 3) + `<circle cx="35" cy="45" r="3.5" fill="${K.kagit}"/><circle cx="35" cy="81" r="3.5" fill="${K.kagit}"/>` + ciz('M114 63L262 63', K.tur, 2.6, 'stroke-dasharray="6 5"') + `<g transform="translate(270 63)"><path d="M-6 0L8 0M8 0L13 -8M8 0L13 8" fill="none" stroke="${K.kagit}" stroke-width="3" stroke-linecap="round"/></g>`;
+    return svg(330, 128, o + yaz(190, 55, 'zincir: dört beş tekne boyu', { r: K.tur, b: 12 }) + yaz(276, 87, 'demir', { b: 12 }) + yaz(166, 40, 'iki kıç halatı', { b: 12 }) + ciz('M122 38L50 50', K.sol, 1.4));
+  },
   dumen() {
     const p = (x, r, ad) => `<g transform="translate(${x} 62)"><path d="M0 -44C17 -20 18 10 12 36L-12 36C-18 10 -17 -20 0 -44Z" fill="rgba(243,239,229,0.13)" stroke="${K.kagit}" stroke-width="1.8"/>` + ciz('M0 36V54', K.tur, 5, `transform="rotate(${r} 0 36)"`) + '</g>' + yaz(x, 134, ad, { b: 12 }) + (r ? ok(x + (r > 0 ? -8 : 8), 14, x + (r > 0 ? -40 : 40), 30, K.san, 3, 8) : '');
     return svg(330, 140, p(56, 28, 'sola döner') + p(165, 0, 'düz gider') + p(274, -28, 'sağa döner'));

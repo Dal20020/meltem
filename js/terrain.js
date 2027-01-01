@@ -5,7 +5,7 @@
 // başlangıcı 1000 m'lik adımlarla kayınca desen yerinde kalır.
 import { THREE, U, uni, pick } from './lib.js';
 import { OCC_SHADOW } from './prims.js';
-import { LAND_GLSL } from './relief.js';
+import { LAND_GLSL, OLUK_GLSL, REL_N, REL_L } from './relief.js';
 import { PARCA } from './mendirek.js';
 
 const G = 32, MAXN = 720;
@@ -27,13 +27,14 @@ void main() {
 }`;
 
 const FRAG = /* glsl */`
-precision highp sampler2DArray;
+precision highp sampler2DArray; precision highp int;
 uniform sampler2D uGeoTex, uGeoNrm, uGeoKaya, uGeoOrtu, uNoiseTex, uYolTex; uniform sampler2DArray uZemA, uZemN;
 uniform vec4 uGeoUV; uniform vec3 uKeyDir, uKeyColor, uSkyAmb; uniform vec2 uCloudWind;
-uniform float uTime, uCloud, uCloudK, uNight, uTexOn, uNormalOn, uPBROn, uFrame;
+uniform float uTime, uCloud, uCloudK, uNight, uTexOn, uNormalOn, uPBROn, uFrame, uYesil;
 varying vec3 vWorld;
 const float PI = 3.14159265;
 ${LAND_GLSL}
+${OLUK_GLSL}
 ${OCC_SHADOW}
 vec2 px, py;                                 // konumun ekran türevleri
 vec4 tA(vec2 uv, vec2 dx, vec2 dy, float l) { return textureGrad(uZemA, vec3(uv, l), dx, dy); }
@@ -57,11 +58,11 @@ vec3 doseme(vec2 q, float oyn) {
 // sıra sıra dikdörtgen plaka taş: x derze uzaklık (m), yz taşın rastgele sayıları
 vec3 plaka(vec2 q) { float r = floor(q.y), x = q.x + tash(vec2(r, 3.0)).x * 3.7; vec2 id = vec2(floor(x), r), f = vec2(x - id.x, q.y - r); return vec3(min(min(f.x, 1.0 - f.x) * 1.30, min(f.y, 1.0 - f.y) * 0.80), tash(id + 11.7)); }
 // arazinin kendi gölgesi: güneşe doğru, adım büyüdükçe daha kaba kareden
-float selfShadow(vec3 w, vec3 L) {
+float selfShadow(vec3 w, vec3 L, float yum) {
   float t = 3.2, vis = 1.0;
   for (int i = 0; i < 10; i++) {
     vec3 q = w + L * t; float hq = land(q.xz, t < 14.0 ? 0 : t < 50.0 ? 1 : t < 160.0 ? 2 : 3).x;
-    vis = min(vis, (q.y - hq) / (t * 0.050 + 0.25) + 0.75); if (vis <= 0.0) return 0.0; t *= 1.78;
+    vis = min(vis, (q.y - hq) / (t * 0.050 + 0.25 + yum) + 0.75); if (vis <= 0.0) return 0.0; t *= 1.78;
   }
   return clamp(vis, 0.0, 1.0);
 }
@@ -69,8 +70,24 @@ void main() {
   if (vWorld.y < -1.7) discard;
   vec2 p = vWorld.xz; px = dFdx(p); py = dFdy(p); float fhY = fwidth(vWorld.y), fp = max(length(px), length(py)), dist = length(cameraPosition - vWorld);
   vec4 L = land(p, 0); vec4 L3 = land(p, 3), L4 = land(p, 4); vec4 nc = texture(uGeoNrm, p * uGeoUV.z + uGeoUV.xy);
-  vec2 sl = L.zw; vec3 Ng = normalize(vec3(-sl.x, 1.0, -sl.y)); float slope = 1.0 - Ng.y, din = -L.y, hgt = vWorld.y, urb = nc.a;
-  float ridge = L.x - L3.x, ridge2 = L3.x - L4.x;                          // sırt +, oyuk -
+  vec2 sl = L.zw; float din = -L.y, hgt = vWorld.y, urb = nc.a;
+  // uzakta kabartma karesi kabadır (27 m ve ötesi); 190 m'den başlayan su yarıklarının o karede bulunmayan katları ve çalı, kaya benekleri
+  // piksel büyüklüğüne kadar burada kurulur. Yakındaki kabartmayla aynı işlev, aynı tohum: yaklaşınca yarıklar yerinde kalır.
+  float uzA = smoothstep(1300.0, 2600.0, dist) * (1.0 - smoothstep(0.02, 0.12, urb)) * smoothstep(12.0, 50.0, din), hf = 0.0, ince = 0.0, yum = 0.0;
+  if (uzA > 0.01) {
+    vec2 P = p + uGeoUV.xy / uGeoUV.z + vec2(-56000.0, -52000.0); float Tk = 54.7; for (int l = 0; l < ${REL_L}; l++) if (relEdge(p, l) < 0.98) { Tk = 1.0 / (uRelO[l].z * ${REL_N}.0); break; }
+    float mk = smoothstep(0.04, 0.38, length(sl)) * uzA, a = 13.0 * smoothstep(3.0, 130.0, hgt), Lg = 190.0; vec2 gr = sl;
+    for (int o = 0; o < 5; o++) {
+      float ek = (1.0 - (Tk > 50.0 ? 0.0 : smoothstep(2.6, 5.2, Lg / Tk))) * smoothstep(2.0, 4.0, Lg / fp);
+      if (ek > 0.01) { vec2 t = vec2(-gr.y, gr.x) / max(length(gr), 1e-4); vec3 q = groove(P / Lg, t, 10u + uint(o)); hf += a * mk * ek * q.x; gr += a * mk * ek * q.yz / Lg; mk *= 0.55 + 0.45 * abs(q.x); }
+      a *= 0.52; Lg *= 0.5;
+    }
+    sl = gr; yum = Tk * 0.05;
+    float l2 = log2(max(fp, 0.6) * 1.8), i0 = floor(l2), fr = l2 - i0, s0 = exp2(i0); uint k0 = uint(int(i0) + 90);
+    ince = (rGrad(P / s0, k0) * (1.0 - fr) + rGrad(P / (s0 * 2.0), k0 + 1u) + rGrad(P / (s0 * 4.0), k0 + 2u) + rGrad(P / (s0 * 8.0), k0 + 3u) * fr) * uzA;
+  }
+  vec3 Ng = normalize(vec3(-sl.x, 1.0, -sl.y)); float slope = 1.0 - Ng.y;
+  float ridge = L.x - L3.x + hf, ridge2 = L3.x - L4.x;                          // sırt +, oyuk -
   // gürültü (1 km, 280 m, 70 m, 16 m, 4 m)
   vec4 nA = texture(uNoiseTex, p * 0.001 + 0.13), nB = texture(uNoiseTex, vec2(p.x * 0.003 + p.y * 0.002, p.y * 0.003 - p.x * 0.002) + 0.41), nC = texture(uNoiseTex, vec2(p.x * 0.012 - p.y * 0.008, p.y * 0.012 + p.x * 0.008) + 0.77), nD = texture(uNoiseTex, p * 0.064), nE = texture(uNoiseTex, vec2(p.x * 0.256 + p.y * 0.064, p.y * 0.256 - p.x * 0.064));
   float nHi = nC.a * 0.45 + nD.r * 0.35 + nE.g * 0.2, wild = 1.0 - smoothstep(0.02, 0.12, urb), quay = smoothstep(0.22, 0.45, urb);
@@ -116,6 +133,10 @@ void main() {
   }
   float iw = 1.0 / max(wSum, 1e-3); alb *= iw; dn *= iw; mao *= iw; side *= iw;
   alb = mix(alb, alb * vec3(0.74, 0.80, 0.60), smoothstep(0.25, 0.75, nB.r) * (1.0 - kK) * 0.35);                                                                 // kurumuş ot örtüsünün ton farkı
+  if (uYesil > 0.01) {      // yağmurlu mevsim: taşların arasında taze ot; oyuklarda, tarlada ve kuzey yamaçta gür, sırtta ve kayada seyrek
+    float ot1 = uYesil * (1.0 - kK) * (1.0 - beach) * (1.0 - kt.w * 0.8) * smoothstep(0.16, 0.60, nC.r * 0.30 + nB.a * 0.25 + nD.g * 0.15 + toK * 0.22 + ot.w * 0.25 - ridge * 0.03 + Ng.z * -0.12 + 0.06);
+    alb = mix(alb, mix(vec3(0.088, 0.118, 0.036), vec3(0.062, 0.096, 0.026), nA.r) * (0.72 + 0.56 * nE.g), ot1 * 0.80);
+  }
 
   // ---- kıyı kuşakları: ıslak yosunlu bant, kara liken kuşağı, tuzdan ağarmış çıplak kaya ----
   float hs = hgt + (nD.g - 0.5) * 0.7 + (nE.r - 0.5) * 0.35, sea = wild * step(-40.0, din) * (1.0 - smoothstep(26.0, 46.0, din));
@@ -127,6 +148,7 @@ void main() {
   float bare = smoothstep(0.20, 0.36, slope), saltz = smoothstep(3.0, 9.0, hs) * smoothstep(5.0, 16.0, din);
   float farM = smoothstep(260.0, 520.0, dist), farU = smoothstep(1200.0, 3000.0, dist), obek = smoothstep(0.34, 0.66, nC.r * 0.62 + nC.g * 0.38);      // uzakta tek tek bitki seçilmez; öbekler ve açıklıklar kalır
   float cov = clamp(veg0 * 1.15 + 0.16 * wild - ridge * 0.045 + (nC.b - 0.5) * 0.35, 0.0, 0.96) * (1.0 - 0.80 * bare) * mix(1.0, saltz, sea) * (1.0 - quay) * step(0.02, din) * mix(1.0, 0.40 + 0.95 * obek, farU);
+  cov = clamp(cov * (1.0 + ince * 1.5) + ince * 0.30 * uzA, 0.0, 0.97);      // çalı öbekleri ve aralarındaki açıklık
   float pine = smoothstep(0.30, 0.55, ot.x + (nC.a - 0.5) * 0.20) * smoothstep(0.25, 0.5, veg0), farP = smoothstep(1100.0, 2100.0, dist);
   float covM = cov * mix(1.0, 0.55, pine) * mix(0.34, 1.0, farM), covP = clamp(cov * 1.25, 0.0, 0.97) * pine * farP, gsh = 1.0; vec2 so = uKeyDir.xz / max(uKeyDir.y, 0.22);
   float wd = clamp(fp * 0.16, 0.05, 0.5);
@@ -136,7 +158,7 @@ void main() {
     float th = 1.0 - covM * 0.90, f = mix(smoothstep(th - wd, th + wd, a.a), covM * 0.82, smoothstep(1.6, 6.0, fp));
     if (fp < 2.5) { vec2 s1 = p + so * 0.75; float as = sel < 0.5 ? tA(s1 * 0.025, x1, y1, 4.0).a : tA(rot(s1, vec2(0.020, 0.015)) + 0.43, x2, y2, 4.0).a; gsh = 1.0 - 0.75 * smoothstep(th - wd, th + wd, as) * (1.0 - smoothstep(1.2, 2.5, fp)); }
     vec2 b = n.xy * 2.0 - 1.0; if (sel > 0.5) b = vec2(b.x * 0.8 - b.y * 0.6, b.x * 0.6 + b.y * 0.8);
-    vec3 c = a.rgb * mix(mix(vec3(1.02, 1.0, 0.86), vec3(0.82, 0.98, 0.80), nC.g * 0.6 + nA.a * 0.4), mix(vec3(1.75, 1.36, 1.22), vec3(1.45, 1.36, 1.10), nD.r), clamp(ot.z * 1.5 - ot.y * 0.6, 0.0, 1.0));       // garig kahverengiye çalar
+    vec3 c = a.rgb * mix(mix(vec3(1.02, 1.0, 0.86), vec3(0.82, 0.98, 0.80), nC.g * 0.6 + nA.a * 0.4), mix(mix(vec3(1.75, 1.36, 1.22), vec3(1.45, 1.36, 1.10), nD.r), vec3(1.18, 1.26, 0.90), uYesil * 0.7), clamp(ot.z * 1.5 - ot.y * 0.6, 0.0, 1.0));       // garig kahverengiye çalar
     alb = mix(alb, c, f); dn = mix(dn, b * 0.95, f); side *= 1.0 - f; mao = mix(mao, n.z, f); gsh = mix(gsh, 1.0, f);
   }
   if (covP > 0.02) {
@@ -185,10 +207,12 @@ void main() {
   }
   if (uTexOn < 0.5) alb = mix(vec3(0.34, 0.31, 0.26), vec3(0.08, 0.10, 0.05), cov * 0.6);
 
+  alb *= 1.0 + 0.30 * ince;
+
   // ---- ışık ----
   vec2 cuv = (p - cameraPosition.xz) / 1500.0 + uKeyDir.xz / max(uKeyDir.y, 0.12) + uCloudWind * uTime; float cn = texture(uNoiseTex, cuv * 0.11).r * 0.56 + 0.215, covT = mix(0.80, 0.30, uCloud);
   float sh = (1.0 - uCloudK * smoothstep(covT, covT + 0.22, cn)) * gsh, ndl = max(dot(N, uKeyDir), 0.0), ndg = dot(Ng, uKeyDir);
-  if (ndl > 0.0 && uKeyDir.y > 0.0) { sh *= smoothstep(-0.02, 0.10, ndg); if (sh > 0.01) sh *= selfShadow(vWorld + vec3(0.0, 0.25, 0.0), uKeyDir); if (sh > 0.01) { vec2 jj = vec2(fract(52.9829189 * fract(dot(gl_FragCoord.xy + 5.588238 * uFrame, vec2(0.06711056, 0.00583715)))), fract(52.9829189 * fract(dot(gl_FragCoord.yx + 31.7 + 3.171 * uFrame, vec2(0.06711056, 0.00583715))))); sh *= occShadowJ(vWorld + vec3(0.0, 0.30, 0.0), uKeyDir, vec3((jj - 0.5) * 2.6, jj.x)); } }
+  if (ndl > 0.0 && uKeyDir.y > 0.0) { sh *= smoothstep(-0.02, 0.10, ndg); if (sh > 0.01) sh *= selfShadow(vec3(vWorld.x, max(vWorld.y, L.x) + 0.25 + hf * 0.5, vWorld.z), uKeyDir, yum); if (sh > 0.01) { vec2 jj = vec2(fract(52.9829189 * fract(dot(gl_FragCoord.xy + 5.588238 * uFrame, vec2(0.06711056, 0.00583715)))), fract(52.9829189 * fract(dot(gl_FragCoord.yx + 31.7 + 3.171 * uFrame, vec2(0.06711056, 0.00583715))))); sh *= occShadowJ(vWorld + vec3(0.0, 0.30, 0.0), uKeyDir, vec3((jj - 0.5) * 2.6, jj.x)); } }
   float occ = clamp(1.0 + ridge * 0.055, 0.45, 1.12) * clamp(1.0 + ridge2 * 0.030, 0.60, 1.10) * occAO(vWorld) * mix(1.0, mao, 0.75);
   vec3 up = uKeyColor * max(uKeyDir.y, 0.0) * 0.30 + uSkyAmb * PI * 0.25;                                                       // çevre yamaçlardan seken ışık
   vec3 E = uKeyColor * ndl * sh + uSkyAmb * PI * (0.52 + 0.40 * N.y) * occ + up * (0.5 - 0.42 * N.y) * occ * vec3(1.0, 0.92, 0.80);
@@ -207,7 +231,7 @@ export function createTerrain(geo) {
   g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.setIndex(new THREE.BufferAttribute(idx, 1)); g.setAttribute('iNode', node); g.instanceCount = 0;
   uni('uLodK', 7.4);
   const mat = new THREE.ShaderMaterial({
-    uniforms: pick('uGeoTex', 'uGeoNrm', 'uGeoKaya', 'uGeoOrtu', 'uGeoUV', 'uRelTex', 'uRelO', 'uLodK', 'uZemA', 'uZemN', 'uNoiseTex', 'uKeyDir', 'uKeyColor', 'uSkyAmb', 'uCloudWind', 'uTime', 'uCloud', 'uCloudK', 'uNight', 'uTexOn', 'uNormalOn', 'uPBROn', 'uFrame', 'uOccTex', 'uOccUV', 'uYolTex'),
+    uniforms: pick('uGeoTex', 'uGeoNrm', 'uGeoKaya', 'uGeoOrtu', 'uGeoUV', 'uRelTex', 'uRelO', 'uLodK', 'uZemA', 'uZemN', 'uNoiseTex', 'uKeyDir', 'uKeyColor', 'uSkyAmb', 'uCloudWind', 'uTime', 'uCloud', 'uCloudK', 'uNight', 'uYesil', 'uTexOn', 'uNormalOn', 'uPBROn', 'uFrame', 'uOccTex', 'uOccUV', 'uYolTex'),
     vertexShader: VERT, fragmentShader: FRAG, side: THREE.DoubleSide,
   });
   const mesh = new THREE.Mesh(g, mat); mesh.frustumCulled = false; mesh.renderOrder = 400;

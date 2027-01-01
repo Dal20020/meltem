@@ -1,6 +1,6 @@
 # Ekip ve öteki tekneler oyunda: takip, dümenci, yakından geçen tekne, gece fenerleri. t_filo.py [ETİKET] [görünüşler]
 import sys, json, time, os
-sys.path.insert(0, '/home/claude/sailtest')
+sys.path.insert(0, __import__('os').path.dirname(__import__('os').path.abspath(__file__)))
 import shot
 from playwright.sync_api import sync_playwright
 from PIL import Image
@@ -21,6 +21,6 @@ with sync_playwright() as p:
         r = pg.evaluate("""(v) => { const G = __sim, s = G.s; G.set.time = v[5]; G.apply.time(true); G.set.weather = v[6]; G.apply.weather(true); G.set.windKn = v[7]; G.apply.wind(true); G.jumpTo(13300, -30300, true); if (v[7] > 20) { s.L.halyard = 0.7; s.L.reef2 = 1; s.L.reef1 = 1; }
           const W = G.set.windDir * Math.PI / 180; s.psi = W - 1.1; s.u = 2.6; s.autoMain = s.autoJib = s.autoTune = true; G.cam.mode = v[1]; G.cam.yaw = v[2]; G.cam.pitch = v[3]; G.cam.dist = v[4]; G.ff(9); if (G.ekip) G.ekip.attach(G.model); G.camSnap(); __run(3);
           if (v[8]) { const b = G.world.ai[v[8][0]], a = s.psi + v[8][2]; b.x = s.x + Math.sin(a) * v[8][1]; b.z = s.z - Math.cos(a) * v[8][1]; b.psi = W + 1.75 * b.tack; b.ilk = false; b.leg = 900; } __run(14); const n = G.renderer.info.render; return { uc: n.triangles, ciz: n.calls, crew: +s.crew.toFixed(2), phi: +(s.phi * 57.3).toFixed(1) }; }""", v)
-        f = f'/home/claude/sailtest/{TAG}_{v[0]}.png'; pg.screenshot(path=f, timeout=240000); ims.append(Image.open(f).convert('RGB')); print(v[0], r, '%.0f s' % (time.time() - t), flush=True)
+        f = f'/tmp/{TAG}_{v[0]}.png'; pg.screenshot(path=f, timeout=240000); ims.append(Image.open(f).convert('RGB')); print(v[0], r, '%.0f s' % (time.time() - t), flush=True)
     print(pg.evaluate("JSON.stringify((__sim.shaderErrors||[]).slice(0,2))")[:900], list(dict.fromkeys(logs))[:5]); b.close()
-w, h = ims[0].size; n = len(ims); c = n if n <= 4 else (n + 1) // 2; S = Image.new('RGB', (w * c, h * ((n + c - 1) // c))); [S.paste(i, ((k % c) * w, (k // c) * h)) for k, i in enumerate(ims)]; S.save(f'/home/claude/sailtest/{TAG}_sheet.png'); print(S.size)
+w, h = ims[0].size; n = len(ims); c = n if n <= 4 else (n + 1) // 2; S = Image.new('RGB', (w * c, h * ((n + c - 1) // c))); [S.paste(i, ((k % c) * w, (k // c) * h)) for k, i in enumerate(ims)]; S.save(f'/tmp/{TAG}_sheet.png'); print(S.size)

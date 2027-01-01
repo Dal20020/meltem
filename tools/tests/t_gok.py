@@ -1,6 +1,6 @@
 # Gök ve ışık denetimi: telefon kadrajında serbest kamera. t_gok.py ETİKET '[[ad, hava, saat, {env}, bakış azimutu, yüksekliği, açı], ...]'
 import sys, json, os
-sys.path.insert(0, '/home/claude/sailtest')
+sys.path.insert(0, __import__('os').path.dirname(__import__('os').path.abspath(__file__)))
 import shot
 from playwright.sync_api import sync_playwright
 from PIL import Image
@@ -19,4 +19,4 @@ with sync_playwright() as p:
           if (az !== null) { const a = az * D, e = el * D, d = env._on ? -40 : 13, cx = x - Math.sin(a) * d, cz = z + Math.cos(a) * d, cy = 3.4; G.freeCam = [cx, cy, cz, cx + Math.sin(a) * 50 * Math.cos(e), cy + 50 * Math.sin(e), cz - Math.cos(a) * 50 * Math.cos(e), fov]; } else { G.freeCam = null; G.cam.mode = 'takip'; G.cam.yaw = 0.35; G.cam.pitch = 0.2; G.cam.dist = 17; G.camSnap(); }
           __run(3); G.snap = true; __run(34); for (const k in env) delete G.env[k === '_el' || k === '_az' ? '_' : k]; const m = G.uni ? 0 : 0; return JSON.stringify({ poz: +G.L.exposure.toFixed(2), key: +G.L.keyLum.toFixed(4), amb: +G.L.ambLum.toFixed(4), gece: +G.L.night.toFixed(2) }); }""", [hava, saat, env, az, el, fov])
         pg.screenshot(path=f'/tmp/gok_{out}_{ad}.png', timeout=240000); ims.append(Image.open(f'/tmp/gok_{out}_{ad}.png').convert('RGB').resize((W, H))); print(ad, r, flush=True)
-    n = len(ims); k = int(E('SUTUN', min(n, 4))); sh = Image.new('RGB', (k * (W + 4), ((n + k - 1) // k) * (H + 4))); [sh.paste(im, ((i % k) * (W + 4), (i // k) * (H + 4))) for i, im in enumerate(ims)]; sh.save(f'/home/claude/sailtest/gok_{out}.png'); print('hatalar:', errs[:3]); b.close()
+    n = len(ims); k = int(E('SUTUN', min(n, 4))); sh = Image.new('RGB', (k * (W + 4), ((n + k - 1) // k) * (H + 4))); [sh.paste(im, ((i % k) * (W + 4), (i // k) * (H + 4))) for i, im in enumerate(ims)]; sh.save(f'/tmp/gok_{out}.png'); print('hatalar:', errs[:3]); b.close()

@@ -104,12 +104,19 @@ export function takim(c) {
       else if (yer > 0.2) koy(-(ic + 0.12 * k), f0, 0.004, 0.23 * k, 0.115 * k, 1, M.pano, [0, 0.5, 0.5, 1]);
       if (boyD > 0.40 && yer > 0.24) for (const sg of [1, -1]) koy(sg * (ic + yer * 0.55), clamp(0.10 / boyD + 0.10, 0.18, 0.36), 0.004, 0.17, 0.17, 1, M.pano, [0.5, 0.5, 0.75, 1]);
     },
+    // pusula: kase, içinde kuzeyi gösteren kart, pruva çizgisi, üstünde cam kubbe. r gerçek yarıçap, egim: karta bakan göze doğru yatıklık (rad)
+    pusulaKur(p, r = 0.065, egim = 0.45, kase = M.black) {
+      const G = new THREE.Group(), E = new THREE.Group(), ek = (g, m, ust = E) => { const q = new THREE.Mesh(g, m); ust.add(q); return q; }; G.position.set(p[0], p[1], p[2]); G.scale.set(1 / kx, 1 / ky, 1 / kz); E.rotation.x = egim; G.add(E); root.add(G);
+      const g1 = new THREE.CylinderGeometry(r * 1.16, r * 0.92, r * 0.75, 26, 1); g1.translate(0, -r * 0.42, 0); ek(g1, kase); const g2 = new THREE.TorusGeometry(r * 1.06, r * 0.11, 8, 30); g2.rotateX(Math.PI / 2); ek(g2, kase);
+      const D = new THREE.Group(); D.position.y = r * 0.06; E.add(D); const g3 = new THREE.CircleGeometry(r * 0.90, 40); g3.rotateX(-Math.PI / 2); ek(g3, M.pusula, D); const g4 = new THREE.BoxGeometry(r * 0.05, r * 0.16, r * 0.26); g4.translate(0, r * 0.15, -r * 0.84); ek(g4, M.renk2 || M.gel);
+      const g5 = new THREE.SphereGeometry(r * 0.99, 26, 9, 0, Math.PI * 2, 0, Math.PI / 2); g5.scale(1, 0.72, 1); g5.translate(0, r * 0.05, 0); ek(g5, M.kubbe); c.pusulalar.push(D); return G;
+    },
     // dümen simidi. tip: celik | karbon | ahsap; R gerçek yarıçap
     simit(x, z, R, tip = 'celik', kaide = 'sutun') {
       const s = sOfZ(z), sole = deckY(s, 0) + 0.0, hub = sole + ry(Math.max(0.86, R + 0.20)), mr = tip === 'karbon' ? M.black : M.steel; const zk = z - rz(0.10);
-      if (kaide === 'sutun') { T.kutu([x, sole + ry(0.03), zk], [0.26, 0.06, 0.26], M.gel); const m = T.cubuk([x, sole, zk], [x, hub + ry(0.06), zk], 1, M.gel); m.scale.set(rx(0.075), m.scale.y, rz(0.075)); T.kutu([x, hub + ry(0.13), zk], [0.22, 0.13, 0.20], M.gel); T.kure([x, hub + ry(0.20), zk], [0.085, 0.06, 0.085], M.black); T.boru([[x - rx(0.17), sole + ry(0.35), zk - rz(0.10)], [x - rx(0.17), hub + ry(0.24), zk - rz(0.14)], [x, hub + ry(0.30), zk - rz(0.15)], [x + rx(0.17), hub + ry(0.24), zk - rz(0.14)], [x + rx(0.17), sole + ry(0.35), zk - rz(0.10)]], rx(0.013)); }
-      else if (kaide === 'konsol') { const g = T.kutu([x, sole + ry(0.42), zk], [0.34, 0.84, 0.20], M.gel, 0, 0.16); T.kutu([x, hub + ry(0.08), zk - rz(0.05)], [0.36, 0.20, 0.12], M.gel, 0, -0.75); T.kutu([x, hub + ry(0.125), zk - rz(0.015)], [0.27, 0.006, 0.17], M.glass, 0, 0.55); T.kure([x, hub + ry(0.17), zk - rz(0.12)], [0.055, 0.035, 0.055], M.black); void g; }
-      else { const m = T.cubuk([x, sole, zk + rz(0.02)], [x, hub, zk], 1, kaide === 'ince' ? M.black : M.wood); m.scale.set(rx(kaide === 'ince' ? 0.05 : 0.14), m.scale.y, rz(kaide === 'ince' ? 0.09 : 0.12)); T.kutu([x, hub + ry(0.05), zk - rz(0.03)], kaide === 'ince' ? [0.18, 0.05, 0.16] : [0.32, 0.22, 0.24], kaide === 'ince' ? M.black : M.wood); if (kaide !== 'ince') { T.kure([x, hub + ry(0.18), zk - rz(0.03)], [0.095, 0.08, 0.095], M.bronz); } }
+      if (kaide === 'sutun') { T.kutu([x, sole + ry(0.03), zk], [0.26, 0.06, 0.26], M.gel); const m = T.cubuk([x, sole, zk], [x, hub + ry(0.06), zk], 1, M.gel); m.scale.set(rx(0.075), m.scale.y, rz(0.075)); T.kutu([x, hub + ry(0.13), zk], [0.22, 0.13, 0.20], M.gel); T.pusulaKur([x, hub + ry(0.225), zk], 0.072, 0.42); T.boru([[x - rx(0.17), sole + ry(0.35), zk - rz(0.10)], [x - rx(0.17), hub + ry(0.24), zk - rz(0.14)], [x, hub + ry(0.30), zk - rz(0.15)], [x + rx(0.17), hub + ry(0.24), zk - rz(0.14)], [x + rx(0.17), sole + ry(0.35), zk - rz(0.10)]], rx(0.013)); }
+      else if (kaide === 'konsol') { const g = T.kutu([x, sole + ry(0.42), zk], [0.34, 0.84, 0.20], M.gel, 0, 0.16); T.kutu([x, hub + ry(0.08), zk - rz(0.05)], [0.36, 0.20, 0.12], M.gel, 0, -0.75); T.kutu([x, hub + ry(0.125), zk - rz(0.015)], [0.27, 0.006, 0.17], M.glass, 0, 0.55); T.pusulaKur([x, hub + ry(0.20), zk - rz(0.12)], 0.055, 0.50); void g; }
+      else { const m = T.cubuk([x, sole, zk + rz(0.02)], [x, hub, zk], 1, kaide === 'ince' ? M.black : M.wood); m.scale.set(rx(kaide === 'ince' ? 0.05 : 0.14), m.scale.y, rz(kaide === 'ince' ? 0.09 : 0.12)); T.kutu([x, hub + ry(0.05), zk - rz(0.03)], kaide === 'ince' ? [0.18, 0.05, 0.16] : [0.32, 0.22, 0.24], kaide === 'ince' ? M.black : M.wood); if (kaide !== 'ince') T.pusulaKur([x, hub + ry(0.225), zk - rz(0.03)], 0.078, 0.38, M.bronz); else T.pusulaKur([x, hub + ry(0.115), zk - rz(0.03)], 0.050, 0.50); }
       // dış grup teknenin eksen ölçeğini geri alır, iç grup döner: simit dönerken biçimi bozulmaz
       const outer = new THREE.Group(); outer.position.set(x, hub, z); outer.scale.set(1 / kx, 1 / ky, 1 / kz); root.add(outer); const w = new THREE.Group(); outer.add(w);
       const ag = (geo, mat) => { const m = new THREE.Mesh(geo, mat); w.add(m); return m; };
@@ -122,6 +129,7 @@ export function takim(c) {
     masa(z, l = 0.95, mat = M.wood, w = 0.24) { (T.masalar = T.masalar || []).push([z, l, w]); const y = deckY(sOfZ(z), 0), h = 0.66; T.kutu([0, y + ry(h * 0.48), z], [w, h * 0.80, l * 0.9], M.gel); T.kutu([0, y + ry(h), z], [w + 0.05, 0.035, l], mat); for (const sg of [1, -1]) T.kutu([sg * rx(w / 2 + 0.035), y + ry(h - 0.17), z], [0.024, 0.32, l * 0.97], mat); const zb = z - rz(l / 2 + 0.03); T.boru([[-rx(w / 2), y + ry(0.02), zb], [-rx(w / 2), y + ry(h + 0.10), zb], [0, y + ry(h + 0.15), zb], [rx(w / 2), y + ry(h + 0.10), zb], [rx(w / 2), y + ry(0.02), zb]], rx(0.0135), M.steel, 26); },
     // serpinti körüğü: bez, önünde ve yanlarında saydam pencereler, içinde çelik kemer
     koruk({ on, arka, w0, w1, h = 0.62, mat = M.bez } = {}) {
+      T.korukY = { on, arka, w: Math.max(w0, w1) };
       const nV = 16, nU = 40, sK = PLAN.kb[1][0] + 0.006, yr = (s, w) => deckY(Math.max(s, sK), w), P = (v, u) => { const s = lerp(on, arka, v), w = lerp(w0, w1, smoothstep(0, 0.55, v)), H = ry(h) * Math.pow(Math.sin(Math.min(1, v / 0.60) * Math.PI / 2), 0.85) * (1 - 0.05 * smoothstep(0.7, 1, v)), a = u * Math.PI / 2, y0 = yr(s, w) - ry(0.015); return [w * Math.sign(a) * Math.pow(Math.abs(Math.sin(a)), 0.62), y0 + H * Math.pow(Math.max(0, Math.cos(a)), 0.55) + 0.004, zOfS(s)]; };
       const pos = [], uv = [], idx = [], cam = []; for (let i = 0; i <= nV; i++) for (let j = 0; j <= nU; j++) { pos.push(...P(i / nV, j / nU * 2 - 1)); uv.push(j / nU * 3, i / nV); }
       for (let i = 0; i < nV; i++) for (let j = 0; j < nU; j++) { const v = (i + 0.5) / nV, u = Math.abs((j + 0.5) / nU * 2 - 1), on_ = v > 0.10 && v < 0.50 && (u < 0.22 || (u > 0.28 && u < 0.62)), yan = v > 0.56 && v < 0.90 && u > 0.66 && u < 0.93, a = i * (nU + 1) + j, b = a + nU + 1, L = on_ || yan ? cam : idx; L.push(a, a + 1, b, a + 1, b + 1, b); }
@@ -206,7 +214,7 @@ export const DONAT = {
     const { M, RIG } = c, { N, rx, ry } = T;
     for (const [a, b] of [[0.44, 0.515], [0.535, 0.60]]) T.duvar(M.glass, a, b, 0.42, 0.74, { cerceve: M.black });
     T.giris({ w: 0.62, l: 0.66, cam: true }); T.pano({ w: 0.62, n: 2 }); T.kaporta(0.80, 0, 0.5, 0.5); T.tutamak(0.435, 0.60, (s) => featureAt(s).hw - 0.105);
-    T.kure([0.42, deckY(0.39, 0.42) + 0.30, zOfS(0.403) + 0.03], [0.06, 0.06, 0.045], M.black); void N; void rx; void ry; void RIG;
+    { const z = zOfS(0.403) + 0.085, y = deckY(0.39, 0.42) + 0.27; T.pusulaKur([-0.665, y, z], 0.056, 0.85); T.kutu([-0.665, y - 0.05, z - 0.06], [0.06, 0.05, 0.10], M.black); } void N; void rx; void ry; void RIG;
   },
   // POYRAZ: maun kamara yanları, pirinç lumbozlar, kelebek ışıklık, kıvrımlı kolçaklar
   b86(T, c) {
@@ -231,7 +239,7 @@ export const DONAT = {
     T.duvar(M.glass, 0.420, 0.700, (t) => 0.34 + 0.10 * t, (t) => 0.80 - 0.16 * t, { us: 7, n: 40, egik: 0.012, off: 0.007 }); T.duvar(M.glass, 0.715, 0.765, 0.30, 0.66, { us: 4 });
     T.levha(M.glass, 0.608, 0.652, (s) => -featureAt(s).hw * 0.62, (s) => featureAt(s).hw * 0.62, 0.008, 8);      // ön cam
     T.giris({ w: 0.66, l: 0.60, cam: true, kapi: M.glass }); T.pano({ w: 0.66 }); for (const sg of [1, -1]) T.kaporta(0.50, sg * 0.36, 0.42, 0.42); T.kaporta(0.700, 0, 0.42, 0.34); T.kaporta(0.848, 0, 0.58, 0.58);
-    T.tutamak(0.445, 0.700, (s) => featureAt(s).hw - 0.13, M.steel, 5); T.koruk({ on: 0.470, arka: 0.352, w0: 0.60, w1: 0.72, h: 0.58 }); T.tente(0.125, 0.98, 1.25, 0.70);
+    T.tutamak(0.445, 0.700, (s) => featureAt(s).hw - 0.13, M.steel, 5); T.koruk({ on: 0.480, arka: 0.376, w0: 0.60, w1: 0.72, h: 0.58 }); T.tente(0.125, 0.98, 1.25, 0.70);
     T.simit(0, 2.78, 0.46, 'celik', 'konsol'); T.masa(1.62, 1.05); T.minder(0.150, 0.368, PLAN.ic + 0.03, 0.665);
     // kıçta iki dümenci oturağı, ortada açılır geçit
     for (const sg of [1, -1]) { const y = deckY(0.05, 0.3); T.kutu([sg * 0.46, y + ry(0.42), zOfS(0.034)], [0.66, 0.05, 0.36], M.wood); T.kutu([sg * 0.46, y + ry(0.20), zOfS(0.034)], [0.60, 0.40, 0.30], M.gel); }
@@ -254,7 +262,7 @@ export const DONAT = {
     for (const [a, b] of [[-0.96, -0.36], [-0.32, 0.32], [0.36, 0.96]]) T.levha(M.glass, 0.624, 0.668, (s) => featureAt(s).hw * a * 0.94, (s) => featureAt(s).hw * b * 0.94, 0.010, 6);      // ön camlar
     for (const s of [0.712, 0.752]) T.lumboz(s, 0.55, 0.15, 0.065, M.steel); T.giris({ w: 0.64, l: 0.56, mat: M.gel, kapi: M.wood }); T.pano({ w: 0.64 });
     for (const sg of [1, -1]) T.kaporta(0.505, sg * 0.40, 0.44, 0.44); T.kaporta(0.735, 0, 0.44, 0.44); T.kaporta(0.862, 0, 0.60, 0.60); T.tutamak(0.42, 0.60, (s) => featureAt(s).hw - 0.10, M.steel, 5);
-    T.koruk({ on: 0.446, arka: 0.350, w0: 0.58, w1: 0.70, h: 0.52 }); T.simit(0, 2.24, 0.50, 'celik', 'sutun'); T.masa(1.38, 1.0); T.minder(0.200, 0.360, PLAN.ic + 0.03, 0.555);
+    T.koruk({ on: 0.462, arka: 0.370, w0: 0.58, w1: 0.70, h: 0.52 }); T.simit(0, 2.24, 0.50, 'celik', 'sutun'); T.masa(1.38, 1.0); T.minder(0.200, 0.360, PLAN.ic + 0.03, 0.555);
     { const y = deckY(0.13, 0); T.kutu([0, y + ry(0.24), zOfS(0.122)], [0.70, 0.44, 0.26], M.gel); T.kutu([0, y + ry(0.485), zOfS(0.122)], [0.74, 0.045, 0.30], M.wood); }      // dümenci oturağı
     for (const sg of [1, -1]) T.davlumbaz(0.690, sg * 0.36, 1, M.steel, M.gel);
     // direk dibinde tutunma kemerleri

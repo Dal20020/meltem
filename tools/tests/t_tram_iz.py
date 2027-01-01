@@ -1,6 +1,6 @@
 # Tramola izi: t_tram_iz.py b65,b76 [rüzgâr kn]  saniye saniye rüzgâr açısı, hız, flok ıskotaları, ekip işleri
 import sys, os, json
-sys.path.insert(0,'/home/claude/sailtest')
+sys.path.insert(0, __import__('os').path.dirname(__import__('os').path.abspath(__file__)))
 import shot
 from playwright.sync_api import sync_playwright
 port=shot.serve(); kn=float(sys.argv[2]) if len(sys.argv)>2 else 11

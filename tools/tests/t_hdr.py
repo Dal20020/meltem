@@ -1,6 +1,6 @@
 # HDR (ton eşlemeden önceki) kareleri dosyaya alır: renk ve pozlama ayarı bunların üstünde denenir.
 import sys, json, time, base64, numpy as np
-sys.path.insert(0, '/home/claude/sailtest')
+sys.path.insert(0, __import__('os').path.dirname(__import__('os').path.abspath(__file__)))
 import shot
 from playwright.sync_api import sync_playwright
 port = shot.serve(); W, H = 640, 360

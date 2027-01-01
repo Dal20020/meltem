@@ -1,10 +1,10 @@
 # Canlı kipte sert hava: her rüzgârda ilk iki dakika; açı, yatma, hız, olay
 import sys, os, json
-sys.path.insert(0,'/home/claude/sailtest')
+sys.path.insert(0, __import__('os').path.dirname(__import__('os').path.abspath(__file__)))
 import shot, importlib.util
 from playwright.sync_api import sync_playwright
-spec=importlib.util.spec_from_file_location('tc','/home/claude/sailtest/t_canli.py')
-src=open('/home/claude/sailtest/t_canli.py').read().split("hangi=sys.argv")[0]; exec(src)
+spec=importlib.util.spec_from_file_location('tc','/tmp/t_canli.py')
+src=open(__import__('os').path.join(__import__('os').path.dirname(__import__('os').path.abspath(__file__)), 't_canli.py')).read().split("hangi=sys.argv")[0]; exec(src)
 RUZ=[(16,22),(20,28),(24,34),(28,39),(32,44)]
 with sync_playwright() as p:
     b=p.chromium.launch(executable_path='/usr/bin/google-chrome', headless=True, args=['--use-gl=angle','--use-angle=swiftshader','--enable-unsafe-swiftshader','--ignore-gpu-blocklist','--no-sandbox','--disable-background-networking'])

@@ -80,7 +80,9 @@ def kep(V, dom, renk, yazi='#1c2f52', bere=False):
 # ---------- can yeleği: enseden dönüp göğüsten bele inen at nalı; ceketin üstüne oturur ----------
 def yelek(V, G, F0, E, ceket, renk, serit=True):
     ids = np.arange(15328, 18002); P = Parca(V[ids], [[i - 15328 for i in q] for q in F0['helper-tights']], [[i - 15328 for i in q] for q in F0['helper-tights']], np.zeros((len(ids), 2)), G[ids], None, None, 0); P = P.sec(lambda c: c[1] > 1.6 and abs(c[0]) < 2.3); alt_bol(P); alt_bol(P); X = P.X; T = np.array([[f[0], f[1], f[2]] for f in P.F] + [[f[0], f[2], f[3]] for f in P.F]); N = dikler(X, T); omuzy = E['kolL'][0][1]; ust = omuzy + 0.55; x, y, z = X.T; ax = np.abs(x)
-    def yb(ax, y, z): on = z > 0.30; return np.where(on, ss(0.12, 0.20, ax) * ss(1.10, 1.02, ax - 0.10 * ss(4, 6, y)) * ss(2.42, 2.52, y), ss(4.80, 4.95, y) * ss(1.42, 1.32, ax)) * ss(6.62, 6.35, y)
+    # üst sınır boyna göre: göğüste yakanın altında, omuzda askı boynun iki yanından arkaya geçer
+    by = E['boyun'][0][1]; tp = lambda ax: by - 0.40 + 0.62 * ss(0.35, 0.95, ax); om = lambda y: ss(by - 0.75, by - 0.15, y)
+    def yb(ax, y, z): on = z > 0.30; return np.where(on, ss(0.12, 0.20, ax) * ss(1.10, 1.02, ax - 0.10 * ss(4, 6, y) - 0.20 * om(y)) * ss(2.42, 2.52, y), ss(4.80, 4.95, y) * ss(1.42, 1.32, ax + 0.02 * om(y))) * ss(tp(ax) + 0.14, tp(ax) - 0.10, y)
     yel = yb(ax, y, z); kem = (y > 2.02) & (y < 2.40)
     # yüzeyi ceketin dışına it
     CT = np.array([[f[0], f[1], f[2]] for f in ceket.F] + [[f[0], f[2], f[3]] for f in ceket.F if len(f) == 4]); CN = dikler(ceket.X, CT); m = (ceket.X[:, 1] > 1.2) & (np.abs(ceket.X[:, 0]) < 2.6); C = np.r_[ceket.X[m], ceket.X[CT[:, :3]].mean(1)]; CNn = np.r_[CN[m], np.cross(ceket.X[CT[:, 1]] - ceket.X[CT[:, 0]], ceket.X[CT[:, 2]] - ceket.X[CT[:, 0]])]; CNn /= np.maximum(np.linalg.norm(CNn, axis=1, keepdims=True), 1e-9); kd = cKDTree(C); Y = X + N * 0.12
@@ -96,11 +98,11 @@ def yelek(V, G, F0, E, ceket, renk, serit=True):
     for _ in range(16): gk = 0.4 * gk + 0.6 * ort(gk)
     Y = X + N * (gk + 0.03)[:, None]
     for _ in range(3): Y = np.c_[tuple(0.5 * Y[:, k] + 0.5 * ort(Y[:, k]) for k in range(3))]
-    yg = np.where(z > 0.30, ss(0.02, 0.26, ax) * ss(1.20, 0.94, ax - 0.10 * ss(4, 6, y)) * ss(2.30, 2.62, y), ss(4.66, 5.02, y) * ss(1.52, 1.24, ax)) * ss(6.75, 6.25, y)
+    yg = np.where(z > 0.30, ss(0.02, 0.26, ax) * ss(1.20, 0.94, ax - 0.10 * ss(4, 6, y) - 0.20 * om(y)) * ss(2.30, 2.62, y), ss(4.66, 5.02, y) * ss(1.52, 1.24, ax + 0.02 * om(y))) * ss(tp(ax) + 0.22, tp(ax) - 0.20, y)
     for _ in range(5): yg = 0.4 * yg + 0.6 * ort(yg)
     kg = ss(1.92, 2.06, y) * ss(2.50, 2.36, y)
     for _ in range(2): kg = 0.5 * kg + 0.5 * ort(kg)
-    N2 = dikler(Y, T); sis = np.clip((yg - 0.10) / 0.80, 0, 1); kab = 0.36 * np.sqrt(sis * (2 - sis)) * (0.88 + 0.12 * np.cos(np.clip((ax - 0.62) / 0.5, -1, 1) * 1.4)); dis = np.maximum(kab - 0.14 * (1 - ss(0.0, 0.22, yg)), 0.10 * kg - 0.05); mk = np.maximum(ss(0.0, 0.30, yg), ss(0.05, 0.45, kg)); Z = Y + N2 * dis[:, None] - N * ((gk + 0.10) * (1 - mk))[:, None]; P.X = Z; tut = (yg > 0.012) | (kg > 0.05); yel = yg; P0 = P.F; P.F = [f for f in P0 if any(tut[i] for i in f)]; P.G = np.tile(0.0, P.G.shape) + P.G
+    N2 = dikler(Y, T); sis = np.clip((yg - 0.10) / 0.80, 0, 1); kab = 0.36 * np.sqrt(sis * (2 - sis)) * (0.88 + 0.12 * np.cos(np.clip((ax - 0.62) / 0.5, -1, 1) * 1.4)) * (1 - 0.45 * om(y)); dis = np.maximum(kab - 0.14 * (1 - ss(0.0, 0.22, yg)), 0.10 * kg - 0.05); mk = np.maximum(ss(0.0, 0.30, yg), ss(0.05, 0.45, kg)); Z = Y + N2 * dis[:, None] - N * ((gk + 0.10) * (1 - mk))[:, None]; P.X = Z; tut = (yg > 0.012) | (kg > 0.05); yel = yg; P0 = P.F; P.F = [f for f in P0 if any(tut[i] for i in f)]; P.G = np.tile(0.0, P.G.shape) + P.G
     # doku: önden ve arkadan izdüşüm, iki yan yana kare
     W, H = 640, 420; yl = (1.9, ust + 1.4); xl = (-1.75, 1.75); uv = np.zeros((len(Z) * 2, 2)); uv[:len(Z)] = np.c_[(x - xl[0]) / (xl[1] - xl[0]) * 0.5, (y - yl[0]) / (yl[1] - yl[0])]; uv[len(Z):] = np.c_[(x - xl[0]) / (xl[1] - xl[0]) * 0.5 + 0.5, (y - yl[0]) / (yl[1] - yl[0])]; P.uv = uv; P.U = [[i + (0 if np.mean(X[f, 2]) > 0.30 else len(Z)) for i in f] for f in P.F]
     XX = (np.arange(W) + 0.5) / W * 2 % 1 * (xl[1] - xl[0]) + xl[0]; YY = (1 - (np.arange(H) + 0.5) / H) * (yl[1] - yl[0]) + yl[0]; gx, gy = np.meshgrid(XX, YY); on = (np.arange(W) < W / 2)[None, :]; agx = np.abs(gx); m = np.where(on, ss(0.10, 0.20, agx) * ss(1.13, 1.03, agx - 0.10 * ss(4, 6, gy)) * ss(2.36, 2.48, gy), ss(4.74, 4.90, gy) * ss(1.45, 1.33, agx)); c = lin(hx(renk)) * (1 + 0.05 * gur(H, W, 0.8) + 0.05 * gur(H, W, 12))[..., None]; hh = 0.12 * gur(H, W, 0.8) + 0.5 * gur(H, W, 7)

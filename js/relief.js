@@ -19,6 +19,20 @@ float rGrad(vec2 p, uint k) {              // eğim gürültüsü, yaklaşık -0
   return mix(mix(dot(a, f), dot(b, f - vec2(1.0, 0.0)), w.x), mix(dot(d, f - vec2(0.0, 1.0)), dot(e, f - vec2(1.0, 1.0)), w.x), w.y);
 }`;
 
+const OLUK = /* glsl */`
+// eğime dik oluklar: (değer, türev x, türev z)
+vec3 groove(vec2 p, vec2 t, uint k) {
+  vec2 i = floor(p), f = p - i; ivec2 c = ivec2(i); vec3 s = vec3(0.0); float w = 0.0;
+  for (int y = -1; y <= 1; y++) for (int x = -1; x <= 1; x++) {
+    vec2 r = rHash2(c + ivec2(x, y), k), d = f - vec2(float(x), float(y)) - (r * 0.8 + 0.1);
+    float e = max(1.0 - dot(d, d) * 0.8264, 0.0), q = 6.2831853 * (0.68 + 0.64 * fract(r.x * 37.0 + r.y * 11.0)), ph = dot(d, t) * q; e *= e * e;
+    s += e * vec3(cos(ph), -sin(ph) * q * t); w += e;
+  }
+  return s / max(w, 1e-4);
+}`;
+// uzak arazi kendi piksel ayrıntısını bununla kurar (js/terrain.js)
+export const OLUK_GLSL = COMMON + OLUK;
+
 const GEN = /* glsl */`
 precision highp int;
 uniform sampler2D uGeoTex, uGeoNrm, uGeoKaya;
@@ -43,16 +57,7 @@ void geoC(vec2 P, out vec2 v, out vec2 g, out vec2 gs) {
   }
   g /= GC;
 }
-// eğime dik oluklar: (değer, türev x, türev z)
-vec3 groove(vec2 p, vec2 t, uint k) {
-  vec2 i = floor(p), f = p - i; ivec2 c = ivec2(i); vec3 s = vec3(0.0); float w = 0.0;
-  for (int y = -1; y <= 1; y++) for (int x = -1; x <= 1; x++) {
-    vec2 r = rHash2(c + ivec2(x, y), k), d = f - vec2(float(x), float(y)) - (r * 0.8 + 0.1);
-    float e = max(1.0 - dot(d, d) * 0.8264, 0.0), q = 6.2831853 * (0.68 + 0.64 * fract(r.x * 37.0 + r.y * 11.0)), ph = dot(d, t) * q; e *= e * e;
-    s += e * vec3(cos(ph), -sin(ph) * q * t); w += e;
-  }
-  return s / max(w, 1e-4);
-}
+${OLUK}
 vec2 arazi(vec2 P, float T) {
   vec2 v, g, gs; geoC(P, v, g, gs); float h = v.x, sd = v.y;
   if (sd > 125.0) return vec2(h, sd);

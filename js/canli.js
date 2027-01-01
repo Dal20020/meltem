@@ -91,6 +91,8 @@ export function createCanli(G) {
   function hud() { const o = V.o; if (!o) return; yaz($('cn-h1'), `CANLI ${saatYaz(atina(simdi()).saat)}`); yaz($('cn-h2'), `${Math.round(o.kn)} kn ${yonAdi(o.yon)[1]}` + (o.hs === null ? '' : ` · ${virgul(o.hs)} m`)); $('canli').classList.toggle('eski', !!V.hata || o.yok); }
 
   const M = {
+    // adaların otu: ekim yağmurlarıyla yeşerir, kışın ve ilkbaharda yeşildir, mayısta sararır, haziran–ekim kurudur (0 kuru … 1 yeşil)
+    yesil() { const a = atina(simdi()), g = (a.ay - 1) * 30.4 + a.tarih, K = [[0, 0.72], [45, 0.95], [95, 1], [122, 0.62], [146, 0.15], [162, 0], [285, 0], [315, 0.35], [345, 0.62], [366, 0.72]]; for (let i = 1; i < K.length; i++) if (g <= K[i][0]) return K[i - 1][1] + (K[i][1] - K[i - 1][1]) * (g - K[i - 1][0]) / (K[i][0] - K[i - 1][0]); return 0.72; },
     get aktif() { return acik; }, V, simdi, oku, indir, uygula, saat: () => atina(simdi()).saat,
     basla() { acik = true; G.world.yelkenSay = 9; document.body.classList.add('canli-on'); V.gun = -1; if (V.hava) oranHesap(); uygula(true); indir().then((t) => { if (acik && t) uygula(false); }); hud(); },
     kapat() { if (!acik) return; acik = false; document.body.classList.remove('canli-on'); G.sagK = 1; G.world.yelkenSay = undefined; const e = G.env; delete e.ayEl; delete e.ayAz; delete e.ayIsik; G.gemiler.tarife(null); G.gemiler.bagla(false, false); G.set.windKn = Math.max(4, Math.round(G.set.windKn)); G.apply.weather(true); G.apply.time(true); G.apply.wind(true); },

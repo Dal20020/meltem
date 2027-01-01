@@ -18,13 +18,13 @@ const liste = (o) => [o.p, o.up, o.on, o.gup, o.gon, o.bak, o.bup, ...o.el, ...o
 // görevler: her kişinin önce baktığı işler. Küçük teknede bir kişi hepsini yapar.
 const ROL = { 2: [['trim', 'ana', 'piyano', 'bas']], 3: [['trim', 'ana', 'piyano', 'bas'], ['bas', 'piyano', 'ana', 'trim']], 4: [['trim', 'piyano', 'ana', 'bas'], ['bas', 'piyano', 'trim', 'ana'], ['ana', 'piyano', 'trim', 'bas']] };
 const ROL_AD = { 2: ['Trimci ve başüstü'], 3: ['Trimci', 'Başüstü'], 4: ['Trimci', 'Başüstü', 'Ana yelkenci'] };
-const HALAT = { jibP: 'iskele flok ıskotasını', jibS: 'sancak flok ıskotasını', balP: 'iskele balon ıskotasını', balS: 'sancak balon ıskotasını', mainP: 'iskele ana ıskotayı', mainS: 'sancak ana ıskotayı', halyard: 'ana mandarı', balMandar: 'balon mandarını', reef1: '1. camadan halatını', reef2: '2. camadan halatını', vang: 'pupa palangasını', balanc: 'balançinayı', cunningham: 'kaningamı', outhaul: 'alt yakayı', tack: 'tack halatını', gonUst: 'gönderin üst baskısını', gonAlt: 'gönderin alt baskısını', furl: 'sarma halatını', backstay: 'kıç ıstralyayı', traveler: 'ıskota arabasını', preventer: 'bumba önleyiciyi' };
+const HALAT = { jibP: 'iskele flok ıskotasını', jibS: 'sancak flok ıskotasını', balP: 'iskele balon ıskotasını', balS: 'sancak balon ıskotasını', mainP: 'iskele ana ıskotayı', mainS: 'sancak ana ıskotayı', halyard: 'ana mandarı', balMandar: 'balon mandarını', reef1: '1. camadan halatını', reef2: '2. camadan halatını', vang: 'pupa palangasını', balanc: 'balançinayı', cunningham: 'kaningamı', outhaul: 'alt yakayı', tack: 'tack halatını', gonUst: 'gönderin üst baskısını', gonAlt: 'gönderin alt baskısını', furl: 'sarma halatını', backstay: 'kıç ıstralyayı', traveler: 'ıskota arabasını', flokAraba: 'flok arabasını', preventer: 'bumba önleyiciyi' };
 const PIYANO = ['halyard', 'balMandar', 'reef1', 'reef2', 'vang', 'balanc', 'cunningham', 'outhaul', 'tack', 'gonUst', 'gonAlt'];
 
 export function createGemici(C) {
   // C: { K kişiler, S gösterilen duruşlar, up (dünya düşeyi), ge (geçici vektör) }
   const { K, S, up, ge } = C, Y = v(0, 1, 0); let M = null, kx = 1, ky = 1, kz = 1, n = 1, yer = [], Q = [], rig = null, kollar = [], z0 = 0, z1 = 3, hwc = 0.6, ic = 0.3, zm = -0.7, sonS = null, saat = 0;
-  const ist = {}, act = {}, ozel = []; let engel = [];      // engel: havuzlukta çevresinden dolaşılan kutular [x yarı, z baş, z kıç] (masa, simit ayağı)
+  const ist = {}, act = {}, ozel = []; let koruk = null, engel = [];      // engel: havuzlukta çevresinden dolaşılan kutular [x yarı, z baş, z kıç] (masa, simit ayağı)
   const gv = (x, z) => deckY(clamp(sOfZ(z / kz), 0.01, 0.98), x / kx) * ky, ileri = (a, o = ge()) => o.set(Math.sin(a), 0, -Math.cos(a)), sagi = (a, o = ge()) => o.set(Math.cos(a), 0, Math.sin(a));
   const nokta = (ad, o = ge()) => { const p = rig && rig.P[ad]; return p ? o.set(p[0] * kx, p[1] * ky, p[2] * kz) : null; };
   const yanX = (z) => { const s = clamp(sOfZ(z / kz), 0.02, 0.97), f = featureAt(s), b = halfBeam(s); return (f.cb > 0.04 && s < 0.9 ? (Math.min(f.hw, b - 0.2) + b) / 2 : Math.max(0.12, Math.min(b - 0.38, b * 0.55))) * kx; };
@@ -36,6 +36,7 @@ export function createGemici(C) {
     const dene = (x, z, diz, y, ek) => {
       const d = Math.hypot(T.x - x, T.z - z), h = T.y - y, Hm = diz ? 0.52 : 0.885, ct = clamp((h + 0.36 - Hm) / GOV, diz ? 0.34 : 0.55, 0.985), er = 0.27 + GOV * Math.sin(Math.acos(ct)) + (k.uzak || 0), H = h + 0.36 - GOV * ct;
       let c = ek + (diz ? 0.10 : 0); if (d < er - 0.14) c += (er - 0.14 - d) * 1.6; if (d > er + 0.20) c += (d - er - 0.20) * 2.2; if (H < (diz ? 0.44 : 0.56)) c += ((diz ? 0.44 : 0.56) - H) * 1.2; if (h > (diz ? 0.95 : 1.45)) c += (h - (diz ? 0.95 : 1.45)) * 1.2;
+      if (koruk && z < koruk[1] + 0.12 && z > koruk[0] && Math.abs(x) < koruk[2]) c += 0.7 + 1.6 * (koruk[1] + 0.12 - z);      // serpinti körüğünün altında ayakta durulmaz: gerisinde durup altına uzanılır
       if (!diz) for (const e of engel) if (Math.abs(x) < e[0] - 0.06 && z > e[1] + 0.05 && z < e[2] - 0.05) c += 0.8;
       for (const q of (k.uzakta ? kac.concat([k.uzakta]) : kac)) { const u = Math.hypot(x - q[0], z - q[1]); if (u < q[2]) c += (q[2] - u) * 1.8; } if (k.yaw !== undefined) c += 0.25 * (1 - Math.cos(sarA(Math.atan2(T.x - x, -(T.z - z)) - k.yaw)));
       if (!en || c < en.c) en = { x, z, y, diz, c };
@@ -50,6 +51,7 @@ export function createGemici(C) {
   function kur(model, n_, yer_) {
     M = model; [kx, ky, kz] = model.k; n = n_; yer = yer_; const P = PLAN; z0 = zOfS(P.ck[1]) * kz; z1 = zOfS(Math.max(0.01, P.ck[0])) * kz; hwc = featureAt((P.ck[1] + Math.max(0, P.ck[0])) / 2).hw * kx; ic = P.ic * kx; zm = RIG.mastFoot[2] * kz; for (const k in act) delete act[k]; ozel.length = 0; sonS = null;
     engel = (model.takim.masalar || []).map(([z, l, w]) => [w / 2 + 0.24, z * kz - l / 2 - 0.20, z * kz + l / 2 + 0.16]); if (C.simit() && C.simit().length === 1) { const w = C.simit()[0]; engel.push([0.42, w.z - 0.22, w.z + 0.18]); }
+    { const q = model.takim.korukY; koruk = q ? [zOfS(q.on) * kz, zOfS(q.arka) * kz, q.w * kx + 0.10] : null; }
     const vk = Math.pow(kz, 0.55), tepe = (x, z, k) => v(x * kx, (deckY(sOfZ(z), x)) * ky + 0.126 * k, z * kz);
     // vinçler ve halat yerleri: iki yan için ayrı
     ist.vinc = {}; for (const sg of [-1, 1]) { const W = tepe(sg * RIG.winch[0], RIG.winch[2], vk), T = W.clone(); T.y += 0.06; ist.vinc[sg] = { W, R: kz < 1.05 ? 0.20 : 0.254, cek: durak(v(W.x, W.y + 0.14, W.z), { uzak: 0.22 }), kol: durak(T) }; }
@@ -225,7 +227,7 @@ export function createGemici(C) {
   const oturYer = (i, yan) => { if (i > yer.length) return damYer(i - yer.length - 1, yan); const oz = yer[(i - 1) % Math.max(1, yer.length)] || z0 + 0.6, xa = PLAN.ic ? Math.max(0.10, ic - 0.13) : 0.36; return { x: yan * xa, z: oz, oz, yan, y: gv(yan * xa, oz), yaw: Math.atan2(-yan, 0.42), diz: 0, otur: true }; };
 
   // ---- halatların kıpırtısı ----
-  const INCE = { vang: 0.09, balanc: 0.09, cunningham: 0.12, outhaul: 0.12, backstay: 0.10, traveler: 0.07, mainP: 0.03, mainS: 0.03 };
+  const INCE = { vang: 0.09, balanc: 0.09, cunningham: 0.12, outhaul: 0.12, backstay: 0.10, traveler: 0.07, flokAraba: 0.10, mainP: 0.03, mainS: 0.03 };
   const IZ = Object.keys(BOY);
   function izle(s, dt) {
     if (!sonS) sonS = {}; for (const k of IZ) { const L = s.L[k], a = act[k] || (act[k] = { r: 0, t: 99, y: 0, top: 0, sira: 0, kos: 0 }); if (sonS[k] === undefined || dt <= 0) { sonS[k] = L; continue; } const r = (L - sonS[k]) / dt; sonS[k] = L; if (Math.abs(r) > 6) continue;      // ayar sıfırlaması, el işi değil
@@ -253,6 +255,7 @@ export function createGemici(C) {
     const by = b.yan || (s.boom > 0 ? 1 : -1);
     if (b.gec > 0 && b.sim) ekle('gonder', 'bas', 8.5, gonderYeri(), 'gonder'); else if (b.suda || (b.disari > 0.02 && s.L.balMandar < 0.97 && act.balMandar && act.balMandar.y < 0 && sure('balMandar') < 6)) { ekle('topla', 'bas', 8.6, torbaYeri(by), 'topla'); }
     if (sure('preventer') < 2.5) ekle('onleyici', 'bas', 6, onleyiciYeri(s), 'elel', 'preventer');
+    if (M.d.phys.flokRay !== 0 && sure('flokAraba') < 1.8) ekle('ray', 'trim', (sure('flokAraba') < 0.6 ? 6.2 : 2.2) + act.flokAraba.kos, rayYeri(s), 'elel', 'flokAraba');
     for (const o of ozel) if (!L.some((q) => q.id === o.id)) ekle(o.id, o.rol, 9, o.I(), o.yap);
     for (const k of L) if (Q.some((q) => q.gorev && q.gorev.id === k.id)) k.on += 0.7;      // başlanan iş yarım bırakılmaz
     L.sort((p, q) => q.on - p.on); return L;
@@ -260,6 +263,9 @@ export function createGemici(C) {
   const torbaP = (y, o = ge()) => { const s = 0.80, x = y * 0.45 * halfBeam(s) * kx, z = zOfS(s) * kz; return o.set(x, gv(x, z), z); };
   const _yt = {}, torbaYeri = (y) => { const W = torbaP(y, v()), x = W.x - y * 0.40, z = W.z + 0.26; const I = _yt.t && _yt.ty === y ? _yt.t : (_yt.ty = y, _yt.t = { W, cek: yerel(x, z, Math.atan2(W.x - x, -(W.z - z)), 2) }); return I; };
   const gonderYeri = () => { const A = nokta('gonA'), B = nokta('gonB'); let x = 0.30, z = zm - 0.95, yaw = 0; if (A && B) { const d = ge().copy(B).sub(A); d.y = 0; d.normalize(); const nx = -d.z * Math.sign(d.x || 1), nz = d.x * Math.sign(d.x || 1) * -1, px = A.x + d.x * 0.95, pz = A.z + d.z * 0.95; x = px - Math.abs(nx) * 0.42 * Math.sign(d.x || 1); z = pz + Math.abs(nz) * 0.46; const bh = halfBeam(clamp(sOfZ(z / kz), 0.02, 0.96)) * kx - 0.35; x = clamp(x, -bh, bh); yaw = Math.atan2(px - x, -(pz - z)); } if (!_yt.g || Math.hypot(_yt.g.cek.x - x, _yt.g.cek.z - z) > 0.55) _yt.g = { cek: yerel(x, z, yaw) }; _yt.g.cek.yaw += clamp(sarA(yaw - _yt.g.cek.yaw), -0.05, 0.05); return _yt.g; };
+  // flok arabası: yan güvertede, rayın kıç ucunda diz çökülür; el arabanın halatında
+  const rayYeri = (s) => { const y = Math.sign(s.jib) || sonR || 1; if (!_yt.r || _yt.ry !== y) { const z = (RIG.jibCar[2] + 0.66) * kz, x = y * yanX(z), xc = y * RIG.jibCar[0] * kx; _yt.ry = y; _yt.r = { W: v(xc, 0, 0), cek: yerel(x, z, Math.atan2((xc - x) * 0.4, 0.5 * kz), gv(xc, RIG.jibCar[2] * kz) - gv(x, z) > 0.18 ? 0 : 1) }; }      // ray kamara üstündeyse ayakta eğilir
+    const W = _yt.r.W; W.z = (RIG.jibCar[2] + 0.50 - 0.84 * s.L.flokAraba) * kz; W.y = gv(W.x, W.z) + 0.09; return _yt.r; };
   const onleyiciYeri = (s) => { const y = s.prevYan || Math.sign(s.boom) || 1, z = zm - 0.35, x = y * yanX(z), W = v(y * (halfBeam(clamp(sOfZ((z - 0.75) / kz), 0.02, 0.97)) - 0.10) * kx, 0, z - 0.75); W.y = (sheerY(sOfZ(W.z / kz)) + 0.05) * ky; if (!_yt.o || _yt.oy !== y) { _yt.oy = y; _yt.o = { W, cek: yerel(x, z, Math.atan2(W.x - x, 0.75), 1) }; } return _yt.o; };
 
   // ---- iş dağıtımı ----

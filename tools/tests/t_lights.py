@@ -1,6 +1,6 @@
 # Fenerler: çakma düzeni ışık karakterine uyuyor mu (grup sayısı, periyot), gündüz sönük mü, harita işaretleri çiziliyor mu.
 import sys, json
-sys.path.insert(0, '/home/claude/sailtest')
+sys.path.insert(0, __import__('os').path.dirname(__import__('os').path.abspath(__file__)))
 import shot
 from playwright.sync_api import sync_playwright
 port = shot.serve()
@@ -33,10 +33,10 @@ with sync_playwright() as p:
     pg.wait_for_timeout(300)
     for _ in range(3): pg.click('#chart-in'); pg.wait_for_timeout(100)
     pg.evaluate("() => __run(3)")
-    pg.screenshot(path='/home/claude/sailtest/lights_chart.png', timeout=240000)
+    pg.screenshot(path='/tmp/lights_chart.png', timeout=240000)
     for _ in range(2): pg.click('#chart-in'); pg.wait_for_timeout(100)
     pg.evaluate("() => __run(3)")
-    pg.screenshot(path='/home/claude/sailtest/lights_chart2.png', timeout=240000)
+    pg.screenshot(path='/tmp/lights_chart2.png', timeout=240000)
     check('sayfa hatası yok', not errs, errs[:2])
     b.close()
 print('SONUÇ:', 'hepsi geçti' if ok else 'KALAN VAR')

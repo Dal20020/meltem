@@ -1,6 +1,6 @@
 # Filo görüntüleri: on teknenin her biri aynı yerde, aynı havada; yan, baş omuzluk, kıç ve dümenci görünüşleri. Hata sayımı.
 import sys, json, time
-sys.path.insert(0, '/home/claude/sailtest')
+sys.path.insert(0, __import__('os').path.dirname(__import__('os').path.abspath(__file__)))
 import shot
 from playwright.sync_api import sync_playwright
 from PIL import Image
@@ -35,7 +35,7 @@ with sync_playwright() as p:
           for (const el of document.querySelectorAll('#hud, #drawer, #sheet, .hud, #lesson, #toast, #msg')) el.style.visibility = 'hidden';
           __run(2); G.camSnap(); G.setPhoto(true); G.water.mesh.visible = !lift; if (lift) { s.phi = -0.12; s.pitch = 0; } __run(22); G.setPhoto(false);
           return JSON.stringify({ ms: Math.round(tb), K: +s.K.toFixed(3), kn: +(s.sog / 0.5144).toFixed(1), heel: +(s.phi * 57.3).toFixed(0), y: +s.y.toFixed(2), sh: (G.shaderErrors || []).length }); }""", [bid, list(VIEW), STORM, os.environ.get('LIFT') == '1'])
-        path = f'/home/claude/sailtest/fleet_{which}{"_f" if STORM else ""}_{bid}.png'; pg.screenshot(path=path, timeout=240000); shots.append(path)
+        path = f'/tmp/fleet_{which}{"_f" if STORM else ""}_{bid}.png'; pg.screenshot(path=path, timeout=240000); shots.append(path)
         print(bid, r, '%.0f s' % (time.time() - t0))
     print('hatalar:', errs[:6])
     b.close()
@@ -43,5 +43,5 @@ ims = [Image.open(s).convert('RGB') for s in shots]; w, h = ims[0].size
 cols = 2 if len(ims) <= 4 else 3 if len(ims) <= 6 else 5; rows = (len(ims) + cols - 1) // cols
 sheet = Image.new('RGB', (w * cols + 4 * (cols - 1), h * rows + 4 * (rows - 1)), (30, 30, 30))
 for k, im in enumerate(ims): sheet.paste(im, ((k % cols) * (w + 4), (k // cols) * (h + 4)))
-sheet.save(f'/home/claude/sailtest/fleet_{which}{"_f" if STORM else ""}.png')
+sheet.save(f'/tmp/fleet_{which}{"_f" if STORM else ""}.png')
 print('yazıldı', sheet.size)

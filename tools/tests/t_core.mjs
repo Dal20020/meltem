@@ -1,4 +1,4 @@
-import { OceanCore, CASC, NOC, CHOP, GRAV, TAU, KM, sampleHeight, sampleDisp, seaState, texLen } from '/home/claude/meltem/js/ocean.js';
+import { OceanCore, CASC, NOC, CHOP, GRAV, TAU, KM, sampleHeight, sampleDisp, seaState, texLen } from '../../js/ocean.js';
 const core = new OceanCore();
 const st = { kn: 14, fetch: 1e12, swellK: 1, dir: Math.PI * 0.25 };
 let t0 = performance.now(); core.setState(st, true); console.log('hedef genlikler', (performance.now() - t0).toFixed(2), 'ms');

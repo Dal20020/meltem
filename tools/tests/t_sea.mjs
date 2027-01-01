@@ -1,4 +1,4 @@
-import { OceanCore, CASC, NOC, seaState, TAU } from '/home/claude/meltem/js/ocean.js';
+import { OceanCore, CASC, NOC, seaState, TAU } from '../../js/ocean.js';
 const core = new OceanCore();
 for (const [kn, fetch, sw] of [[4, 1e12, 1], [8, 1e12, 1], [12, 1e12, 1], [14, 8000, 0.3], [18, 1e12, 1], [26, 30000, 0.6], [34, 1e12, 1]]) {
   const st = { kn, fetch, swellK: sw, dir: 0.5 };

@@ -2,12 +2,13 @@
 // Aynı fonksiyon hem arka planı hem de yansıma / ortam ışığı (IBL) haritasını üretir.
 import { THREE, U, uni, pick, FS_VERT, smoothstep, lerp, DEG } from './lib.js';
 import { KUBBE_GLSL, initBulutUniforms } from './bulut.js';
+import { initYildizUniforms } from './yildiz.js';
 
 export const SKY_GLSL = /* glsl */`
 uniform float uFrame, uKalite;
 uniform vec3 uSunDir, uMoonDir, uSunE, uMoonE, uSkyFill, uKeyDir, uKeyColor, uSkyAmb;
 uniform float uTurb, uCloud, uCloudDark, uTime, uNight;
-uniform vec2 uCloudWind; uniform vec3 uAyYuz; uniform float uYildiz, uAyParlak, uAlaca;      // ay yüzünün parlaklığı, yıldızların gücü, evreye göre ayın aydınlığı (0..1)
+uniform vec2 uCloudWind; uniform vec3 uAyYuz; uniform float uYildiz, uAyParlak, uAlaca, uSaman, uYildizK; uniform vec3 uGalK, uGalM;      // ay yüzünün parlaklığı, yıldızların gücü, evreye göre ayın aydınlığı (0..1)
 uniform sampler2D uNoiseTex;
 const float PI = 3.14159265;
 const vec3 BR = vec3(5.8e-6, 13.5e-6, 33.1e-6);
@@ -46,10 +47,19 @@ vec3 starField(vec3 v) {
 
 // Hacimsel bulutlar: kubbe haritasından okunur (js/bulut.js). Haritada aydınlanma payları var; güneşin rengi, yönü ve gök ışığı burada girer:
 // güneşe karşı ince kenarlar ışır (ileri saçılma), güneşi arkamıza alınca bulutun aydınlık yüzü apak görünür.
+vec2 ayrintiYer(vec3 v, float t) { float iy = 1.0 / max(v.y, 0.03); return kubbeUv(normalize(vec3(v.x * iy + uCloudWind.x * t, 1.0, v.z * iy + uCloudWind.y * t))) * 8.6; }
 vec4 clouds(vec3 v) {
   vec4 m = kubbeOku(v); if (m.a < 0.003) return vec4(0.0); float cs = dot(v, uKeyDir), ov = smoothstep(0.62, 0.95, uCloud);
+  float kd = smoothstep(0.06, 0.24, v.y) * (1.0 - ov);
+  if (kd > 0.0) {      // haritanın çözemediği ince yumrular ve kenar tüyleri. Desen bulutla birlikte kayar; iki evre ağır ağır birbirine geçer (bulut kendini yeniler)
+    float ev = fract(uTime / 48.0), pay = abs(ev * 2.0 - 1.0); vec2 p1 = ayrintiYer(v, ev * 48.0), p2 = ayrintiYer(v, fract(ev + 0.5) * 48.0) + 0.43, ls = kubbeUv(normalize(vec3(uKeyDir.x, max(uKeyDir.y, 0.05), uKeyDir.z))) * 8.6 - p1; ls *= 0.016 / max(length(ls), 1e-3);
+    vec4 n = mix(textureLod(uNoiseTex, p1, 0.0), textureLod(uNoiseTex, p2, 0.0), pay), n2 = mix(textureLod(uNoiseTex, p1 + ls, 0.5), textureLod(uNoiseTex, p2 + ls, 0.5), pay);
+    float e = 4.0 * m.a * (1.0 - m.a), q = n.g * 0.55 + n.b * 0.27 + n.a * 0.18 - 0.5;
+    m.a = mix(m.a, smoothstep(0.10, 0.90, clamp(m.a + q * 2.3 * e, 0.0, 1.0)), kd); if (m.a < 0.003) return vec4(0.0);
+    float isk = ((n.b - n2.b) * 0.55 + (n.g - n2.g) * 0.9) * kd; m.r *= 1.0 + clamp(isk, -0.5, 0.5); m.g *= 1.0 + clamp(isk * 0.5, -0.25, 0.25); m.b *= 1.0 + (n.b - 0.55) * 0.30 * kd;
+  }
   float f1 = min(mix(hgPhase(cs, 0.80), hgPhase(cs, -0.20), 0.35) * 2.5, 2.0), f2 = mix(hgPhase(cs, 0.35), 0.0796, 0.5) * 2.0; vec3 kc = uKeyColor * (1.0 - 0.60 * uCloudDark), am = uSkyAmb * (1.0 - 0.45 * uCloudDark);
-  return vec4((kc * (m.r * f1 + m.g * f2) * mix(1.0, 0.45, ov) + am * m.b * 2.0) * m.a, m.a);
+  return vec4((kc * (m.r * f1 + m.g * f2) * mix(1.0, 0.10, ov) + am * m.b * 2.0) * m.a, m.a);
 }
 
 // Ayın görünen yüzü (birim daire, y ay kuzeyi): karanlık düzlükler (denizler) ve parlak ışınlı Tycho. 0..1 aklık
@@ -70,9 +80,14 @@ vec3 skyColor(vec3 dir, float discs) {
   vec3 ext = exp(-(BR * 8400.0 + 2.1e-5 * uTurb * 1250.0) * airmass(v.y));
   if (uNight > 0.01) {
     L += atmosphere(v, uMoonDir, uMoonE) * 0.30;      // gece göğü koyudur: ay ışığının havada saçılan payı gündüzkü orandan az gösterilir
-    L += starField(v) * uNight * ext * uYildiz;
+    if (uYildizK > 0.5) L += starField(v) * uNight * ext * uYildiz;      // katalog inmediyse
+    if (uSaman > 0.0) {      // samanyolu: gökada düzlemi boyunca, merkeze (Yay) doğru parlak ve geniş; ortasından karanlık toz yarığı geçer
+      float gb = dot(v, uGalK), cl = dot(normalize(v - gb * uGalK), uGalM), gl = atan(dot(v, cross(uGalK, uGalM)), dot(v, uGalM)), en = mix(0.085, 0.17, smoothstep(0.2, 1.0, cl)); vec2 gq = vec2(gl * 0.56, gb * 1.5);
+      float n1 = textureLod(uNoiseTex, gq * vec2(0.5, 0.8) + 0.2, 1.0).r, n2 = textureLod(uNoiseTex, gq * vec2(1.7, 2.3) + 0.6, 0.5).g, tz = smoothstep(0.50, 0.72, n1 * 0.45 + n2 * 0.55 + 0.20 * exp(-pow(gb / 0.045, 2.0)) * smoothstep(-0.3, 0.8, cl));
+      L += uSaman * uNight * uYildiz * ext * vec3(0.92, 0.95, 1.0) * (0.0062 * exp(-pow(gb / en, 2.0)) * mix(0.34, 1.0, smoothstep(-0.7, 1.0, cl)) * (0.55 + 0.9 * n2) * (1.0 - 0.72 * tz));
+    }
   }
-  float ov = smoothstep(0.62, 0.95, uCloud); L = mix(L, uSkyAmb * (0.92 + 0.55 * pow(1.0 - v.y, 4.0)), ov * 0.96);      // kapalı havada bulut altındaki hava doğrudan güneş almaz: mavi değil gri
+  float ov = smoothstep(0.62, 0.95, uCloud); L = mix(L, uSkyAmb * (0.44 + 0.50 * pow(1.0 - v.y, 4.0)), ov * 0.96);      // kapalı havada bulut altındaki hava doğrudan güneş almaz: mavi değil gri
   vec4 cl = vec4(0.0);
   if (v.y > 0.012 && discs > -0.5) {
     // ince yüksek bulutlar (sirrus): rüzgârla taranmış buz lifleri. Geniş öbekler içinde uzayan, kıvrılan, uçları dağılan teller
@@ -135,11 +150,11 @@ export function initSkyUniforms() {
   uni('uSunE', new THREE.Vector3()); uni('uMoonE', new THREE.Vector3()); uni('uSkyFill', new THREE.Vector3());
   uni('uKeyDir', new THREE.Vector3(0, 1, 0)); uni('uKeyColor', new THREE.Vector3(1, 1, 1)); uni('uSkyAmb', new THREE.Vector3(0.3, 0.4, 0.5));
   uni('uAlaca', 0); uni('uAyYuz', new THREE.Vector3()); uni('uYildiz', 0.5); uni('uAyParlak', 1);
-  uni('uTurb', 2); uni('uCloud', 0.4); uni('uCloudDark', 0); uni('uTime', 0); uni('uNight', 0);
+  uni('uTurb', 2); uni('uCloud', 0.4); uni('uCloudDark', 0); uni('uTime', 0); uni('uNight', 0); uni('uYesil', 0);
   uni('uCloudWind', new THREE.Vector2(0.004, 0.002)); uni('uNoiseTex', null); uni('uFrame', 0); uni('uKalite', 0);
-  initBulutUniforms(); uni('uHavaTex', null); uni('uInvProj', new THREE.Matrix4()); uni('uCamWorld', new THREE.Matrix4());
+  initBulutUniforms(); initYildizUniforms(); uni('uHavaTex', null); uni('uInvProj', new THREE.Matrix4()); uni('uCamWorld', new THREE.Matrix4());
 }
-const SKY_UNIS = ['uAlaca', 'uAyYuz', 'uYildiz', 'uAyParlak', 'uKubbe', 'uKubbeKay', 'uFrame', 'uKalite', 'uSunDir', 'uMoonDir', 'uSunE', 'uMoonE', 'uSkyFill', 'uKeyDir', 'uKeyColor', 'uSkyAmb', 'uTurb', 'uCloud', 'uCloudDark', 'uTime', 'uNight', 'uCloudWind', 'uNoiseTex'];
+const SKY_UNIS = ['uSaman', 'uYildizK', 'uGalK', 'uGalM', 'uAlaca', 'uAyYuz', 'uYildiz', 'uAyParlak', 'uKubbe', 'uKubbeKay', 'uFrame', 'uKalite', 'uSunDir', 'uMoonDir', 'uSunE', 'uMoonE', 'uSkyFill', 'uKeyDir', 'uKeyColor', 'uSkyAmb', 'uTurb', 'uCloud', 'uCloudDark', 'uTime', 'uNight', 'uCloudWind', 'uNoiseTex'];
 
 export function createSky(renderer) {
   const geo = new THREE.BufferGeometry();

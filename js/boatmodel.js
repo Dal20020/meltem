@@ -238,11 +238,12 @@ ${RT_GLSL}${PT_GLSL}${o.gv ? GV_GLSL + EKIP_GLSL : ''}${o.gv === true ? KISI_GLS
     totalEmissiveRadiance += uKeyColor * diffuseColor.rgb * ca * band * 0.05 * max(uKeyDir.y, 0.0); }`);
       }
     }
-    // tül: saydam pencere bezi ve siper camı; pikseller kare kare değişen düzende atlanır, zamansal birikim bunu saydamlığa çevirir
-    if (o.tul) fs = fs.replace('#include <map_fragment>', `#include <map_fragment>\n  if (fract(52.9829189 * fract(dot(gl_FragCoord.xy + fract(uFrame * 0.381966) * vec2(47.0, 17.0), vec2(0.06711056, 0.00583715)))) > ${o.tul.toFixed(2)}) discard;`);
-    fs = fs.replace('#include <opaque_fragment>', `#include <opaque_fragment>\n  gl_FragColor.a = ${mask.toFixed(1)};`);
+    // tül: saydam pencere bezi ve siper camı. Ardındaki görünür, sıyırarak bakınca yansıtır; güneşin parıltısı örtüsünden bağımsız eklenir
+    if (o.tul) fs = fs.replace('#include <opaque_fragment>', `#include <opaque_fragment>\n  { float kr = pow(1.0 - clamp(abs(dot(normal, normalize(vViewPosition))), 0.0, 1.0), 4.0), op = ${o.tul.toFixed(2)} + 0.50 * kr; gl_FragColor = vec4(gl_FragColor.rgb * op + reflectedLight.directSpecular * (1.0 - op), op); }`);
+    else fs = fs.replace('#include <opaque_fragment>', `#include <opaque_fragment>\n  gl_FragColor.a = ${mask.toFixed(1)};`);
     sh.vertexShader = vs; sh.fragmentShader = fs;
   };
+  if (o.tul) Object.assign(mat, { transparent: true, depthWrite: false, blending: THREE.CustomBlending, blendEquation: THREE.AddEquation, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor, blendSrcAlpha: THREE.ZeroFactor, blendDstAlpha: THREE.OneFactor });
   return mat;
 }
 
@@ -290,7 +291,7 @@ export function createBoatModel(renderer, d, prev) {
     T = prev.T; M = prev.M;
     for (const t of [T.hull.map, T.hull.rough, T.hull.normal, T.deck.map, T.deck.normal, T.deck.rough, T.ayna, T.sailMain.map, T.sailMain.normal, T.sailMainB.map, T.sailJib.map, T.sailJib.normal]) t.dispose();
   } else {
-    T = { wood: TX.makeWoodTex(), ropeW: TX.makeRopeTex(null), ropeBlue: TX.makeRopeTex('#1d3f8a'), ropeRed: TX.makeRopeTex('#b3202a'), ropeGreen: TX.makeRopeTex('#1c8a4c'), ropeBlack: TX.makeRopeTex('#16181c'), flag: TX.makeFlagTex(), inst: TX.makeInstrumentTex(), pano: TX.makePanoTex(), gunes: TX.makeSolarTex() };
+    T = { wood: TX.makeWoodTex(), ropeW: TX.makeRopeTex(null), ropeBlue: TX.makeRopeTex('#1d3f8a'), ropeRed: TX.makeRopeTex('#b3202a'), ropeGreen: TX.makeRopeTex('#1c8a4c'), ropeBlack: TX.makeRopeTex('#16181c'), flag: TX.makeFlagTex(), inst: TX.makeInstrumentTex(), pano: TX.makePanoTex(), pusula: TX.makePusulaTex(), gunes: TX.makeSolarTex() };
   }
   T.hull = TX.makeHullTex(spec.ad, look); T.ayna = TX.makeTransomTex(spec.ad, look); T.sailMain = TX.makeSailTex('main', false, yelken); T.sailMainB = TX.makeSailTex('main', true, yelken); T.sailJib = TX.makeSailTex('jib', false, yelken); T.hull.map.anisotropy = aniso;
   if (!prev) {
@@ -319,6 +320,8 @@ export function createBoatModel(renderer, d, prev) {
       flag: patchMaterial(std({ map: T.flag, roughness: 0.8, side: THREE.DoubleSide }), {}),
       inst: patchMaterial(std({ color: 0x000000, roughness: 0.3, emissive: 0xffffff, emissiveMap: T.inst.tex, emissiveIntensity: 1.2 }), {}),
       pano: patchMaterial(std({ map: T.pano.tex, roughness: 0.32, metalness: 0, emissive: 0xff8a3c, emissiveMap: T.pano.tex, emissiveIntensity: 0 }), { rt: true, gv: true, shadowMask: 7 }),
+      pusula: patchMaterial(std({ map: T.pusula, roughness: 0.55, metalness: 0, emissive: 0xff3a22, emissiveMap: T.pusula, emissiveIntensity: 0 }), { rt: true, shadowMask: 7 }),
+      kubbe: patchMaterial(std({ color: 0x20262b, roughness: 0.04, metalness: 0, side: cift }), { rt: true, shadowMask: 7, tul: 0.06 }),
       navR: patchMaterial(std({ color: 0x200000, emissive: 0xff1a10, emissiveIntensity: 0 }), {}),
       navG: patchMaterial(std({ color: 0x002008, emissive: 0x10ff50, emissiveIntensity: 0 }), {}),
       navW: patchMaterial(std({ color: 0x202020, emissive: 0xfff2d8, emissiveIntensity: 0 }), {}),
@@ -329,7 +332,7 @@ export function createBoatModel(renderer, d, prev) {
       ayna: patchMaterial(phys({ map: T.ayna, roughness: 0.30, clearcoat: 1, clearcoatRoughness: 0.08 }), { rt: true, shadowMask: 7, hull: true }),
       bronz: patchMaterial(std({ color: 0x9c6d34, roughness: 0.38, metalness: 1, side: cift }), { rt: true, shadowMask: 7, gv: true, met: true }),
       bez: patchMaterial(std({ color: 0x2b3f5c, roughness: 0.93, side: cift }), { rt: true, shadowMask: 7, pt: true, gv: true }),
-      saydam: patchMaterial(std({ color: 0x8fa3ab, roughness: 0.06, metalness: 0.2, side: cift }), { rt: true, shadowMask: 7, tul: 0.30 }),
+      saydam: patchMaterial(std({ color: 0x8fa3ab, roughness: 0.06, metalness: 0.2, side: cift }), { rt: true, shadowMask: 7, tul: 0.20 }),
       gunes: patchMaterial(phys({ map: T.gunes, roughness: 0.22, metalness: 0.15, clearcoat: 1, clearcoatRoughness: 0.04 }), { rt: true, shadowMask: 7 }),
       deri: patchMaterial(std({ color: 0x2c2622, roughness: 0.78 }), { rt: true, shadowMask: 7 }),
       renk: patchMaterial(std({ color: 0x2c3a4c, roughness: 0.42, side: cift }), { rt: true, shadowMask: 7, gv: true }), renk2: patchMaterial(std({ color: 0xd9a514, roughness: 0.55, side: cift }), { rt: true, shadowMask: 7, gv: true }), mavi: patchMaterial(std({ color: 0x1f4f9a, roughness: 0.55 }), { rt: true, shadowMask: 7, gv: true }),
@@ -365,7 +368,7 @@ export function createBoatModel(renderer, d, prev) {
   const rod = (parent, a, b, r, mat, geo = cyl) => { const m = new THREE.Mesh(geo, mat); placeBetween(m, a[0], a[1], a[2], b[0], b[1], b[2], r); parent.add(m); return m; };
   const bx = (parent, c, sz, mat) => { const m = new THREE.Mesh(box, mat); m.position.set(c[0], c[1], c[2]); m.scale.set(sz[0], sz[1], sz[2]); parent.add(m); return m; };
   const tube = (parent, pts, r, mat, seg = 24) => { const g = new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts.map(V3)), seg, r, 7, false); return addTo(parent, g, mat); };
-  const wheels = [], ctx = { root, M, spec, look, d, kx, ky, kz, RIG, geo: { cyl, cyl6, box, sph }, vincGeo, wheels }, P = takim(ctx), N = P.N;
+  const wheels = [], pusulalar = [], ctx = { root, M, spec, look, d, kx, ky, kz, RIG, geo: { cyl, cyl6, box, sph }, vincGeo, wheels, pusulalar }, P = takim(ctx), N = P.N;
 
   // gövde, kıç aynası, güverte
   addTo(root, buildHull(G), M.hull, 'govde'); addTo(root, buildTransom(G), M.ayna, 'ayna');
@@ -484,7 +487,7 @@ export function createBoatModel(renderer, d, prev) {
     const n = kz > 1.2 ? 4 : 3; for (let i = 0; i < n; i++) { const x = RIG.clutch[0] - rx(0.045) * (n - 1) / 2 + i * rx(0.045); bx(root, [sg * x, deckY(sOfZ(RIG.clutch[2]), x) + ry(0.030), RIG.clutch[2]], [rx(0.036), ry(0.055), rz(0.12)], M.black); }
     const jx = RIG.jibCar[0], jz = RIG.jibCar[2];
     if (D.ray !== 'enine' && D.ray !== 'yok') { const s0 = sOfZ(jz + 0.46), s1 = sOfZ(jz - 0.50), w = rx(0.013); P.levha(M.alu, s0, s1, sg * jx - w, sg * jx + w, 0.022, 1); }
-    bx(root, [sg * jx, deckY(sOfZ(jz), jx) + ry(0.045), jz], [rx(0.05), ry(0.05), rz(0.09)], M.black);
+    if (D.ray) bx(root, [sg * jx, deckY(sOfZ(jz), jx) + ry(0.045), jz], [rx(0.05), ry(0.05), rz(0.09)], M.black);      // boyuna raydaki araba kayar: js/rig.js
   }
   if (D.ray === 'enine') { const L = []; for (let i = 0; i <= 14; i++) { const u = i / 7 - 1, x = RIG.jibCar[0] * 1.12 * u, z = RIG.jibCar[2] - 0.10 * (1 - u * u); L.push([x, deckY(sOfZ(z), x) + ry(0.022), z]); } P.tahta(L.map((q) => [q[0], q[1] - ry(0.02), q[2]]), 0.034, 0.030, M.alu); }      // kendinden tramola atan flokun kavisli rayı
   // koç boynuzları: instancing
@@ -555,7 +558,7 @@ export function createBoatModel(renderer, d, prev) {
 
   // teknenin kendi donatımı (donanim.js); kaportaların yeri bilinince güverte kaplaması çizilir, sonra yükseklik haritası çıkarılır
   if (DONAT[spec.id]) DONAT[spec.id](P, ctx);
-  { const g = look.guverte || {}, ana = g.gri || g.sunger, r = ana ? ana.map((q) => q * 1.15) : g.tik ? g.tik.map((q) => q * 0.92 + 22 * (g.agarma || 0)) : (g.kaymaz || g.jel || [226, 224, 216]).map((q) => q * 0.96), li = (q) => Math.pow(Math.min(255, q) / 255, 2.2), c = r.map(li), gri = 0.21 * c[0] + 0.72 * c[1] + 0.07 * c[2], k = g.tik && !ana ? 0.62 : 0.92; U.uGvRenk.value.set(...c.map((q) => (q * 0.72 + gri * 0.28) * k)); }      // metalin yansıttığı güverte rengi
+  { const g = look.guverte || {}, tikli = PLAN.kap === 2 && g.tik, ana = PLAN.kap === 4 ? g.sunger : PLAN.kap === 5 ? g.gri : null, r = ana ? ana.map((q) => q * 1.15) : tikli ? g.tik.map((q) => q * 0.92 + 22 * (g.agarma || 0)) : (g.kaymaz || g.jel || [226, 224, 216]).map((q) => q * 0.96), li = (q) => Math.pow(Math.min(255, q) / 255, 2.2), c = r.map(li), gri = 0.21 * c[0] + 0.72 * c[1] + 0.07 * c[2], k = tikli && !ana ? 0.62 : 0.92; U.uGvRenk.value.set(...c.map((q) => (q * 0.72 + gri * 0.28) * k)); }      // metalin yansıttığı güverte rengi
   const cizilen = TX.makeDeckTex(deckRegion, 1.4, -4.1, 3.6, look.guverte); T.deck = cizilen; Object.assign(M.deck, { map: cizilen.map, normalMap: cizilen.normal, roughnessMap: cizilen.rough }); delete M.deck.userData.base; M.deck.needsUpdate = true;
   haritaCiz(root, M);
   birlestir(root, [M.hull, M.deck, M.ayna]);
@@ -571,5 +574,5 @@ export function createBoatModel(renderer, d, prev) {
     }
     U.uBalCol.value.fromArray(T.balon.ort); return M.sailBal;
   };
-  return { root, M, T, balonMalzeme, rudder, rudders, wheels, yeke, dum, geo: { cyl, cyl6, box, sph }, rod, bx, tube, takim: P, navLights: [M.navR, M.navG, M.navW, M.navA], sternLight: [sx, sternY, zOfS(0) + 0.02], flagTop, featureAt, d, k: d.k };
+  return { root, M, T, balonMalzeme, rudder, rudders, wheels, pusulalar, yeke, dum, geo: { cyl, cyl6, box, sph }, rod, bx, tube, takim: P, navLights: [M.navR, M.navG, M.navW, M.navA], sternLight: [sx, sternY, zOfS(0) + 0.02], flagTop, featureAt, d, k: d.k };
 }

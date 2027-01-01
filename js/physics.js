@@ -34,6 +34,7 @@ export const BOAT = {
   halfBeam: 1.1, dampR: 1, dampY: 1,    // yalpa örnekleme yarı genişliği, yalpa ve savrulma sönümü çarpanı
   rudHeel: 0.6,                         // çok yatınca dümen palasının sudan çıkmasıyla tutuş kaybı (çift dümende az)
   balanc: 1,                            // 1: bumbayı balançina taşır; 0: sert (dirsekli) palanga taşır, balançina yoktur
+  flokRay: 1,                           // 1: flok ıskotasının arabası yan güvertedeki rayda öne arkaya kayar; 0: sabit halka ya da kendinden tramola atan kavisli ray
   araba: 0,                             // 1: ana ıskota tek halattır (iki ucu iki yana iner), ray üstünde arabası vardır; 0: iki yanda iki ayrı ana ıskota
   yanKol: 1,                            // açılmış yelkenin tekneyi yandan itmesi (geniş ve hafif gövdede dümen daha rahat karşılar)
   balAlan: 39, balAsim: 0, balCe: 5.5,  // balon: alanı (model ölçüsünde), 1: asimetrik (bastonlu, gönderi yok), kuvvet merkezinin yüksekliği
@@ -57,6 +58,7 @@ export const LINE_DEF = {
   outhaul:    { pull: +1, init: 0.4 },   // alt yaka gergisi
   cunningham: { pull: +1, init: 0.0 },   // kaningam
   traveler:   { pull: -1, init: 0.0 },   // ana yelken arabası: 0 = ortada, 1 = rüzgâraltında (yalnız raylı teknelerde)
+  flokAraba:  { pull: +1, init: 0.5 },   // flok ıskotasının yan raydaki arabası: 0 = arkada, 1 = önde (kas: öne gelir; yalnız boyuna raylı teknelerde)
   preventer:  { pull: +1, init: 0.0 },   // bumba önleyicisi: bumba cundasından başa gider, kasılınca bumba karşıya geçemez
   ...BALON_LINES,
 };
@@ -351,15 +353,22 @@ function stepModel(s, env, dt, t) {
   const clM = 0.94 * kDepL * kTwL * kTwA * eLuff * eClew;
   const cdM = (0.95 * kDepD * kTwD * (1 + 14 * dOff * dOff) + (1 - eLuff * eClew) * 0.5) * kTwA;
   const ceM = B.ceM0 + B.ceMk * hoist * kTwH;
-  const luffLoM = 2.5 + 26 * (depthM - 0.133) * (0.44 / draft);          // torbalı, öne yüklü yelken daha erken yapraklar
+  let luffLoM = 2.5 + 26 * (depthM - 0.133) * (0.44 / draft);          // torbalı, öne yüklü yelken daha erken yapraklar
   // Flok: kıç ıstralya boşsa baş ıstralya yük altında rüzgâraltına sarkar; flok torbalanır, girişi kabalaşır.
   const sag = (1 - 0.85 * L.backstay) * (0.35 + 0.65 * press);
   const depthJ = 0.10 + 0.07 * sag;
   s.depthJib = depthJ; s.sag = sag;
-  const clJ = 0.987 * (1 + 5.0 * (depthJ - 0.139)) * (0.85 + 0.15 * jibOut);
-  const cdJ = 0.985 * (1 + 6.0 * (depthJ - 0.139)) * (1 + 0.25 * (sag * press - 0.28));
-  const ceJ = B.ceJ0 + B.ceJk * Math.sqrt(Math.max(jibOut, 0));
+  // Flok arabası ıskotanın çekiş yönünü belirler. Öne alınınca arka kenar gerilir, alt yaka torbalanır: güç artar, çok öndeyse tepe stol olur, flokun
+  // akışı ana yelkene basar. Arkaya gidince alt yaka düzleşir, tepe burkulup açılır: güç ve yatma azalır. Doğru yer: kurdeleler aşağıdan yukarıya birlikte kalkar.
+  // Hafif havada ve apazda önde, sert havada arkada; sarılarak küçülen flokta yaka yükselip öne gider, araba da öne alınır.
+  s.over += (Math.max(sm(15, 25, heelDeg), sm(17, 27, awsKn)) - s.over) * Math.min(1, dt * 0.5);     // ne kadar fazla güç var
+  s.flokYer = c01(0.50 + 0.14 * (1 - sm(5, 10, awsKn)) + 0.26 * sm(58, 105, awaAbs) - 0.36 * s.over * up + 0.45 * sm(0.05, 0.6, L.furl));
+  const dA = B.flokRay && s.areaJib > 0 ? L.flokAraba - s.flokYer : 0, aOn = Math.max(0, dA), aAr = Math.max(0, -dA); s.flokSapma = dA;
+  const clJ = 0.987 * (1 + 5.0 * (depthJ - 0.139)) * (0.85 + 0.15 * jibOut) * (1 - 0.20 * aOn * aOn - 0.55 * aAr * aAr);
+  const cdJ = 0.985 * (1 + 6.0 * (depthJ - 0.139)) * (1 + 0.25 * (sag * press - 0.28)) * (1 + 1.1 * aOn * aOn + 0.25 * aAr * aAr);
+  const ceJ = B.ceJ0 + B.ceJk * Math.sqrt(Math.max(jibOut, 0)) * (1 - 0.14 * aAr + 0.04 * aOn);
   const luffLoJ = 2.5 + 40 * (depthJ - 0.139);
+  luffLoM += 3.0 * aOn * up;      // araba çok öndeyse iki yelkenin arası daralır, flok ana yelkenin ön kenarına rüzgâr basar
 
   // --- mürettebat yardımı ---
   const bestBoom = bestBoomAngle(awaAbs);
@@ -398,7 +407,6 @@ function stepModel(s, env, dt, t) {
   if (s.autoTune) {
     // Mürettebat: sertleşen rüzgârda orsada direği eğer ve yelkeni düzler, apazda torbayı bırakır;
     // torba yerini ortada tutar; ıskota laşkayken baskıyla burkulmayı rüzgârın istediği açıda tutar.
-    s.over += (Math.max(sm(15, 25, heelDeg), sm(17, 27, awsKn)) - s.over) * Math.min(1, dt * 0.5);     // ne kadar fazla güç var
     ekipAl(s, 'backstay', (0.1 + 0.9 * s.over) * (0.25 + 0.75 * up), 0.25, 0.25, dt, 0.12);
     ekipAl(s, 'outhaul', up > 0.5 ? 0.3 + 0.7 * s.over : 0.15 + 0.35 * s.over, 0.25, 0.25, dt, 0.12);
     ekipAl(s, 'cunningham', c01((0.09 * press + 0.03 * L.backstay) / 0.12), 0.25, 0.25, dt, 0.12);
@@ -406,6 +414,7 @@ function stepModel(s, env, dt, t) {
     if (B.balanc) ekipAl(s, 'balanc', s.bos > 0 || hoist < 0.6 ? 1 : 0, 1.0, 1.0, dt);
     ekipAl(s, 'vang', s.bos > 0 ? 0 : hoist > 0.5 ? c01(1 - (wantTw - 3 - 3 * L.backstay) / 21) : 0, s.bos > 0 ? 1 : 0.25, s.bos > 0 ? 1 : 0.25, dt, s.bos > 0 ? 0.03 : 0.12);
     ekipAl(s, 'traveler', sm(18, 30, heelDeg) * up, 0.2, 0.2, dt, 0.12);
+    if (B.flokRay && s.areaJib > 0) ekipAl(s, 'flokAraba', s.flokYer, 0.2, 0.2, dt, 0.14);
   }
 
   // --- yelken açıları ---
@@ -483,7 +492,7 @@ function stepModel(s, env, dt, t) {
   ld.halyard = c01(0.12 + _m.mag / 420);
   ld.furl = c01(_j.mag / 450);
   ld.vang = c01(_m.mag / 2200) * (1 - up * 0.6); ld.backstay = 0.35; ld.outhaul = c01(_m.mag / 2500);
-  ld.cunningham = 0.2; ld.reef1 = ld.reef2 = c01(0.1 + _m.mag / 800); ld.traveler = c01(_m.mag / 1800);
+  ld.cunningham = 0.2; ld.reef1 = ld.reef2 = c01(0.1 + _m.mag / 800); ld.traveler = c01(_m.mag / 1800); ld.flokAraba = c01(_j.mag / 1800);
 
   // --- su tarafı ---
   const u = s.u, v = s.v, V2 = u * u + v * v, rhoW = 1025, ua = Math.abs(u);
@@ -615,7 +624,7 @@ export function pointOfSail(twaRad) {
 export function presetSailing(s) {
   const L = s.L;
   L.halyard = 1; L.furl = 0; L.mainSheet = 0.5; L.jibP = 1; L.jibS = 1;
-  L.vang = 0.35; L.balanc = 0; L.backstay = 0.2; L.outhaul = 0.5; L.cunningham = 0.1; L.traveler = 0; L.reef1 = 0; L.reef2 = 0;
+  L.vang = 0.35; L.balanc = 0; L.backstay = 0.2; L.outhaul = 0.5; L.cunningham = 0.1; L.traveler = 0; L.flokAraba = 0.5; L.reef1 = 0; L.reef2 = 0;
   s.moored = false; donanimSifir(s);
 }
 // gönder, ayı bacağı, bumba önleyici ve balon kaldırılır

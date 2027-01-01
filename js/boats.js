@@ -23,7 +23,7 @@ const ORTA = { wf: 0.95, s0: 0.40, ta: 0.16, pb: 2.05, kb: 8.5, ks: 0.06, ka: 1.
 
 // bal: safra oranı (safra / boş ağırlık) · kc, ar: salmanın veter ve açıklık oranı (taban tekneye göre) · rudHeel: yatınca dümenin tutuş kaybı (çift dümende az)
 export const BOATS = [
-  { id: 'b55', sertPalanga: true, balon: { tip: 'asim', renk: ['#c2281f', '#f2f1ec', '#16181c'], desen: 'capraz' }, araba: true, yanKol: 0.45, ad: 'İMBAT', tip: 'sportif günlük tekne', boy: 5.5, en: 2.25, sc: 1.30, dep: 620, kisi: 2, fb: 0.56, mastH: 9.0,
+  { id: 'b55', flokRay: 0, sertPalanga: true, balon: { tip: 'asim', renk: ['#c2281f', '#f2f1ec', '#16181c'], desen: 'capraz' }, araba: true, yanKol: 0.45, ad: 'İMBAT', tip: 'sportif günlük tekne', boy: 5.5, en: 2.25, sc: 1.30, dep: 620, kisi: 2, fb: 0.56, mastH: 9.0,
     form: SPOR, rig: { frac: 0.84, boom: 3.50, jibFoot: 2.95, roach: 0.62, head: 0.55 }, bal: 0.38, kc: 0.8, ar: 1.2,
     look: { yipranma: 0.8, hull: '#c2281f', stripe: '#f2f1ec', line: '#f2f1ec', foul: '#1b1d20', ink: '#f2f1ec', sail: 'gri', cabinH: 0.20, steer: 'yeke', yeke: 'karbon', yekeBoy: 1.30, rud: 'asma', rails: false, spr: 1, keel: 'bulb', sprit: 0.95, spritR: 0.038, mast: 'karbon', kupeste: 'yok', demir: 'yok', merdiven: false, koc: [0.86], gosterge: 2, supurge: 0.34,
       govde: { tip: 'kose', y0: 0.20, y1: 0.44, s1: 0.86, e: 0.032 },
@@ -56,7 +56,7 @@ export const BOATS = [
       yelken: { tip: 'dikey', bez: [238, 226, 196], dikis: [150, 128, 88, 0.55], no: '86', noRenk: '#17372b', amb: 'poyraz', ambRenk: '#17372b', takviye: 'rgba(214,196,156,0.9)', uv: null, balen: [0.30, 0.50, 0.68, 0.84] } },
     oz: 'Bindirme kaplama ahşap gövde, uzun bodoslamalar, uzun salma; maun kamara, pirinç lumbozlar, ahşap direk ve cıvadra.',
     not: 'Ağır ve yumuşak; dalgayı yarar, çabuk yatar ama yatınca durur.' },
-  { id: 'b95', balon: { tip: 'asim', renk: ['#3f86b4', '#eef3f5', '#9fd0d8'], desen: 'dalga' }, ad: 'KIBLE', tip: 'modern aile teknesi', boy: 9.5, en: 3.35, sc: 1.75, dep: 4700, kisi: 4, fb: 1.05, mastH: 14.9,
+  { id: 'b95', flokRay: 0, balon: { tip: 'asim', renk: ['#3f86b4', '#eef3f5', '#9fd0d8'], desen: 'dalga' }, ad: 'KIBLE', tip: 'modern aile teknesi', boy: 9.5, en: 3.35, sc: 1.75, dep: 4700, kisi: 4, fb: 1.05, mastH: 14.9,
     form: MODERN, rig: { frac: 0.92, boom: 3.20, jibFoot: 2.70, roach: -0.10, head: 0.06 }, bal: 0.28, kc: 1.3, ar: 0.8, rudHeel: 0.15,
     look: { yipranma: 0.45, hull: '#f3f4f2', stripe: '#2e5d7c', line: '#9fb6c4', foul: '#1b2530', ink: '#2e5d7c', sail: 'beyaz', cover: '#2e5d7c', cabinH: 0.34, hullWin: [[0.300, 0.405, 0.50, 0.60, 0.30], [0.440, 0.655, 0.505, 0.61, 0.30]], steer: 'simit', rud: 2, rails: true, spr: 2, keel: 'fin', sprit: 0, direkK: 1.22, kupeste: 'ince', irgat: 'gomme', demirK: 0.95, merdiven: false, simidi: 'nal', kork: { on: 'acik', arka: 'acik', ara: 0.30 }, koc: [0.88, 0.50, 0.075],
       govde: { tip: 'kose', y0: 0.27, y1: 0.55, s1: 0.95, e: 0.042 },
@@ -164,8 +164,8 @@ export function derive(spec) {
     Izz: 11000 * mr, Ixx: 4200 * mr * (0.5 * Math.pow(spec.en / K / 2.54, 2) + 0.5 * Math.pow(spec.mastH / K / 10.6, 2)),
     keelArea: 1.5 * dr * spec.kc, lateralArea: 5.0 * (0.55 + 0.45 * dr * spec.kc), rudderArea: 0.30 * (0.5 + 0.5 * dr), clrDepth: 0.65 * dr,
     balAlan: bo.alan / K2, balAsim: bo.asim ? 1 : 0, balCe: bo.ce,
-    araba: spec.araba ? 1 : 0, balanc: spec.sertPalanga ? 0 : 1, yanKol: spec.yanKol || 1, keelCLa: 3.6 * (0.55 + 0.45 * spec.ar), keelE: 6.9 * spec.ar,
-    hullSpeed: 3.3 * Math.sqrt(lr), resF: Math.sqrt(mr * lr), resW: mr,
+    araba: spec.araba ? 1 : 0, flokRay: spec.flokRay === 0 ? 0 : 1, balanc: spec.sertPalanga ? 0 : 1, yanKol: spec.yanKol || 1, keelCLa: 3.6 * (0.55 + 0.45 * spec.ar), keelE: 6.9 * spec.ar,
+    hullSpeed: 3.3 * Math.sqrt(lr), resF: Math.sqrt(mr * lr) * Math.pow(5.02 / (5.02 + 1.5 * Math.log10(K)), 2), resW: mr,      // büyük teknede Reynolds sayısı büyür, sürtünme katsayısı düşer (ITTC 1957)
     ceM0: 2.0 * (tackY * ky / K) / B0.tackY, ceMk: 0.37 * 8.2 * (luffDy * ky / K) / B0.luffDy, ceJ0: 1.2 * (jTackY * ky / K) / B0.jTackY, ceJk: 0.36 * 7.4 * (jLuffDy * ky / K) / B0.jLuffDy,
     halfBeam: 1.1 * spec.en / K / 2.54, dampR: Math.pow(mr, 2 / 3), dampY: Math.pow(mr, 0.8), rudHeel: spec.rudHeel === undefined ? 0.6 : spec.rudHeel,
   };

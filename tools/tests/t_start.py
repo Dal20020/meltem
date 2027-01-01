@@ -1,6 +1,6 @@
 # Açılış ekranı: on tekne çipi, tekne değiştirince arkadaki tekne ve yazı değişiyor mu; bellek (geometri, doku) birikiyor mu.
 import sys, json, time
-sys.path.insert(0, '/home/claude/sailtest')
+sys.path.insert(0, __import__('os').path.dirname(__import__('os').path.abspath(__file__)))
 import shot
 from playwright.sync_api import sync_playwright
 port = shot.serve()
@@ -16,7 +16,7 @@ with sync_playwright() as p:
     pg.add_init_script("window.__manual = true;")
     pg.goto(f'http://127.0.0.1:{port}/index.html'); pg.wait_for_function("window.__sim && (window.__sim.ready || window.__simError)", timeout=240000)
     pg.evaluate("""() => { const G = window.__sim; let t = performance.now(); window.__run = (n, dt = 1/60) => { for (let i = 0; i < n; i++) { t += dt * 1000; G.frame(t); } }; document.body.classList.add('ready'); __run(3); }""")
-    pg.screenshot(path='/home/claude/sailtest/start_b76.png', timeout=240000)
+    pg.screenshot(path='/tmp/start_b76.png', timeout=240000)
     chips = pg.evaluate("() => [...document.querySelectorAll('#st-boat .chip')].map((b) => b.textContent + (b.classList.contains('on') ? '*' : '')).join(' ')")
     print('  çipler:', chips); check('açılışta on tekne, 7,6 seçili', chips.count(' ') == 9 and '7,6*' in chips)
     m0 = json.loads(pg.evaluate("() => JSON.stringify(__sim.renderer.info.memory)"))
@@ -25,13 +25,13 @@ with sync_playwright() as p:
     txt = pg.evaluate("() => document.getElementById('st-boat-ad').textContent + ' // ' + document.getElementById('st-boat-txt').textContent + ' // ' + document.getElementById('st-boat-name').textContent + ' // ' + __sim.boat + ' ' + Math.round(window.__ms) + ' ms'")
     print('  ', txt.replace('\n', ' | '))
     check('15,2 seçilince tekne BORA oldu', 'BORA' in txt and 'b152' in txt)
-    pg.evaluate("() => { __sim.setScale(1); __run(30); }"); pg.screenshot(path='/home/claude/sailtest/start_b152.png', timeout=240000)
+    pg.evaluate("() => { __sim.setScale(1); __run(30); }"); pg.screenshot(path='/tmp/start_b152.png', timeout=240000)
     # oklar: sonraki tekne başa döner, önceki geri gelir; sürükleyince kamera döner
     r = pg.evaluate("() => { const o = []; document.getElementById('st-next').click(); __run(2); o.push(__sim.boat); document.getElementById('st-prev').click(); __run(2); o.push(__sim.boat); return o.join(' '); }"); check('oklarla tekne değişiyor', r == 'b55 b152', r)
     a0 = pg.evaluate("() => { __run(2); const c = __sim.camera.position, s = __sim.s; return Math.atan2(c.x - s.x, c.z - s.z); }")
     pg.mouse.move(120, 220); pg.mouse.down(); pg.mouse.move(260, 225, steps=5); pg.mouse.up()
     a1 = pg.evaluate("() => { __run(2); const c = __sim.camera.position, s = __sim.s; return Math.atan2(c.x - s.x, c.z - s.z); }"); d = abs((a1 - a0 + 3.14159) % 6.28318 - 3.14159); check('sürükleyince kamera teknenin çevresinde dönüyor', 0.6 < d < 1.6, round(d, 2))
-    pg.evaluate("() => { __sim.setScale(1); __run(12); }"); pg.screenshot(path='/home/claude/sailtest/start_b152.png', timeout=240000)
+    pg.evaluate("() => { __sim.setScale(1); __run(12); }"); pg.screenshot(path='/tmp/start_b152.png', timeout=240000)
     # hepsini iki tur dolaş: bellek birikmemeli
     m0 = json.loads(pg.evaluate("() => { const G = __sim; G.set.boat = 'b76'; G.changeBoat('b76'); __run(6); return JSON.stringify(G.renderer.info.memory); }"))      # kamera döndükten sonraki hâl: kasaba parçaları görüşe göre yüklenir
     r = json.loads(pg.evaluate("""() => { const G = __sim, ms = []; for (let k = 0; k < 2; k++) for (const b of G.BOATS) { const t0 = performance.now(); G.set.boat = b.id; G.changeBoat(b.id); ms.push(Math.round(performance.now() - t0)); __run(2); }
@@ -46,7 +46,7 @@ with sync_playwright() as p:
     st = pg.evaluate("() => __sim.boat + ' ' + __sim.set.boat + ' K=' + __sim.s.K.toFixed(3)")
     check('yeniden açılınca seçili tekne geldi', st.startswith('b55 b55'), st)
     pg.evaluate("""() => { const G = window.__sim; let t = performance.now(); window.__run = (n, dt = 1/60) => { for (let i = 0; i < n; i++) { t += dt * 1000; G.frame(t); } }; document.body.classList.add('ready'); G.setScale(1); __run(30); }""")
-    pg.screenshot(path='/home/claude/sailtest/start_b55.png', timeout=240000)
+    pg.screenshot(path='/tmp/start_b55.png', timeout=240000)
     # eğitim başlat: 7,6 m'ye döner
     pg.evaluate("() => { document.querySelector('#start [data-start=egitim]').click(); __run(3); }")
     st = pg.evaluate("() => __sim.boat + ' ' + __sim.set.boat + ' mode=' + __sim.mode")

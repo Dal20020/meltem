@@ -1,6 +1,6 @@
 # Telefon boyutunda (390×844, 2 kat yoğunluk) oyun görüntüleri: takip, dümenci, yakın tekne.
 import sys, json, time, os
-sys.path.insert(0, '/home/claude/sailtest')
+sys.path.insert(0, __import__('os').path.dirname(__import__('os').path.abspath(__file__)))
 import shot
 from playwright.sync_api import sync_playwright
 from PIL import Image
@@ -18,6 +18,6 @@ with sync_playwright() as p:
         if SEL and v[0] not in SEL: continue
         v = v + [None] * (8 - len(v)); t = time.time()
         pg.evaluate("""(v) => { const G = __sim, s = G.s; G.set.time = v[5]; G.apply.time(true); G.set.weather = v[6] || 'acik'; G.apply.weather(true); G.set.windKn = v[7] || 12; G.apply.wind(true); G.jumpTo(13300, -30300, true); if (v[7] > 20) { s.L.halyard = 0.85; s.L.reef1 = 1; } G.ff(v[7] ? 12 : 4); G.cam.mode = v[1]; G.cam.yaw = v[2]; G.cam.pitch = v[3]; G.cam.dist = v[4]; __run(1); G.camSnap(); __run(16); }""", v)
-        f = f'/home/claude/sailtest/{TAG}_{v[0]}.png'; pg.screenshot(path=f, timeout=240000); ims.append(Image.open(f)); print(v[0], '%.0f s' % (time.time() - t))
+        f = f'/tmp/{TAG}_{v[0]}.png'; pg.screenshot(path=f, timeout=240000); ims.append(Image.open(f)); print(v[0], '%.0f s' % (time.time() - t))
     print(pg.evaluate("JSON.stringify((__sim.shaderErrors||[]).slice(0,2))")[:900], logs[:3]); b.close()
-w, h = ims[0].size; S = Image.new('RGB', (w * len(ims), h)); [S.paste(i, (k * w, 0)) for k, i in enumerate(ims)]; S.save(f'/home/claude/sailtest/{TAG}_sheet.png'); print(S.size)
+w, h = ims[0].size; S = Image.new('RGB', (w * len(ims), h)); [S.paste(i, (k * w, 0)) for k, i in enumerate(ims)]; S.save(f'/tmp/{TAG}_sheet.png'); print(S.size)

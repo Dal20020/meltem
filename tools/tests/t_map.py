@@ -1,6 +1,6 @@
 # Gerçek harita: açılış, hata, arazi görüntüleri (Pire, Egina, Hydra), harita ekranı.
 import sys, json, time
-sys.path.insert(0, '/home/claude/sailtest')
+sys.path.insert(0, __import__('os').path.dirname(__import__('os').path.abspath(__file__)))
 import shot
 from playwright.sync_api import sync_playwright
 from PIL import Image
@@ -34,11 +34,11 @@ with sync_playwright() as p:
     shots = []
     for v in views:
         r = pg.evaluate("(v) => __view(v[1], v[2], v[3], v[4], v[5], v[6], v[7], v[8], v[9], v[10], v[11])", v)
-        path = f'/home/claude/sailtest/{TAG}_{v[0]}.png'; pg.screenshot(path=path, timeout=240000); shots.append(path); print(v[0], r)
+        path = f'/tmp/{TAG}_{v[0]}.png'; pg.screenshot(path=path, timeout=240000); shots.append(path); print(v[0], r)
     print('shader errors:', pg.evaluate("JSON.stringify((__sim.shaderErrors || []).slice(0, 3))")[:1500])
     for l in dict.fromkeys(x[:300] for x in logs): print('LOG', l)
     b.close()
 ims = [Image.open(s) for s in shots]; w, h = ims[0].size; n = len(ims); cols = 3; rows = (n + cols - 1) // cols
 sheet = Image.new('RGB', (w * cols + 8 * (cols - 1), h * rows + 8 * (rows - 1)), (40, 40, 40))
 for k, im in enumerate(ims): sheet.paste(im, ((k % cols) * (w + 8), (k // cols) * (h + 8)))
-sheet.resize((sheet.width * 2 // 3, sheet.height * 2 // 3), Image.LANCZOS).save(f'/home/claude/sailtest/{TAG}_sheet.png')
+sheet.resize((sheet.width * 2 // 3, sheet.height * 2 // 3), Image.LANCZOS).save(f'/tmp/{TAG}_sheet.png')

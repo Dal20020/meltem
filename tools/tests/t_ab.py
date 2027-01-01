@@ -1,6 +1,6 @@
 # Aynı an, farklı ayarlar: gürültünün ve lekelerin kaynağını bulmak için (tekne çevresi büyütülür).
 import sys, json, time
-sys.path.insert(0, '/home/claude/sailtest')
+sys.path.insert(0, __import__('os').path.dirname(__import__('os').path.abspath(__file__)))
 import shot
 from playwright.sync_api import sync_playwright
 from PIL import Image

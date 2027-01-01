@@ -1,6 +1,6 @@
 # Görüntü denetimi: oyuncunun gördüğü gibi (HUD kapalı) sahneler. t_denet.py ETİKET sahne,sahne… [ölçek] [kare]
 import sys, os, json, time
-sys.path.insert(0, '/home/claude/sailtest')
+sys.path.insert(0, __import__('os').path.dirname(__import__('os').path.abspath(__file__)))
 import shot
 from playwright.sync_api import sync_playwright
 from PIL import Image
@@ -21,6 +21,7 @@ S = {
  'gecit': ('b76', (2850, 22900), 'acik', 'gunduz', 14, 20, 0.5, 0.18, 15, 'takip', 150),
  'yakin': ('b76', None, 'acik', 'gunduz', 14, 350, 0.9, 0.25, 7, 'takip', 60),
  'dalga': ('b104', (12000, -14000), 'acik', 'gunduz', 22, 10, 1.4, 0.12, 14, 'takip', 90),
+ 'dumen76': ('b76', None, 'acik', 'gunduz', 12, 350, 0, 0, 0, 'dumenci', 60), 'dumen95': ('b95', None, 'acik', 'altin', 13, 20, 0, 0, 0, 'dumenci', 80), 'dumen86': ('b86', None, 'acik', 'gunduz', 14, 20, 0, 0, 0, 'dumenci', 100),
  'sabah': ('b65', None, 'sisli', 'altin', 6, 350, 0.4, 0.15, 13, 'takip', 90),
 }
 with sync_playwright() as p:
@@ -28,6 +29,8 @@ with sync_playwright() as p:
     ctx = b.new_context(viewport={'width': W, 'height': H}, device_scale_factor=2, has_touch=True, is_mobile=True); pg = ctx.new_page(); logs = []; pg.set_default_timeout(600000)
     pg.on('pageerror', lambda e: logs.append('PE ' + str(e)[:400])); pg.add_init_script("window.__manual = true;" + ("window.__tamKubbe = true;" if os.environ.get("TAM") else ""))
     pg.route('https://cdn.jsdelivr.net/**', lambda r: r.fulfill(path=os.path.join(shot.THREE_DIR, r.request.url.split('/')[-1]), content_type='application/javascript', headers={'Access-Control-Allow-Origin':'*'})); pg.route('https://fonts.*/**', lambda r: r.abort()); pg.route('https://*.open-meteo.com/**', lambda r: r.abort())
+    if os.environ.get('YESIL'):      # mevsim denemesi: canlı kip açılmadan otun yeşilliği
+        src = open(shot.ROOT + '/js/main.js').read(); a = 'G.canli.yesil() : 0;'; assert src.count(a) == 1; src = src.replace(a, 'G.canli.yesil() : ' + os.environ['YESIL'] + ';'); pg.route('**/js/main.js*', lambda r: r.fulfill(body=src, content_type='application/javascript'))
     pg.goto(f'http://127.0.0.1:{port}/index.html'); pg.wait_for_function("window.__sim && (window.__sim.ready || window.__simError)"); print(pg.evaluate("window.__simError||''"), logs[:4]); I = []
     pg.evaluate("() => { let t = performance.now(); window.__run = (n) => { for (let i = 0; i < n; i++) { t += 33; __sim.frame(t); } }; document.body.classList.add('ready'); __run(1); document.getElementById('hud').style.visibility = 'hidden'; }")
     print(pg.evaluate("JSON.stringify([Object.keys(__sim.HAVA || {}), Object.keys(__sim.SAAT || {})])"))

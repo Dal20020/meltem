@@ -149,9 +149,12 @@ void main() {
     ins = aF * mix(src, hazeSrc, 0.5); T = 1.0 - aF;
   }
   // atmosfer pusu (hava perspektifi)
-  float aH = 1.0 - exp(-uFog.x * expInt(uCamPos.y, rd.y, tS, uFog.y));
+  // puslu tanecikler bütün renkleri birbirine yakın soğurur; havanın kendisi (Rayleigh) maviyi kırmızıdan altı kat çok saçar: uzak dağ mavileşir, güneş alan yüzü ılık kalır
+  vec3 tauH = vec3(0.80, 1.0, 1.28) * max(uFog.x - 1.2e-5, uFog.x * 0.3) * expInt(uCamPos.y, rd.y, tS, uFog.y);
+  if (d < 0.999999) tauH += vec3(0.58, 1.35, 3.31) * 1e-5 * expInt(uCamPos.y, rd.y, tS, 8000.0);
+  vec3 aH = 1.0 - exp(-tauH);
   ins = ins * (1.0 - aH * 0.5) + hazeSrc * aH * mix(1.0, T, 0.5);
-  T *= 1.0 - aH;
+  vec3 T3 = T * (1.0 - aH);
 
   // yerel ışıkların sis içindeki halesi ve fener hüzmesi
   if (uNight > 0.02 || uBeam.w > 0.5) {
@@ -168,7 +171,7 @@ void main() {
       ins += beamGlow(uCamPos, rd, tS, uBeam.xyz, uBeamDir, dl) + beamGlow(uCamPos, rd, tS, uBeam.xyz, -uBeamDir, dl);
     }
   }
-  gl_FragColor = vec4(sc.rgb * T + ins, sc.a);
+  gl_FragColor = vec4(sc.rgb * T3 + ins, sc.a);
 }`;
 
 const TAA_FRAG = /* glsl */`

@@ -1,6 +1,6 @@
 # Mendirekler ve bağlama yerleri: verilen kameralardan görüntü. t_mendirek.py ETİKET ad,ad,…
 import sys, os, json, time
-sys.path.insert(0, '/home/claude/sailtest')
+sys.path.insert(0, __import__('os').path.dirname(__import__('os').path.abspath(__file__)))
 import shot
 from playwright.sync_api import sync_playwright
 from PIL import Image

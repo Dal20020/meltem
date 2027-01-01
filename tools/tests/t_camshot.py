@@ -1,6 +1,6 @@
 # Eğitim kamera açılarını denemek için: bir derste verilen açıların her biri için görüntü alır ve tek sayfada toplar.
 import sys, os, json
-sys.path.insert(0,'/home/claude/sailtest')
+sys.path.insert(0, __import__('os').path.dirname(__import__('os').path.abspath(__file__)))
 import shot
 from PIL import Image, ImageDraw
 from playwright.sync_api import sync_playwright

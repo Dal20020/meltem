@@ -1,6 +1,6 @@
 # Dokunmatik etkileşim testi: şamandıradan elle yelken basma, ayrılma, dümen, menüler (görüntüsüz, hızlı)
 import sys, json, os
-sys.path.insert(0,'/home/claude/sailtest')
+sys.path.insert(0, __import__('os').path.dirname(__import__('os').path.abspath(__file__)))
 import shot
 from playwright.sync_api import sync_playwright
 port=shot.serve()
@@ -61,8 +61,8 @@ with sync_playwright() as p:
     for i in range(n):
         pg.evaluate(f"document.querySelectorAll('#g-feat .tg')[{i}].click(); __run(2)")
     out.append(('all on', pg.evaluate("JSON.stringify(__sim.set.feat) + ' err=' + (__sim.shaderErrors||[]).join('|').slice(0,800)")))
-    pg.screenshot(path='/home/claude/sailtest/ui_menu.png')
-    pg.click('#menu [data-close=menu]'); pg.click('#b-crew'); pg.evaluate("__run(2)"); pg.screenshot(path='/home/claude/sailtest/ui_crew.png')
+    pg.screenshot(path='/tmp/ui_menu.png')
+    pg.click('#menu [data-close=menu]'); pg.click('#b-crew'); pg.evaluate("__run(2)"); pg.screenshot(path='/tmp/ui_crew.png')
     pg.click('#crew [data-crew=reef1]'); pg.evaluate("__sim.ff(25); __run(2)")
     out.append(('reef1', pg.evaluate("JSON.stringify({h: __sim.s.L.halyard.toFixed(2), r1: __sim.s.L.reef1.toFixed(2), lvl: __sim.s.reefLevel, area: __sim.s.areaMain.toFixed(1)})")))
     for o in out: print(o[0], '=>', json.dumps(o[1], ensure_ascii=False))

@@ -26,23 +26,26 @@ uniform vec4 uGecmis;      // xy: geçmiş haritanın kayması, z: geçmişin pa
 uniform vec2 uOfs;         // bulut alanının kayması (1500 m birimiyle)
 varying vec2 vUv;
 const float ALT = 1150.0, KAL = 1300.0, SIG = 0.046;
-float covT, ov;
+float covT, ov, guc = 1.0;      // guc: bulutun büyüklüğü; küçük parça dağınık ve saydam kalır, top gibi durmaz
 vec2 kubbeUv(vec3 v) { float m = max(max(abs(v.x), abs(v.z)), 1e-5); return v.xz / m * (1.0 - pow(clamp(v.y, 0.0, 1.0), 0.72)) * 0.5 + 0.5; }
-// Örtü ve boy: yatayda yerdeki bulut gölgesiyle aynı alan; taban düz. Yükseldikçe eşik artar: bulut yukarı doğru daralan yığınlar hâlinde kabarır
+// Örtü ve boy: yatayda yerdeki bulut gölgesiyle aynı alan; taban düz. Eşik yükseklikle karesel artar: bulut tabanda dik duvarlı, tepede yuvarlak
+// kubbeler hâlinde kabarır. Yüksekte yalnız geniş alan sayılır ki sivri kule ve kopuk damla çıkmasın; kenarın girintisi tabana yakındır.
 float zarf(vec2 xz, float h) {
   if (h <= 0.0 || h >= 1.0) return 0.0;
-  vec2 u = xz / 1500.0 + uOfs; float b = (textureLod(uNoiseTex, u * 0.11, 1.6).r * 0.56 + textureLod(uNoiseTex, u * 0.31 + 0.31, 1.2).g * 0.30 + 0.07 - covT) / 0.17; b -= h * mix(2.10 - 0.74 * clamp(b, 0.0, 1.4), 0.50, ov); if (b <= 0.0) return 0.0;      // küçük bulut basık kalır, büyük bulut kabarır
-  return smoothstep(0.0, 1.0, b) * smoothstep(0.0, 0.04, h) * (1.0 - smoothstep(0.62, 1.0, h));
+  vec2 u = xz / 1500.0 + uOfs; float g = textureLod(uNoiseTex, u * 0.31 + 0.31, 2.8).g, b = textureLod(uNoiseTex, u * 0.11, 2.4).r * 0.56 + g * 0.34 + 0.055 - covT;
+  guc = mix(smoothstep(0.55, 3.4, b * 10.0), 1.0, ov); b = b / 0.17 - 0.10 * (1.0 - ov) - h * (h + 0.24) * mix(3.9, 0.0, ov) - h * 0.50 * ov; if (b <= -0.25) return 0.0;
+  b += (textureLod(uNoiseTex, u * 0.31 + 0.31, 1.0).g - g) * 2.0 * (1.0 - smoothstep(0.0, 0.30, h)); if (b <= 0.0) return 0.0;
+  return mix(min(b * 1.9, 1.35), smoothstep(0.0, 1.0, b) * 1.40, ov) * smoothstep(0.0, 0.04, h) * (1.0 - smoothstep(0.62, 1.0, h));
 }
 // Yoğunluk: zarf, yumru gürültüsüyle oyulur; kenarlar ince kıvrımla kemirilir (tepede karnabahar, tabanda tül)
 float yog(vec3 q, float h, float z, float lod, float ince, out float w) {
-  vec3 p = vec3(q.x + uOfs.x * 1500.0, q.y * 1.12, q.z + uOfs.y * 1500.0); w = textureLod(uBulutT, p / 2600.0, lod).r;
-  float d = z * 1.40 - (1.0 - w) * mix(1.34, 0.62, ov); if (d <= 0.0) return 0.0;
+  vec3 p = vec3(q.x + uOfs.x * 1500.0, q.y * 1.12, q.z + uOfs.y * 1500.0); w = textureLod(uBulutT, p / mix(1450.0, 2600.0, ov), lod).r;
+  float gu = guc, d = z - (1.0 - w) * mix(mix(1.34, 0.86, gu), 0.62, ov); if (d <= 0.0) return 0.0;
   if (ince > 0.5) {
-    float e = textureLod(uBulutI, p / 430.0, lod).r; if (ince > 1.5) e = e * 0.68 + textureLod(uBulutI, p / 147.0 + 0.37, lod).r * 0.32;
-    e = mix(e, 1.0 - e, clamp(h * 9.0, 0.0, 1.0)); d -= (1.0 - min(d * 0.9, 1.0)) * e * 0.50; if (d <= 0.0) return 0.0; w = mix(w, 1.0 - e, 0.45);
+    float e = textureLod(uBulutI, p / 430.0, lod).r; if (ince > 1.5) e = e * 0.66 + textureLod(uBulutI, p / 147.0 + 0.37, lod).r * 0.34;
+    e = mix(e, 1.0 - e, clamp(h * 9.0, 0.0, 1.0)); d -= (1.0 - min(d * 0.8, 1.0)) * e * mix(0.66, 0.50, ov); if (d <= 0.0) return 0.0; w = mix(w, 1.0 - e, 0.55);
   }
-  return min(d * 2.6, 1.0);
+  return min(d * mix(0.13, 2.6, gu), 1.0);
 }
 float isik(vec3 q, vec3 s, float lod) {      // güneşe doğru optik kalınlık
   float o = 0.0, t = 0.0, w; for (int i = 0; i < 6; i++) { float ds = i == 0 ? 34.0 : i == 1 ? 48.0 : i == 2 ? 80.0 : i == 3 ? 140.0 : i == 4 ? 240.0 : 420.0; vec3 p = q + s * (t + ds * 0.5); t += ds; float h = (p.y - ALT) / KAL, z = zarf(p.xz, h); if (z > 0.0) o += yog(p, h, z, lod + float(i) * 0.4, i < 2 ? 1.0 : 0.0, w) * ds; }
@@ -50,7 +53,7 @@ float isik(vec3 q, vec3 s, float lod) {      // güneşe doğru optik kalınlık
 }
 void main() {
   vec2 pu = vUv * 2.0 - 1.0; float r = max(abs(pu.x), abs(pu.y)), y = pow(max(1.0 - r, 0.0), 1.388889); vec2 yn = normalize(pu + vec2(1e-6, 0.0)) * sqrt(max(1.0 - y * y, 0.0)); vec3 v = vec3(yn.x, y, yn.y);
-  ov = smoothstep(0.62, 0.95, uCloud); covT = mix(0.80, 0.30, uCloud) - 0.42 * smoothstep(0.78, 0.96, uCloud);
+  ov = smoothstep(0.62, 0.95, uCloud); covT = mix(0.80, 0.30, uCloud) - 0.42 * smoothstep(0.70, 0.92, uCloud);
   const vec4 BOS = vec4(0.62, 0.86, 0.36, 0.0);
   if (y < 0.011) { gl_FragColor = BOS; return; }
   vec3 s = normalize(mix(uKeyDir, vec3(0.0, 1.0, 0.0), ov)); s = normalize(vec3(s.x, max(s.y, 0.02), s.z));
@@ -58,8 +61,8 @@ void main() {
   float t = t0 + dt * fract(52.9829189 * fract(dot(gl_FragCoord.xy + uGecmis.w * 5.588238, vec2(0.06711056, 0.00583715)))); int ic = 0; vec3 C = vec3(0.0);
   float taban = 1.0;
   if (uCloud > 0.4) {      // kapalı göğün tabanı: kalın yer koyu, ince yer aydınlık; geniş sıralar ve sarkan parçalar
-    vec2 u = v.xz * t0 / 1500.0 + uOfs; float s1 = texture(uNoiseTex, u * 0.10 + 0.13).r * 0.50 + texture(uNoiseTex, vec2(u.x * 0.62 + u.y * 0.2, u.y * 0.30) + 0.4).g * 0.32 + texture(uNoiseTex, u * 1.15 + 0.7).a * 0.18;
-    taban = mix(1.0, mix(1.75, 0.48, smoothstep(0.34, 0.66, s1)), max(ov, 0.25));
+    vec2 u = v.xz * t0 / 1500.0 + uOfs; float le = clamp(log2(t0 / 4200.0), 0.0, 4.0), s1 = textureLod(uNoiseTex, u * 0.10 + 0.13, 2.0 + le * 0.5).r * 0.52 + textureLod(uNoiseTex, vec2(u.x * 0.62 + u.y * 0.2, u.y * 0.30) + 0.4, 2.3 + le).g * 0.32 + textureLod(uNoiseTex, u * 1.15 + 0.7, 2.4 + le).a * 0.16;
+    taban = mix(1.0, mix(2.1, 0.30, smoothstep(0.35, 0.66, s1)), max(ov, 0.25));
   }
   for (int i = 0; i < 168; i++) {
     if (t > son || T < 0.012) break;
@@ -67,7 +70,7 @@ void main() {
     if (z <= 0.0) { if (ic > 0) { ic--; t += dt; } else t += dt * 3.0; continue; }
     if (ic == 0) { ic = 5; t -= dt * 2.0; continue; }
     ic = 5; float w, d = yog(q, h, z, lod, ince, w); t += dt; if (d <= 0.0) continue;
-    float o = isik(q, s, lod), a = 1.0 - exp(-d * SIG * dt), l1 = exp(-o), l2 = 0.58 * exp(-o * 0.26) + 0.42 * exp(-o * 0.07);
+    float o = isik(q, s, lod), a = 1.0 - exp(-d * SIG * dt), l1 = exp(-o), l2 = 1.0 / (1.0 + 0.11 * o);      // l2: çok saçılmış ışık kalın bulutu da geçer (yayınım yaklaşımı)
     float gok = mix(mix(0.34, 0.92, smoothstep(0.0, 0.62, h)) * mix(0.66, 1.16, smoothstep(0.35, 0.95, w)), (0.36 + 0.95 * exp(-o * 0.16)) * taban, ov) * mix(taban, 1.0, max(ov, 0.5));
     C += T * a * vec3(l1, l2, min(gok * 0.5, 1.0)); T *= 1.0 - a;
   }

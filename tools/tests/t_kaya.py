@@ -1,6 +1,6 @@
 # Gerçek kayalar: ekran kartı ile işlemci aynı mı, her kayanın tepesi ve derinliği tanımdaki gibi mi, üstten resimler.
 import sys, base64, json, os, io
-sys.path.insert(0, '/home/claude/sailtest')
+sys.path.insert(0, __import__('os').path.dirname(__import__('os').path.abspath(__file__)))
 import shot
 from playwright.sync_api import sync_playwright
 port = shot.serve(); kotu = 0
@@ -18,6 +18,6 @@ with sync_playwright() as p:
     for i, g in enumerate(L):
         half = max(120, g['r'] + 60); r = pg.evaluate('(a) => __yer(a[0], a[1], 0, a[2], a[3])', [g['x'], g['z'], half, P]); im = Image.open(io.BytesIO(base64.b64decode(pg.evaluate('__img').split(',')[1]))); X, Y = (i % 4) * P, (i // 4) * (P + 18); sh.paste(im, (X, Y + 18)); d.text((X + 4, Y + 4), g['ad'] + f" (yarı {half:.0f} m, ham kıyı {g['ham']})", fill='#fff')
         hata = r['bad'] > r['n'] ** 2 * 0.002; kotu += hata; print('  HATA  ' if hata else '  tamam ', g['ad'], json.dumps(r), flush=True)
-    sh.save('/home/claude/sailtest/kaya_ust.png')
+    sh.save('/tmp/kaya_ust.png')
     for q in dict.fromkeys(logs): print('LOG', q[:1500])
     b.close(); print('SONUÇ:', 'hepsi tamam' if not kotu and not logs else 'HATA'); sys.exit(1 if kotu or logs else 0)

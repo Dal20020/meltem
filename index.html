@@ -7,7 +7,7 @@
 <meta name="claude:search" content="Üç boyutlu gerçekçi yelkenli simülatörü. Şamandıradan ayrılır, mandarla yelken basar, ıskota, bumba baskısı, kıç ıstralya gibi her halatı parmağınla çekerek tekneyi rüzgârda yürütürsün; başında adım adım yelken eğitimi var. Okyanus, gökyüzü, sis ve ışın izlemeli yansımalarla sinematik görünür. Yelken oyunu, sailing simulator, tekne simülasyonu.">
 <!-- pwa:start  Bu blok yalnızca bağımsız sitede vardır; Claude içindeki sürüm için tools/artifact.py çıkarır. -->
 <meta name="description" content="Üç boyutlu gerçekçi yelkenli simülatörü: her halat elinde, başında adım adım yelken eğitimi var.">
-<meta name="meltem-version" content="01.01.2027 03:55" data-build="ea454a9aa0f22a45-010120270355">
+<meta name="meltem-version" content="01.01.2027 07:57" data-build="2ea503165840b3cb-010120270757">
 <meta name="theme-color" content="#06121c">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -195,7 +195,7 @@ body.gorev-on #navline { display: none; }
 #cn-serit { display: flex; gap: 4px; overflow-x: auto; -webkit-overflow-scrolling: touch; touch-action: pan-x; margin: 12px -4px 0; padding: 0 4px 6px; } #cn-serit[hidden] { display: none; } #cn-serit div { flex: 0 0 50px; display: grid; justify-items: center; gap: 3px; padding: 7px 0; border-radius: 9px; background: rgba(243, 239, 229, 0.06); font-family: var(--inst); font-variant-numeric: tabular-nums; } #cn-serit svg { margin: 0; } #cn-serit span { font-size: 13px; color: var(--dim); } #cn-serit b { font-size: 18px; line-height: 1; } #cn-serit small { font-size: 12.5px; color: #ffb38f; } #cn-serit i { font-style: normal; font-size: 12.5px; color: #8cc4f2; min-height: 15px; }
 #g-defter { max-height: 74%; } #g-defter p { margin: 0 0 7px; font-size: 15px; line-height: 1.35; } #g-defter p b { font-family: var(--inst); font-variant-numeric: tabular-nums; color: var(--signal); margin-right: 6px; }
 /* yardımcı motor: gaz kolu dümenin üstünde, yelken trim satırlarının yerinde */
-#motor { position: absolute; left: calc(12px + var(--sl)); bottom: calc(94px + var(--sb)); display: none; align-items: flex-end; gap: 10px; } body.motor.playing #motor { display: flex; } body.motor #trim, body.lesson-on #motor, body.photo #motor { display: none !important; }
+#motor { position: absolute; left: calc(12px + var(--sl)); bottom: calc(94px + var(--sb)); display: none; align-items: flex-end; gap: 10px; } body.motor.playing #motor { display: flex; } body.motor #trim, body.lesson-on:not(.les-gaz) #motor, body.photo #motor { display: none !important; } body.lesson-on #mt-dur { display: none; } #mt-kol.hl { box-shadow: 0 0 0 3px var(--signal), 0 0 22px rgba(255, 138, 76, 0.55); }
 #mt-kol { position: relative; width: 62px; height: 132px; border-radius: 14px; background: var(--panel); border: 1px solid var(--line); touch-action: none; cursor: grab; }
 #mt-kol::before { content: ''; position: absolute; left: 50%; top: 20px; bottom: 20px; width: 4px; margin-left: -2px; border-radius: 2px; background: var(--line); } #mt-kol::after { content: ''; position: absolute; left: 15px; right: 15px; top: 50%; height: 2px; margin-top: -1px; background: var(--dim); opacity: 0.6; }
 #mt-kol span { position: absolute; left: 0; right: 0; text-align: center; font-family: var(--inst); font-size: 10.5px; font-weight: 600; letter-spacing: 1.1px; color: var(--dim); pointer-events: none; } #mt-kol span:first-of-type { top: 5px; } #mt-kol span:last-of-type { bottom: 5px; }
@@ -453,7 +453,7 @@ body.photo #photo-exit { display: block; }
     <div class="sag">
       <div class="go">
         <button data-start="devam" id="st-resume" hidden disabled><b>Seyre devam et</b><small id="st-resume-txt"></small></button>
-        <button class="pri" data-start="egitim" disabled><b>Eğitimle başla</b><small id="st-egitim-txt">20 kısa ders: her halat için ayrı, her adımda tek iş.</small></button>
+        <button class="pri" data-start="egitim" disabled><b>Eğitimle başla</b><small id="st-egitim-txt">36 kısa ders: her halat için ayrı, her adımda tek iş.</small></button>
         <button data-start="canli" id="st-canli" disabled><b>Canlı</b><small id="st-canli-txt">Şu anki saat, hava, deniz ve gemi trafiğiyle Saronik.</small></button>
         <button data-start="seyir" disabled><b>Seyre başla</b><small>Yelkenler basılı, ince ayar mürettebatta.</small></button>
         <button data-start="gorev" id="st-gorev" disabled hidden><b>Pire – Hydra</b><small>47 mil, iki uğrak: Egina, Poros. Kumanya, ekip, demirleme.</small></button>

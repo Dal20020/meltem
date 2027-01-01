@@ -1,6 +1,6 @@
 # Görev baştan sona, otomatik oyuncu: Zea'dan çöz, çık, yelken, ilerlet, olaylar, Egina (ekip bağlar), çarşı, Poros (elle bağlanır), gece, boğaz, geçit, Hydra. t_gorev2.py [resim] [tekne]
 import sys, os, json, time
-sys.path.insert(0,'/home/claude/sailtest')
+sys.path.insert(0, __import__('os').path.dirname(__import__('os').path.abspath(__file__)))
 import shot
 from playwright.sync_api import sync_playwright
 port=shot.serve(); RES='resim' in sys.argv; TEK=next((a for a in sys.argv[1:] if a.startswith('b')), 'b76'); kotu=0

@@ -747,6 +747,14 @@ export function makePanoTex() {
   draw('0.0', '--', 0, '0'); return { tex: t, draw };
 }
 
+// Pusula kartı: her beş derecede çizgi, otuz derecede sayı, kuzeyde kırmızı uçlu ok. Kart teknede değil, kuzeyde sabittir (main.js döndürür)
+export function makePusulaTex() {
+  const S = 256, c = canvas(S, S), g = c.getContext('2d'); g.fillStyle = '#0b0d0f'; g.fillRect(0, 0, S, S); g.translate(S / 2, S / 2); g.textAlign = 'center'; g.textBaseline = 'middle';
+  for (let d = 0; d < 360; d += 5) { const b = d % 30 === 0 ? 20 : d % 10 === 0 ? 13 : 7; g.save(); g.rotate(d * Math.PI / 180); g.strokeStyle = d === 0 ? '#ff5a3c' : '#f1efe6'; g.lineWidth = d % 30 === 0 ? 3.6 : d % 10 === 0 ? 2.4 : 1.5; g.beginPath(); g.moveTo(0, -122); g.lineTo(0, -122 + b); g.stroke(); if (d % 30 === 0) { const y = { 0: 'N', 90: 'E', 180: 'S', 270: 'W' }[d]; g.fillStyle = d === 0 ? '#ff6a48' : '#f6f4ec'; g.font = y ? '700 40px Arial, sans-serif' : '700 25px Arial, sans-serif'; g.fillText(y || String(d / 10), 0, y ? -78 : -84); } g.restore(); }
+  g.fillStyle = '#c9c6bb'; g.beginPath(); g.moveTo(0, -52); g.lineTo(9, 0); g.lineTo(0, 46); g.lineTo(-9, 0); g.closePath(); g.fill(); g.fillStyle = '#d8442a'; g.beginPath(); g.moveTo(0, -52); g.lineTo(9, 0); g.lineTo(-9, 0); g.closePath(); g.fill(); g.fillStyle = '#8a8d90'; g.beginPath(); g.arc(0, 0, 7, 0, 7); g.fill();
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; return t;
+}
+
 // Gösterge ekranı (direk üstü): hız / rüzgâr; her karede değil, değer değişince yeniden çizilir
 export function makeInstrumentTex() {
   const c = canvas(256, 128), g = c.getContext('2d');

@@ -1,7 +1,7 @@
 # Eğitim: gerçek dokunuşlarla sınama. Kilitli halat çekilemez, gösterilen halat çekilir, dümen yalnız dümen adımında çalışır,
 # Göster adımı tamamlar, Dersler listesi derse götürür, Eğitimi kapat serbest bırakır.
 import sys, os, json
-sys.path.insert(0,'/home/claude/sailtest')
+sys.path.insert(0, __import__('os').path.dirname(__import__('os').path.abspath(__file__)))
 import shot
 from playwright.sync_api import sync_playwright
 port=shot.serve(); res=[]; bad=0

@@ -1,6 +1,6 @@
 # Ekran kartı belleği tahmini: WebGL çağrıları sayılarak (doku, çizim hedefi, tampon). Telefon ekranı 390×844 @3.
 import sys, json, time
-sys.path.insert(0, '/home/claude/sailtest')
+sys.path.insert(0, __import__('os').path.dirname(__import__('os').path.abspath(__file__)))
 import shot
 from playwright.sync_api import sync_playwright
 port = shot.serve()

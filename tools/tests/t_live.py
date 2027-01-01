@@ -1,6 +1,6 @@
 # Gerçek döngü (requestAnimationFrame) ile açılış: yoklama biter mi, hata var mı, başlat düğmesi çalışır mı
 import sys, json, os, time
-sys.path.insert(0,'/home/claude/sailtest')
+sys.path.insert(0, __import__('os').path.dirname(__import__('os').path.abspath(__file__)))
 import shot
 from playwright.sync_api import sync_playwright
 port=shot.serve()
@@ -19,9 +19,9 @@ with sync_playwright() as p:
     for i in range(4):
         time.sleep(2.5)
         print(' +', round(time.time()-t0,1), 's', pg.evaluate("JSON.stringify({st: __sim.adaptState(), cls: document.body.className, fps: +__sim.fps.toFixed(1), res: __sim.stats.res, t: +__sim.t.toFixed(1)})"))
-    pg.screenshot(path='/home/claude/sailtest/live_start.png', timeout=120000)
+    pg.screenshot(path='/tmp/live_start.png', timeout=120000)
     pg.click('#start [data-start=tam]'); time.sleep(3)
     print(' started', pg.evaluate("JSON.stringify({cls: document.body.className, moored: __sim.s.moored, simT: +__sim.simT.toFixed(1), mode: __sim.mode, shErr: (__sim.shaderErrors||[]).length})"))
-    pg.screenshot(path='/home/claude/sailtest/live_tam.png', timeout=120000)
+    pg.screenshot(path='/tmp/live_tam.png', timeout=120000)
     for l in dict.fromkeys(logs): print('LOG', l[:600])
     b.close()

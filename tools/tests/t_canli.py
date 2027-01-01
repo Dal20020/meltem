@@ -1,6 +1,6 @@
 # Canlı kip: sahte Open-Meteo yanıtıyla saat, güneş, ay, rüzgâr, deniz, gemiler, internet kesintisi; görüntüleri /tmp/canli_*.png
 import sys, os, json, math, datetime as dt
-sys.path.insert(0,'/home/claude/sailtest')
+sys.path.insert(0, __import__('os').path.dirname(__import__('os').path.abspath(__file__)))
 import shot
 from playwright.sync_api import sync_playwright
 port=shot.serve(); kotu=0

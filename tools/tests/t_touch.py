@@ -1,6 +1,6 @@
 # Dokunmatik hareket testi: çekmece yatay kayıyor mu, dikey çekiş halatı çekiyor mu (gerçek dokunma hareketi, CDP ile)
 import sys, json, os, time
-sys.path.insert(0,'/home/claude/sailtest')
+sys.path.insert(0, __import__('os').path.dirname(__import__('os').path.abspath(__file__)))
 import shot
 from playwright.sync_api import sync_playwright
 port=shot.serve()

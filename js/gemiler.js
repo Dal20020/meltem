@@ -3,10 +3,11 @@
 // Yerleri saate bağlıdır: her sefer kalkış saatinden beri aldığı yoldadır; vardiyada zaman atlansa da trafik yerli yerindedir.
 // Biçimler burada tasarlanmıştır; hiçbir şirketin adı, boyası ya da gemisi değildir.
 import { THREE, DEG, U, uni, clamp } from './lib.js';
-import { Bicim, tekneK, feribot, sokakMalzeme } from './sokak.js';
+import { sokakMalzeme } from './sokak.js';
+import { hidrofil, hizli, arabaVapuru, yolcu, yuk } from './gemibicim.js';
 import { HYDRA, AEGINA } from './tarife.js';
 
-const KN = 0.514444, AK = [0.78, 0.78, 0.76], KOYU = [0.030, 0.034, 0.040], GRI = [0.40, 0.41, 0.42];
+const KN = 0.514444;
 // boy, en, su çekimi (m), hız (knot), iz: köpük izinin gücü, dalga: açtığı dalganın yüksekliği (m)
 export const GEMI = {
   hidrofil: { ad: 'hidrofil', boy: 35, en: 9.8, kn: 33, iz: 0.9, dalga: 0.35 },
@@ -15,48 +16,6 @@ export const GEMI = {
   yolcu: { ad: 'büyük yolcu gemisi', boy: 160, en: 25, kn: 22, iz: 1.0, dalga: 0.9 },
   yuk: { ad: 'yük gemisi', boy: 178, en: 28, kn: 11.5, iz: 0.55, dalga: 0.6 },
 };
-const pencere = (b, x, y0, z0, z1, h, n, bosluk = 0.35) => { const L = (z1 - z0) / n; for (let k = 0; k < n; k++) for (const s of [-1, 1]) b.kutu(s * x, y0, z0 + (k + 0.5) * L, 0.08, h, L * (1 - bosluk), KOYU, 2); };
-
-// su üstünde giden hidrofil: V kanatlar suyu yarar, gövde yukarıda
-function hidrofil() {
-  const b = new Bicim(), L = 34, y0 = 1.15, bant = [0.30, 0.035, 0.03], uc = (t) => t < 0.62 ? 0.94 + 0.06 * Math.sin(t / 0.62 * 1.57) : Math.pow(Math.max(0, Math.cos((t - 0.62) / 0.38 * 1.5708)), 0.62) + 0.012;
-  const K = tekneK(L, 5.7, (t) => 2.35 + 0.75 * Math.pow(t, 2.2), 0.55, 14, uc).map(([z, A]) => [z, A.map(([x, y]) => [x, y + y0])]); b.govde(K, (j) => j < 1 ? [AK, 0] : j < 2 ? [bant, 0] : [AK, 0]); for (let i = 0; i < 14; i++) { const [za, A] = K[i], [zb, C] = K[i + 1]; b.dort([-A[0][0], A[0][1] - 0.05, za], [A[0][0], A[0][1] - 0.05, za], [C[0][0], C[0][1] - 0.05, zb], [-C[0][0], C[0][1] - 0.05, zb], [0.50, 0.51, 0.50]); }
-  { const A = K[0][1], z = K[0][0]; b.dort([A[0][0], A[0][1], z], [A[3][0], A[3][1], z], [-A[3][0], A[3][1], z], [-A[0][0], A[0][1], z], AK); }
-  // salonlar: önde alçak, ortada yüksek, arkada; kavisli büyük camlar
-  b.kutu(0, 3.45, 5.2, 4.6, 1.75, 11.5, AK, 0, 0.93); b.kutu(0, 3.45, -6.6, 4.8, 1.95, 11.0, AK, 0, 0.94); pencere(b, 2.24, 4.0, 0.0, 10.4, 0.80, 7, 0.22); pencere(b, 2.36, 4.05, -11.6, -1.6, 0.85, 7, 0.22);
-  b.kutu(0, 5.15, 6.4, 3.7, 1.55, 4.0, AK, 0, 0.86); b.kutu(0, 5.62, 8.36, 3.1, 0.75, 0.16, KOYU, 2); for (const s of [-1, 1]) b.kutu(s * 1.76, 5.62, 6.7, 0.08, 0.72, 2.9, KOYU, 2);      // köprü üstü
-  b.kutu(0, 5.35, -7.2, 2.6, 0.9, 5.0, GRI, 0, 0.8); b.kutu(-0.7, 6.2, -8.2, 0.7, 0.8, 1.2, bant, 0, 0.8); b.kutu(0.7, 6.2, -8.2, 0.7, 0.8, 1.2, bant, 0, 0.8); b.boru(0, 6.6, 5.6, 0, 9.6, 5.0, 0.10, 0.05, 5, AK); b.kutu(0, 8.4, 5.2, 1.8, 0.14, 0.3, AK);
-  for (const s of [-1, 1]) { for (let i = 0; i < 9; i++) { const z = -15.5 + i * 1.6; b.boru(s * 2.55, 3.45, z, s * 2.55, 4.4, z, 0.03, 0.03, 3, AK, 5); } b.boru(s * 2.55, 4.4, -15.5, s * 2.55, 4.4, -2.7, 0.025, 0.025, 3, AK, 5); }
-  // kanatlar: baş ve kıç, V biçimli, dikmeleriyle; uçları suda
-  for (const [z, w] of [[9.6, 4.9], [-11.8, 4.6]]) for (const s of [-1, 1]) { b.dort([s * 1.5, 1.9, z + 0.6], [s * 1.5, 1.9, z - 0.6], [s * w, -0.35, z - 0.75], [s * w, -0.35, z + 0.45], [0.46, 0.47, 0.48], 5); b.dort([s * 0.2, -0.7, z + 0.6], [s * 0.2, -0.7, z - 0.6], [s * w, 0.55, z - 0.7], [s * w, 0.55, z + 0.4], [0.42, 0.43, 0.44], 5); b.boru(s * 1.9, 2.4, z, s * 2.2, -0.6, z - 0.2, 0.16, 0.10, 5, [0.42, 0.43, 0.44], 5); }
-  fener(b, 2.4, 5.4, 6.0, 9.4, 5.0, -16.8, 3.7); return b.geo();
-}
-// yan yana iki ince gövde, üstünde iki katlı salon
-function hizli() {
-  const b = new Bicim(), L = 41, serit = [0.02, 0.13, 0.17], uc = (t) => t < 0.70 ? 1 : Math.pow(Math.max(0, Math.cos((t - 0.70) / 0.30 * 1.5708)), 0.6) + 0.01;
-  const K = tekneK(L, 2.7, (t) => 3.0 + 0.9 * t * t, 1.3, 12, uc); for (const s of [-1, 1]) { const H = K.map(([z, A]) => [z, A]); b.ot = s * 4.05; for (let i = 0; i < 12; i++) { const [za, A] = H[i], [zb, C] = H[i + 1]; for (let j = 0; j + 1 < A.length; j++) for (const m of [-1, 1]) { const q = [[m * A[j][0] + s * 4.05, A[j][1], za], [m * C[j][0] + s * 4.05, C[j][1], zb], [m * C[j + 1][0] + s * 4.05, C[j + 1][1], zb], [m * A[j + 1][0] + s * 4.05, A[j + 1][1], za]]; b.dort(...(m > 0 ? q : q.reverse()), j < 1 ? serit : j < 3 ? AK : [0.10, 0.03, 0.03]); } } b.kutu(s * 4.05, 0.1, -L / 2, 2.6, 2.9, 0.15, AK); }
-  b.kutu(0, 2.7, -3.0, 10.7, 0.8, 34, AK, 0, 0.99); b.kutu(0, 3.5, -3.6, 10.0, 2.5, 29, AK, 0, 0.95); b.kutu(0, 6.0, -5.2, 9.0, 2.4, 22, AK, 0, 0.93); b.kutu(0, 8.35, 1.4, 6.6, 1.9, 6.4, AK, 0, 0.82); b.kutu(0, 3.2, 14.2, 9.6, 1.7, 7.0, AK, 0, 0.55);
-  pencere(b, 4.94, 4.2, -17.6, 10.4, 1.05, 14, 0.16); pencere(b, 4.42, 6.7, -15.6, 5.2, 1.0, 11, 0.16); b.kutu(0, 4.3, 10.95, 7.8, 1.1, 0.16, KOYU, 2); b.kutu(0, 6.7, 5.72, 7.0, 1.0, 0.16, KOYU, 2); b.kutu(0, 9.0, 4.46, 5.2, 0.85, 0.16, KOYU, 2); for (const s of [-1, 1]) { b.kutu(s * 3.05, 9.0, 1.8, 0.10, 0.8, 4.8, KOYU, 2); b.kutu(s * 3.6, 6.2, -17.2, 1.3, 3.4, 2.6, serit, 0, 0.75); }
-  b.boru(0, 10.2, 0.4, 0, 14.4, -0.4, 0.14, 0.07, 5, AK); b.kutu(0, 12.2, 0, 2.6, 0.18, 0.35, AK); fener(b, 5.2, 7.6, 4.0, 14.2, -0.4, -20.4, 4.4); return b.geo();
-}
-function yolcu() {
-  const b = new Bicim(), L = 158, govde = [0.018, 0.045, 0.11], uc = (t) => t < 0.10 ? 0.90 + t : t < 0.68 ? 1 : Math.pow(Math.max(0, Math.cos((t - 0.68) / 0.32 * 1.5708)), 0.72) + 0.008, K = tekneK(L, 25, (t) => 9.6 + 2.6 * Math.pow(Math.max(0, t - 0.6) / 0.4, 2), 5.5, 18, uc);
-  b.govde(K, (j) => j < 2 ? [govde, 0] : [[0.20, 0.03, 0.028], 0]); { const A = K[0][1], z = K[0][0]; b.dort([A[0][0], A[0][1], z], [A[3][0], A[3][1], z], [-A[3][0], A[3][1], z], [-A[0][0], A[0][1], z], govde); } for (let i = 0; i < 18; i++) { const [za, A] = K[i], [zb, C] = K[i + 1]; b.dort([-A[0][0], A[0][1] - 0.6, za], [A[0][0], A[0][1] - 0.6, za], [C[0][0], C[0][1] - 0.6, zb], [-C[0][0], C[0][1] - 0.6, zb], [0.14, 0.24, 0.20]); }
-  const kat = [[9.4, -2, 118, 24.4], [12.2, -3, 114, 24.2], [15.0, -4, 108, 23.6], [17.8, 2, 92, 22.6], [20.6, 10, 66, 20.8]]; for (const [y, z, d, w] of kat) { b.kutu(0, y, z, w, 2.8, d, AK, 0, 0.995); b.kutu(0, y + 2.62, z, w + 0.9, 0.16, d + 1.2, [0.70, 0.70, 0.69]); pencere(b, w / 2 + 0.02, y + 0.95, z - d / 2 + 4, z + d / 2 - 4, 1.0, Math.round(d / 4.6), 0.42); }
-  b.kutu(0, 23.4, 36, 18, 3.0, 13, AK, 0, 0.94); b.kutu(0, 24.4, 42.3, 16.4, 1.2, 0.2, KOYU, 2); for (const s of [-1, 1]) { b.kutu(s * 8.7, 24.4, 37, 0.12, 1.15, 10, KOYU, 2); b.kutu(s * 11.0, 23.3, 38, 4.6, 0.3, 3.2, AK); for (let k = 0; k < 6; k++) { b.kutu(s * 11.9, 17.2, -34 + k * 12, 1.9, 1.7, 8.0, [0.62, 0.22, 0.04], 0, 0.86); b.kutu(s * 11.9, 18.9, -34 + k * 12, 1.5, 0.6, 7.0, AK, 0, 0.8); } }
-  b.kutu(0, 23.2, -24, 7.6, 8.4, 11, govde, 0, 0.82); b.kutu(0, 30.6, -24, 6.6, 1.1, 9.4, [0.03, 0.03, 0.03], 0, 0.95); b.kutu(0, 26.6, -24, 7.4, 1.5, 10.6, [0.70, 0.70, 0.68], 0, 0.97); b.boru(0, 26.2, 34, 0, 37, 32.6, 0.4, 0.16, 6, AK); b.kutu(0, 32, 33.2, 6, 0.3, 0.7, AK); b.kutu(0, 9, -76, 15, 5.4, 0.6, [0.44, 0.45, 0.45]); fener(b, 12, 24.2, 40, 36.6, 32.6, -78.4, 13); return b.geo();
-}
-function yuk() {
-  const b = new Bicim(), L = 176, govde = [0.035, 0.037, 0.042], uc = (t) => t < 0.12 ? 0.72 + 2.3 * t : t < 0.80 ? 1 : Math.pow(Math.max(0, Math.cos((t - 0.80) / 0.20 * 1.5708)), 0.62) + 0.01, K = tekneK(L, 28, (t) => 7.2 + (t > 0.93 ? 2.6 : 0), 7, 22, uc);
-  b.govde(K, (j) => j < 2 ? [govde, 0] : [[0.21, 0.035, 0.03], 0]); { const A = K[0][1], z = K[0][0]; b.dort([A[0][0], A[0][1], z], [A[3][0], A[3][1], z], [-A[3][0], A[3][1], z], [-A[0][0], A[0][1], z], govde); } for (let i = 0; i < 22; i++) { const [za, A] = K[i], [zb, C] = K[i + 1]; b.dort([-A[0][0], A[0][1] - 0.4, za], [A[0][0], A[0][1] - 0.4, za], [C[0][0], C[0][1] - 0.4, zb], [-C[0][0], C[0][1] - 0.4, zb], [0.21, 0.075, 0.05]); }
-  for (let k = 0; k < 5; k++) { b.kutu(0, 6.8, -38 + k * 23, 18, 2.4, 17.5, [0.24, 0.10, 0.07]); b.kutu(0, 9.2, -38 + k * 23, 18.6, 0.35, 18.1, [0.30, 0.13, 0.09]); } for (let k = 0; k < 4; k++) { const z = -26.5 + k * 23; b.kutu(0, 6.8, z, 2.3, 11, 2.3, [0.62, 0.50, 0.20]); b.boru(0, 17.6, z, k % 2 ? 11 : -11, 21, z + 2, 0.55, 0.3, 5, [0.62, 0.50, 0.20]); }
-  b.kutu(0, 6.8, -70, 22, 5.6, 15, AK); b.kutu(0, 12.4, -70, 17, 11.4, 12, AK, 0, 0.97); b.kutu(0, 23.8, -68.6, 24, 2.7, 8, AK, 0, 0.95); b.kutu(0, 24.7, -64.65, 21, 1.1, 0.2, KOYU, 2); for (let q = 0; q < 4; q++) { b.kutu(0, 13.6 + q * 2.75, -63.95, 14.5, 0.95, 0.14, KOYU, 2); pencere(b, 8.42, 13.6 + q * 2.75, -75, -65, 0.95, 4, 0.5); }
-  b.kutu(0, 12.4, -80, 6.4, 13.5, 6.4, [0.10, 0.11, 0.13], 0, 0.9); b.kutu(0, 20.5, -80, 6.3, 2.0, 6.3, [0.55, 0.42, 0.06], 0, 0.97); b.boru(0, 26, -68, 0, 34, -68, 0.35, 0.14, 5, AK); b.boru(0, 9, 80, 0, 20, 80, 0.35, 0.18, 5, [0.62, 0.50, 0.20]); for (const s of [-1, 1]) b.kutu(s * 10.6, 13.2, -72, 2.0, 1.7, 7, [0.62, 0.22, 0.04], 0, 0.86); fener(b, 12, 24.6, -66, 33.6, -68, -87.8, 9); return b.geo();
-}
-// seyir fenerleri: borda (kırmızı iskele −x? z ileri: sancak −x), silyon ve pupa. m = 7: yalnız gece ışır, kendi renginde
-function fener(b, x, y, z, ys, zs, zp, yp) { b.kutu(x, y, z, 0.5, 0.45, 0.6, [1.0, 0.03, 0.02], 7); b.kutu(-x, y, z, 0.5, 0.45, 0.6, [0.02, 0.85, 0.22], 7); b.kutu(0, ys, zs, 0.5, 0.5, 0.5, [1, 0.95, 0.85], 7); b.kutu(0, yp, zp, 0.5, 0.5, 0.4, [1, 0.95, 0.85], 7); }
-
-// hatlar: noktalar (mutlak m). saatler: gidiş ve dönüş kalkışları
 const KIKLAD = [[10560, -31650], [10500, -29800], [14500, -22000], [24500, -8000], [44000, 9000]];
 const YUKH = [[7200, 34000], [11800, 9000], [13600, -9000], [9000, -26500]];
 const HAT = [
@@ -75,7 +34,7 @@ function yolKur(P, r = 420) {
 export function initGemiUniforms() { uni('uGmA', Array.from({ length: 4 }, () => new THREE.Vector4(1e6, 1e6, 0, 1))); uni('uGmB', Array.from({ length: 4 }, () => new THREE.Vector4(0, 1, 0, 0))); }
 
 export function createGemiler(G, scene) {
-  const mat = sokakMalzeme(), uOff = mat.uniforms.uOff, geo = G.geo, S = {}, BIC = { hidrofil, hizli, araba: feribot, yolcu, yuk }, OLC = { araba: 84 / 62 }, MAX = 7, grup = new THREE.Group(); scene.add(grup);
+  const mat = sokakMalzeme(true), uOff = mat.uniforms.uOff, geo = G.geo, S = {}, BIC = { hidrofil, hizli, araba: arabaVapuru, yolcu, yuk }, OLC = {}, MAX = 7, grup = new THREE.Group(); scene.add(grup);
   for (const k in BIC) {
     const q = BIC[k](), g = new THREE.InstancedBufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(q.p, 3)); g.setAttribute('aN', new THREE.BufferAttribute(q.n, 3)); g.setAttribute('aC', new THREE.BufferAttribute(q.c, 4));
     const ib = new THREE.InstancedInterleavedBuffer(new Float32Array(MAX * 12), 12); ib.setUsage(THREE.DynamicDrawUsage); g.setAttribute('iA', new THREE.InterleavedBufferAttribute(ib, 4, 0)); g.setAttribute('iB', new THREE.InterleavedBufferAttribute(ib, 4, 4)); g.setAttribute('iC', new THREE.InterleavedBufferAttribute(ib, 4, 8)); g.instanceCount = 0;
@@ -127,7 +86,7 @@ export function createGemiler(G, scene) {
         A[o] = g.x - org.x; A[o + 1] = y; A[o + 2] = g.z - org.z; A[o + 3] = Math.PI - g.psi; A[o + 4] = A[o + 5] = A[o + 6] = 0.8; A[o + 7] = OLC[g.tip] || 1; A[o + 8] = A[o + 9] = A[o + 10] = 0.5; A[o + 11] = 1;
       }
       for (const k in S) { const q = S[k]; q.g.instanceCount = q.n; q.m.visible = q.n > 0; q.ib.clearUpdateRanges(); q.ib.addUpdateRange(0, Math.max(1, q.n) * 12); q.ib.needsUpdate = true; } uOff.value.set(0, 0, 0);
-      const uA = U.uGmA.value, uB = U.uGmB.value; let n = 0; for (const g of L) { if (n >= 4) break; if (g.v < 1 || g.uz > 9000) continue; uA[n].set(g.x - org.x, g.z - org.z, Math.sin(g.psi), -Math.cos(g.psi)); uB[n].set(g.L, g.en, g.v, g.T.iz); n++; } for (; n < 4; n++) uB[n].w = 0;
+      const uA = U.uGmA.value, uB = U.uGmB.value; let n = 0; for (const g of L) { if (n >= 4) break; if (g.v < 1 || g.uz > 9000) continue; uA[n].set(g.x - org.x, g.z - org.z, Math.sin(g.psi), -Math.cos(g.psi)); uB[n].set(g.L, g.tip === 'hidrofil' && g.v > 9 ? -g.en : g.en, g.v, g.T.iz); n++; } for (; n < 4; n++) uB[n].w = 0;
     },
     // geçen geminin dalgası: Kelvin kolunun üstündeysek kaç metre dalga ve hangi yönden. yoksa 0
     dalga(x, z) { let h = 0, y = 0; for (const g of L) { if (g.v < 4) continue; const dx = x - g.x, dz = z - g.z, S1 = Math.sin(g.psi), C1 = Math.cos(g.psi), geride = -(dx * S1 - dz * C1), yan = dx * C1 + dz * S1; if (geride < 20 || geride > 1500) continue; const o = Math.abs(yan) / (geride + 20), k = Math.exp(-Math.pow((o - 0.33) / 0.075, 2)) * Math.pow(60 / (geride + 60), 0.5) * g.T.dalga * 1.5; if (k > h) { h = k; y = g.psi + Math.sign(yan) * 1.2; } } return h > 0.03 ? { h, yon: y } : null; },
@@ -142,10 +101,13 @@ uniform vec4 uGmA[4], uGmB[4];
 vec3 gemiIzi(vec2 p, float gur) {
   vec3 o = vec3(0.0);
   for (int i = 0; i < 4; i++) {
-    vec4 A = uGmA[i], B = uGmB[i]; if (B.w <= 0.0) continue; vec2 d = p - A.xy; float on = dot(d, A.zw), yan = dot(d, vec2(-A.w, A.z)), ge = -on - B.x * 0.42; if (ge < -B.x || ge > 1700.0 || abs(yan) > 0.42 * max(ge, 0.0) + B.y * 3.0) continue;
-    float g0 = max(ge, 0.0), w = B.y * (0.42 + 0.0042 * g0), or = exp(-pow(yan / w, 2.0)) * smoothstep(-6.0, 12.0, ge) * exp(-g0 / (26.0 * B.z)), bas = exp(-pow((on - B.x * 0.40) / (B.x * 0.10), 2.0)) * exp(-pow((abs(yan) - B.y * 0.42) / (B.y * 0.22), 2.0));
-    float yg = max(ge + B.x * 0.85, 0.0), ko = abs(yan) - 0.335 * yg, kw = 3.0 + 0.030 * yg, kol = exp(-pow(ko / kw, 2.0)) * smoothstep(4.0, 30.0, yg) * exp(-yg / (15.0 * B.z)); float dl = 6.2831853 / (4.0 + 0.030 * yg + B.z * 0.35), ph = ko * dl;
-    o.x = max(o.x, B.w * clamp(max(or * (0.62 + 0.55 * gur), max(bas * 0.95, kol * (0.25 + 0.75 * smoothstep(0.1, 0.9, sin(ph + 1.2) * 0.5 + 0.5)) * 0.75)), 0.0, 1.0)); o.yz += vec2(-A.w, A.z) * sign(yan) * (cos(ph) * kol * 0.16 * B.w);
+    vec4 A = uGmA[i], B = uGmB[i]; if (B.w <= 0.0) continue; float ucan = step(B.y, 0.0), en = abs(B.y), L = B.x; vec2 d = p - A.xy; float on = dot(d, A.zw), yan = dot(d, vec2(-A.w, A.z)), ge = -on - L * 0.42; if (ge < -L * 1.1 || ge > 1700.0 || abs(yan) > 0.42 * max(ge, 0.0) + en * 3.0) continue;
+    float g0 = max(ge, 0.0), w = en * (0.42 + 0.0042 * g0), y = abs(yan), hiz = smoothstep(3.0, 9.0, B.z), or = exp(-pow(yan / w, 2.0)) * smoothstep(-6.0, 12.0, ge) * exp(-g0 / (26.0 * B.z));
+    // bordayı yalayan köpük ve baş dalgası: bodoslamadan iki yana açılıp devrilir, kıça doğru incelir (kanat üstündeki hidrofilde yoktur)
+    float t = clamp(on / L + 0.5, 0.0, 1.0), yr = en * 0.5 * (t < 0.58 ? 1.0 : pow(max(cos((t - 0.58) / 0.42 * 1.5708), 0.0), 0.95)), dis = y - yr, bd = L * 0.5 - on, icin = step(-L * 0.5, on) * smoothstep(-0.01 * L, 0.01 * L, bd), kv = bd * (0.10 + 0.006 * B.z), kg = 0.5 + 0.055 * bd;
+    float bor = exp(-max(dis - 0.25, 0.0) / (0.9 + 0.022 * bd)) * mix(0.74, 1.12, smoothstep(0.55, 0.95, t)) * icin, bas = exp(-pow((dis - kv) / kg, 2.0)) * smoothstep(0.0, 0.02 * L, bd) * exp(-bd / (0.34 * L)) * (0.85 + 0.8 * gur), ic = smoothstep(kv + kg, kv * 0.4, dis) * step(0.0, dis) * exp(-bd / (0.22 * L)) * 0.55 * icin;
+    float yg = max(ge + L * 0.85, 0.0), ko = y - 0.335 * yg, kw = 3.0 + 0.030 * yg, kol = exp(-pow(ko / kw, 2.0)) * smoothstep(4.0, 30.0, yg) * exp(-yg / (15.0 * B.z)); float dl = 6.2831853 / (4.0 + 0.030 * yg + B.z * 0.35), ph = ko * dl;
+    o.x = max(o.x, B.w * clamp(max(or * (0.90 + 0.50 * gur), max(max(bor * (0.78 + 0.50 * gur), max(bas, ic * (0.4 + gur))) * hiz * (1.0 - ucan), kol * (0.25 + 0.75 * smoothstep(0.1, 0.9, sin(ph + 1.2) * 0.5 + 0.5)) * 0.75)), 0.0, 1.0)); o.yz += vec2(-A.w, A.z) * sign(yan) * (cos(ph) * kol * 0.16 * B.w);
   }
   return o;
 }`;

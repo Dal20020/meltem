@@ -1,6 +1,6 @@
 # Rıhtıma yakından bakış: t_rihtim.py ETİKET yer[:uzaklık[:yan[:yükseklik[:açı]]]],… [saat] [hava]
 import sys, os, json, time
-sys.path.insert(0, '/home/claude/sailtest')
+sys.path.insert(0, __import__('os').path.dirname(__import__('os').path.abspath(__file__)))
 import shot
 from playwright.sync_api import sync_playwright
 from PIL import Image

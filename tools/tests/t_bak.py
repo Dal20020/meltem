@@ -1,7 +1,7 @@
 # Serbest kamerayla kıyı bakışları. Kullanım: t_bak.py ETIKET 'JSON görünümler' [en] [boy] [oran]
 # görünüm: [ad, x, z, yükseklik, bakılan x, y, z, görüş açısı, saat, hava]   (x, z mutlak metre)
 import sys, json, time
-sys.path.insert(0, '/home/claude/sailtest')
+sys.path.insert(0, __import__('os').path.dirname(__import__('os').path.abspath(__file__)))
 import shot
 from playwright.sync_api import sync_playwright
 from PIL import Image
@@ -30,11 +30,11 @@ with sync_playwright() as p:
         v = v + [None] * (10 - len(v)); t1 = time.time()
         r = pg.evaluate("""(v) => { const G = __sim; if (v[8]) { G.set.time = v[8]; G.apply.time(true); } else { G.set.time = 'gunduz'; G.apply.time(true); } if (v[9]) { G.set.weather = v[9]; G.apply.weather(true); } else { G.set.weather = 'acik'; G.apply.weather(true); }
           G.freeCam = null; G.jumpTo(v[1] - 90, v[2] + 60, true); G.apply.wind(true); G.freeCam = [v[1], v[3], v[2], v[4], v[5], v[6], v[7] || 48]; __run(1); G.post.resetHistory(); __run(12); return JSON.stringify({ org: [G.org.x, G.org.z], sd: Math.round(G.geo.sd(v[1], v[2])), towns: [G.towns.houses, G.towns.trees], arazi: G.terrain.counts, bitki: G.flora ? G.flora.counts : 0 }); }""", v)
-        f = f'/home/claude/sailtest/{TAG}_{v[0]}.png'; pg.screenshot(path=f, timeout=240000); shots.append(f); print(v[0], r, '%.1f s' % (time.time() - t1))
+        f = f'/tmp/{TAG}_{v[0]}.png'; pg.screenshot(path=f, timeout=240000); shots.append(f); print(v[0], r, '%.1f s' % (time.time() - t1))
     print('gölgelendirici hataları:', pg.evaluate("JSON.stringify((__sim.shaderErrors || []).slice(0, 3))")[:1800])
     for l in dict.fromkeys(x[:300] for x in logs if 'ReadPixels' not in x and 'CONNECTION_REFUSED' not in x): print('LOG', l)
     b.close()
 ims = [Image.open(s) for s in shots]; w, h = ims[0].size; n = len(ims); cols = min(COLS, n); rows = (n + cols - 1) // cols
 sheet = Image.new('RGB', (w * cols + 6 * (cols - 1), h * rows + 6 * (rows - 1)), (40, 40, 40))
 for k, im in enumerate(ims): sheet.paste(im, ((k % cols) * (w + 6), (k // cols) * (h + 6)))
-sheet.save(f'/home/claude/sailtest/{TAG}_sheet.png')
+sheet.save(f'/tmp/{TAG}_sheet.png')

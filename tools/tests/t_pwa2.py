@@ -46,7 +46,7 @@ with sync_playwright() as p:
     while time.time() - t < 120 and not (any('yarım kaldı' in q for q in notlar) and any('iniyor' in q for q in notlar)):
         try: notlar.add(pg.evaluate("(document.getElementById('gunc')||{}).textContent||''")); 
         except Exception: pass
-        if len(notlar) == 3: pg.screenshot(path='/home/claude/sailtest/pwa_iniyor.png')
+        if len(notlar) == 3: pg.screenshot(path='/tmp/pwa_iniyor.png')
         time.sleep(0.12)
     ilk = len(set(K['say'][:9])); ok('ilerleme yazısı', any('iniyor' in q and 'MB' in q for q in notlar), sorted(notlar)[:4]); ok('kesilince yarım kaldı dendi', any('yarım kaldı' in q for q in notlar)); n1 = pg.evaluate("(async () => { let n = 0; for (const k of await caches.keys()) if (k.includes('%s')) n = (await (await caches.open(k)).keys()).length; return n; })()" % y2); ok('inenler duruyor', n1 >= 9, n1)
     K['kes'] = 0; K['say'].clear(); K['yavas'] = 0; pg.evaluate("window.__meltemPwa.check()"); t = time.time(); g = False
