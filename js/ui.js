@@ -304,7 +304,7 @@ export function initUI(G) {
     const mark = () => box.querySelectorAll('.chip').forEach((b) => b.classList.toggle('on', String(get()) === b.dataset.v)); mark(); return mark;
   }
   const marks = [];
-  marks.push(chips($('c-weather'), Object.entries(G.WEATHER).map(([k, w]) => [k, w.ad]), () => G.set.weather, (v) => { G.set.weather = v; G.apply.weather(false); if (v === 'firtina' && G.set.windKn < 24) { G.set.windKn = 26; G.set.windDir = 200; G.apply.wind(true); windUI(); G.say('Fırtına: lodos, 26 knot. Güneyden gelen rüzgâr açık denizden dalga getirir.', 'info', 5); } G.saveSettings(); }));
+  marks.push(chips($('c-weather'), Object.entries(G.WEATHER).map(([k, w]) => [k, w.ad]), () => G.set.weather, (v) => { G.set.weather = v; G.apply.weather(false); if (v === 'firtina' && G.set.windKn < 24) { G.set.windKn = 26; G.set.windDir = 200; G.gorev.ruzgar({ kn: 26, yon: 200 }); G.apply.wind(true); windUI(); G.say('Fırtına: lodos, 26 knot. Güneyden gelen rüzgâr açık denizden dalga getirir.', 'info', 5); } G.saveSettings(); }));
   marks.push(chips($('c-time'), Object.entries(G.TIMES).map(([k, w]) => [k, w.ad]), () => G.set.time, (v) => { G.set.time = v; G.apply.time(false); G.saveSettings(); }));
   marks.push(chips($('c-quality'), Object.entries(G.QUALITY).map(([k, w]) => [k, w.ad]), () => G.set.quality, (v) => { G.set.quality = v; G.qualityLock = true; G.apply.quality(); G.saveSettings(); }));
   const bindChips = (box, get, set) => { const mark = () => box.querySelectorAll('.chip').forEach((b) => b.classList.toggle('on', String(get()) === b.dataset.v)); box.querySelectorAll('.chip').forEach((b) => b.addEventListener('click', () => { set(b.dataset.v); marks.forEach((m) => m()); })); marks.push(mark); mark(); };
@@ -334,8 +334,9 @@ export function initUI(G) {
   const COMP = ['K', 'KKD', 'KD', 'DKD', 'D', 'DGD', 'GD', 'GGD', 'G', 'GGB', 'GB', 'BGB', 'B', 'BKB', 'KB', 'KKB'];
   const rw = $('r-wind'), rd = $('r-dir');
   function windUI() { rw.value = G.set.windKn; rd.value = G.set.windDir; $('o-wind').textContent = G.set.windKn + ' kn · ' + BEAU.find((b) => G.set.windKn < b[0])[1]; $('o-dir').textContent = G.set.windDir + '° ' + COMP[Math.round(G.set.windDir / 22.5) % 16]; }
-  rw.addEventListener('input', () => { G.set.windKn = +rw.value; G.apply.wind(false); windUI(); G.saveSettings(); });
-  rd.addEventListener('input', () => { G.set.windDir = +rd.value; G.apply.wind(true); windUI(); G.saveSettings(); });
+  const canliMi = () => { if (!(G.canli && G.canli.aktif)) return false; windUI(); G.say('Canlı kipte rüzgâr gerçek ölçümden gelir. Kendin ayarlamak için serbest seyirde ya da görevde değiştir.', 'info', 4); return true; };
+  rw.addEventListener('input', () => { if (canliMi()) return; G.set.windKn = +rw.value; G.gorev.ruzgar({ kn: +rw.value }); G.apply.wind(false); windUI(); G.saveSettings(); });
+  rd.addEventListener('input', () => { if (canliMi()) return; G.set.windDir = +rd.value; G.gorev.ruzgar({ yon: +rd.value }); G.apply.wind(true); windUI(); G.saveSettings(); });
   windUI();
   // grafik anahtarları
   const gf = $('g-feat');
