@@ -18,7 +18,7 @@ export const MAL = {
 };
 export const DUKKAN = { firin: ['Fırın', [[6.5, 15]]], market: ['Market', [[8, 21]]], manav: ['Manav', [[7.5, 14.5], [17.5, 21]]], balikci: ['Balıkçı', [[7, 13.5]]] };
 export const LIMANLAR = {
-  Zea: { ad: 'Zea Marina', ucret: 0, su: 0, mazot: 0, dukkan: [], polis: 0 },
+  Zea: { ad: 'Zea Marina', ucret: 0, su: 4, mazot: 1.72, dukkan: ['market', 'firin', 'manav'], polis: 0, soz: 'Market ve fırın marinanın hemen arkasında. Balık ve buz burada yok: onlar Egina\'da.' },
   Egina: { ad: 'Egina', ucret: 0.58, su: 5, mazot: 1.78, dukkan: ['firin', 'market', 'manav', 'balikci'], polis: 0.55, soz: 'Çarşı rıhtımın hemen ardında: fırın, balıkçılar, kayıkta manav.' },
   Poros: { ad: 'Poros', ucret: 0, sabit: 7, su: 5, mazot: 1.80, dukkan: ['firin', 'market', 'manav', 'balikci'], polis: 0.35, soz: 'Dükkânlar rıhtım boyunca. Su ve elektrik direkten.' },
   Hydra: { ad: 'Hydra', ucret: 0, sabit: 8, su: 0, mazot: 0, dukkan: ['firin', 'market', 'manav'], polis: 0.7, soz: 'Adada araç yok: yükü eşekler taşır. Yakıt ve hortumla su yok.' },

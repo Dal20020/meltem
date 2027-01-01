@@ -125,7 +125,7 @@ export function createTowns(geo, scene, renderer, planJson) {
     } else {
       // dam çıkması (merdiven ve asansör kulesi), geri çekilmiş üst kat, kolektörler
       const u2 = H(2), u3 = H(3); at(B.kutu, (H(62) - 0.5) * w * 0.5, (H(63) - 0.5) * d * 0.4, yD - 0.4, 3.4 + 2 * u2, 3.0, 3.0 + 2 * u3, 0, [wall[0] * 0.92, wall[1] * 0.92, wall[2] * 0.92], tc, 2, 1);
-      if (H(64) < 0.45) at(B.ek, 0, -d * 0.10, yD - 0.4, w * 0.80, 3.95, d * 0.68, 0, [wall[0] * 0.98, wall[1] * 0.98, wall[2] * 0.98], tc, 1.1, 3); for (let k = 0; k < 3; k++) if (H(90 + k) < 0.6) at(B.kutu, (H(93 + k) - 0.5) * w * 0.8, (H(96 + k) - 0.5) * d * 0.8, yD - 0.4, 1.1 + H(99 + k), 1.5, 1.0, 0, k ? [0.60, 0.61, 0.62] : [0.05, 0.06, 0.09], tc, 2, 4 + k);
+      if (H(64) < 0.45) at(B.ek, 0, -d * 0.10, yD - 0.4, w * 0.80, 3.95, d * 0.68, 0, [wall[0] * 0.98, wall[1] * 0.98, wall[2] * 0.98], tc, 1.14, 3); for (let k = 0; k < 3; k++) if (H(90 + k) < 0.6) at(B.kutu, (H(93 + k) - 0.5) * w * 0.8, (H(96 + k) - 0.5) * d * 0.8, yD - 0.4, 1.1 + H(99 + k), 1.5, 1.0, 0, k ? [0.60, 0.61, 0.62] : [0.05, 0.06, 0.09], tc, 2, 4 + k);
     }
   }
 
@@ -147,8 +147,8 @@ export function createTowns(geo, scene, renderer, planJson) {
     const dx = b[0] - a[0], dz = b[1] - a[1]; const mx = (a[0] + b[0]) / 2, mz = (a[1] + b[1]) / 2; if (geo.height((ax + bx) / 2, (az + bz) / 2) > 3.2) return;
     let nx = -dz / L, nz = dx / L; if (geo.sd(mx + nx * 4, mz + nz * 4) < geo.sd(mx - nx * 4, mz - nz * 4)) { nx = -nx; nz = -nz; } const yaw = Math.atan2(nx, nz), h = hash2(Math.round(mx * 2), Math.round(mz * 2), 81), t = 0.88 + 0.24 * h, T0 = [0.36 * t, 0.345 * t, 0.31 * t], T1 = [0.50 * t, 0.48 * t, 0.435 * t];
     B.kutu.koy(mx - nx * 0.95 - ox, -1.7, mz - nz * 0.95 - oz, L + 0.5, 2.86, 2.6, 0, T0, yaw, T0, 1 + h * 96, 3); B.kutu.koy(mx + nx * 0.12 - ox, 1.12, mz + nz * 0.12 - oz, L + 0.35, 0.17, 0.62, 0, T1, yaw, T1, 1 + h * 60, 3);
-    if (h < 0.55) { B.kutu.koy(mx - nx * 0.55 - ox, 1.2, mz - nz * 0.55 - oz, 0.24, 0.42, 0.24, 0, [0.045, 0.045, 0.05], yaw, T1, 1, 2); B.kutu.koy(mx - nx * 0.55 - ox, 1.58, mz - nz * 0.55 - oz, 0.36, 0.10, 0.36, 0, [0.045, 0.045, 0.05], yaw, T1, 1, 2); }      // iskele babası
-    if (h > 0.45 && h < 0.7) B.kutu.koy(mx + nx * 0.42 - ox, 0.18, mz + nz * 0.42 - oz, 0.62, 0.62, 0.2, 0, [0.03, 0.03, 0.032], yaw, T1, 1, 2);      // lastik usturmaça
+    if (h < 0.55) { const KD = [0.040, 0.042, 0.048], bo = (y, e, yk, kp) => B.sil.koy(mx - nx * 0.55 - ox, y, mz - nz * 0.55 - oz, e, yk, e, kp, KD, yaw, KD, 1, 2); bo(1.2, 0.40, 0.05, -0.03); bo(1.24, 0.25, 0.30, -0.02); bo(1.53, 0.40, 0.055, -0.085); }      // iskele babası
+    if (h > 0.45 && h < 0.7) B.kutu.koy(mx + nx * 0.42 - ox, 0.18, mz + nz * 0.42 - oz, 0.62, 0.62, 0.2, 0, [0.03, 0.03, 0.032], yaw, T1, 1, 2.02);      // lastik usturmaça
   }
   // mendirek: kesme taş ve beton gövde, iki kenarda harpuşta, taş dökme yanında dalga duvarı, iç yanında babalar ve lastikler
   function mendirek(B, ox, oz, J) {

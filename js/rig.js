@@ -4,7 +4,7 @@ import { THREE, U, lerp, clamp, smoothstep, placeBetween } from './lib.js';
 import { RIG, deckY } from './boatmodel.js';
 import { sOfZ, sheerY, halfBeam, zOfS } from './hull.js';
 import { createBalon } from './balonciz.js';
-import { REEF_MARK, sheetToBoomDeg, BOAT, B0, DEG } from './physics.js';
+import { REEF_MARK, acM, BOAT, DEG } from './physics.js';
 
 const sub = (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
 // Arma ölçüleri tekneye göre değişir (boatmodel.js setRig): yaka vektörleri her tekne kurulurken yeniden hesaplanır.
@@ -302,8 +302,9 @@ export function createRig(model, scene) {
       car.position.set(carX, RIG.travY + 0.01, RIG.travZ); cp(L('car'), [carX, RIG.travY + 0.05, RIG.travZ]);
       const bs = boomPt(RIG.sheetBoom, -0.075, L('sheetBoom'));
       for (const sg of [-1, 1]) {
-        const T = sg < 0 ? R.anaP : R.anaS, K = sg < 0 ? R.anaKP : R.anaKS, v = sg < 0 ? Ln.mainP : Ln.mainS, c = araba ? [carX + sg * 0.035, RIG.travY + 0.05, RIG.travZ] : [sg * RIG.travHalf, RIG.travY + 0.05, RIG.travZ];
-        const bosD = araba ? Math.max(0, sheetToBoomDeg(v) + Ln.traveler * 14 - Math.abs(bd)) : Math.max(0, sheetToBoomDeg(v) + B0 - Math.abs(bd - sg * B0)), sag = mainUp ? Math.min(0.75, bosD * 0.017) : Math.min(0.5, v * 0.5);
+        const T = sg < 0 ? R.anaP : R.anaS, K = sg < 0 ? R.anaKP : R.anaKS, v = sg < 0 ? Ln.mainP : Ln.mainS, kf = mainUp ? Math.max(0, Math.min(1, ((sg < 0 ? s.kay.mainP : s.kay.mainS) - 3) / 35)) : 0, kx3 = halfBeam(sOfZ(RIG.travZ)) - 0.16, c = araba ? [carX + sg * 0.035, RIG.travY + 0.05, RIG.travZ] : [sg * RIG.travHalf, RIG.travY + 0.05, RIG.travZ];
+        if (kf > 0) { c[0] += (sg * kx3 - c[0]) * kf; c[1] += (Math.max(c[1], sheerY(sOfZ(RIG.travZ)) + 0.05) - c[1]) * kf; }      // karşıdan çekilen ıskota küpeşteden gelir
+        const bosD = Math.max(0, acM(v) + (araba ? Ln.traveler * 14 : 0) - Math.abs(bd - sg * (sg < 0 ? s.kay.mainP : s.kay.mainS))), sag = mainUp ? Math.min(0.75, bosD * 0.017) : Math.min(0.5, v * 0.5);
         for (let k = 0; k < 2; k++) { const o = (k - 0.5) * 0.03, r = T[k]; r.sag(0, 8, [bs[0] + sg * 0.018, bs[1], bs[2] + o], [c[0], c[1], c[2] + o], sag * (1 + 0.12 * k), deckFloor); r.commit(8); }
         const kx2 = c[0] * 0.75 + sg * 0.12, kz2 = RIG.travZ + RIG.kuyrukZ, te = tut[sg < 0 ? 'mainP' : 'mainS'] || (sg > 0 && tut.traveler); if (te) { K.sag(0, 3, [c[0], c[1] - 0.02, c[2] + 0.02], te[0], 0.004); K.setP(3, te[1]); K.sag(3, 5, te[1], te[2], 0.10, deckFloor); } else K.sag(0, 8, [c[0], c[1] - 0.02, c[2] + 0.04], [kx2, deckFloor(kx2, kz2) + 0.01, kz2], 0.12, deckFloor); K.commit(8);
         const m = L(sg < 0 ? 'anaP' : 'anaS'); m[0] = (bs[0] + c[0]) / 2; m[1] = (bs[1] + c[1]) / 2 - sag * 0.8; m[2] = (bs[2] + c[2]) / 2; setBlock(sg < 0 ? 1 : 8, c);

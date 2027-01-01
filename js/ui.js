@@ -70,8 +70,10 @@ export function initUI(G) {
         if (!mainUp) return `${ad} ana ıskota · yelken inik`;
         if (s.ikiGergin) return `${ad} ana ıskota · iki ıskota da gergin: bumba ${yer} kilitli`;
         if (key === s.mainKey && b > 82 && durum(s, key) === 'lacka') return `${ad} ana ıskota · bumba çarmıha dayandı, ıskota boşta: bir karış kas`;
-        if (key === s.mainKey) return `${ad} ana ıskota · yelkeni tutuyor, bumba ${yer} · ` + (s.bosGergin && s.luffMain > 0.5 ? `${p ? 'sancaktakini' : 'iskeledekini'} kas` : trimWord(s.sheetIdeal - L[key], 0.07, s.luffMain));
-        return `${ad} ana ıskota · laçka: yelkeni ${p ? 'sancaktaki' : 'iskeledeki'} tutuyor`;
+        if (key === s.mainKey && s.anaFaca) return `${ad} ana ıskota · yelken rüzgârüstünde, ters dolu: tekne yavaşlıyor`;
+        if (key === s.mainKey && s.bosGergin) return `${ad} ana ıskota · bumbayı rüzgârüstüne çekiyor, şimdi ${yer}`;
+        if (key === s.mainKey) return `${ad} ana ıskota · yelkeni tutuyor, bumba ${yer} · ` + trimWord(s.sheetIdeal - L[key], 0.07, s.luffMain);
+        return `${ad} ana ıskota · laçka: yelken ${p ? 'sancakta' : 'iskelede'}, onu ${p ? 'sancaktaki' : 'iskeledeki'} tutuyor`;
       }
       case 'jibP': case 'jibS': {
         const ad = key === 'jibP' ? 'İskele' : 'Sancak';
@@ -79,7 +81,7 @@ export function initUI(G) {
         const work = s.jib > 0.02 ? 'jibS' : s.jib < -0.02 ? 'jibP' : null, kelebek = Math.abs(s.awa) > 115 * DEG && s.jib * s.awa > 0;
         if (kelebek && work === key) return `${ad} flok ıskotası · ayı bacağı: flok rüzgârüstünde ` + (s.jibCamber * s.jib < 0 ? 'ters doldu, boca et' : 'dolu');
         if (s.ort > 0.5) return `${ad} flok ıskotası · flok ana yelkenin arkasında sönük`;
-        if (work && work !== key) return L[key] < 0.6 ? `${ad} flok ıskotası · rüzgârüstünde kasılı: flok faça` : `${ad} flok ıskotası · rüzgârüstünde, boş dursun`;
+        if (work && work !== key) return L[key] < 0.6 ? `${ad} flok ıskotası · rüzgârüstüne çekiyor: flok faça, tekne yavaşlar` : `${ad} flok ıskotası · rüzgârüstünde, boş dursun`;
         return `${ad} flok ıskotası · ${trimWord(s.jibIdeal - L[key], 0.09, s.luffJib)}`;
       }
       case 'halyard': {
@@ -167,7 +169,7 @@ export function initUI(G) {
     if (gd && gd.keys.includes('mainSheet') && gMk !== s.mainKey) { gMk = s.mainKey; G.ui.guide(gd); }      // yükü öbür ıskota aldı: yanan şerit de değişir
     if (onceT > 0) { onceT -= dt; if (onceT <= 0) onceSil(); } if (G.sonRed && G.sonRed.yeni && s.engel) { G.sonRed.yeni = false; const st = (strips[G.sonRed.key] || []).find((q) => q.el.offsetParent); if (st) durGoster(st.el); }
     // halatın durumu: laçka olan dalgalı, yüklü olan parlak, sırası gelmeyen kilitli görünür (saniyede sekiz kez bakılır)
-    durT -= dt; if (durT <= 0) { durT = 0.12; for (const key in strips) { const d = durum(s, key), v = s.L[key], bos = d === 'lacka' || d === 'akiyor'; for (const st of strips[key]) if (st.d !== d || (bos && st.last === -1)) { if (st.d !== d) st.last = -1; st.d = d; st.el.classList.toggle('lacka', bos); st.el.classList.toggle('kilit', d === 'kilit'); } void v; } }
+    durT -= dt; if (durT <= 0) { durT = 0.12; for (const key in strips) { const d = durum(s, key), bos = d === 'lacka' || d === 'akiyor', sn = (key === 'jibP' || key === 'jibS') && key === s.jibKey && s.ort > 0.5 && s.areaJib > 0; for (const st of strips[key]) if (st.d !== d || st.sn !== sn || (bos && st.last === -1)) { if (st.d !== d || st.sn !== sn) st.last = -1; st.d = d; st.sn = sn; st.el.classList.toggle('lacka', bos); st.el.classList.toggle('kilit', d === 'kilit'); } } }
     for (const key in strips) for (const st of strips[key]) {
       const v = s.L[key], pulled = LINE_DEF[key].pull > 0 ? v : 1 - v;
       if (Math.abs(v - st.last) > 0.0015) {
@@ -203,7 +205,7 @@ export function initUI(G) {
   const til = $('tiller'), knob = $('t-knob'), rudEl = $('t-rud');
   let tilActive = false, tilV = 0; const tCrew = $('t-crew');
   const tilSet = (e) => { const r = til.getBoundingClientRect(), half = r.width / 2 - 30; tilV = clamp((e.clientX - (r.left + r.width / 2)) / half, -1, 1); G.setRudder(tilV); };
-  til.addEventListener('pointerdown', (e) => { if (locked('tiller')) { deny(til); e.preventDefault(); return; } tilActive = true; G.tillerHeld = true; til.setPointerCapture(e.pointerId); tilSet(e); e.preventDefault(); });
+  til.addEventListener('pointerdown', (e) => { if (locked('tiller')) { deny(til); e.preventDefault(); return; } tilActive = true; G.tillerHeld = true; if (G.dumenGecici && !G.crewBusy()) { G.dumenGecici = false; s.autoDumen = false; G.pilot = null; } til.setPointerCapture(e.pointerId); tilSet(e); e.preventDefault(); });
   til.addEventListener('pointermove', (e) => { if (tilActive) { tilSet(e); e.preventDefault(); } });
   const tilEnd = () => { if (!tilActive) return; tilActive = false; G.tillerHeld = false; tilV = 0; G.setRudder(0); if (s.autoDumen) G.dumenTut(); };
   til.addEventListener('pointerup', tilEnd); til.addEventListener('pointercancel', tilEnd);
@@ -306,6 +308,7 @@ export function initUI(G) {
   marks.push(chips($('c-time'), Object.entries(G.TIMES).map(([k, w]) => [k, w.ad]), () => G.set.time, (v) => { G.set.time = v; G.apply.time(false); G.saveSettings(); }));
   marks.push(chips($('c-quality'), Object.entries(G.QUALITY).map(([k, w]) => [k, w.ad]), () => G.set.quality, (v) => { G.set.quality = v; G.qualityLock = true; G.apply.quality(); G.saveSettings(); }));
   const bindChips = (box, get, set) => { const mark = () => box.querySelectorAll('.chip').forEach((b) => b.classList.toggle('on', String(get()) === b.dataset.v)); box.querySelectorAll('.chip').forEach((b) => b.addEventListener('click', () => { set(b.dataset.v); marks.forEach((m) => m()); })); marks.push(mark); mark(); };
+  bindChips($('c-gor'), () => G.set.gor, (v) => { G.set.gor = +v; G.apply.quality(); G.saveSettings(); }); bindChips($('c-kare'), () => G.set.kare, (v) => { G.set.kare = +v; G.apply.quality(); G.saveSettings(); });
   bindChips($('c-tiller'), () => G.set.tillerMode, (v) => { G.set.tillerMode = v; G.saveSettings(); });
   bindChips($('st-tiller'), () => G.set.tillerMode, (v) => { G.set.tillerMode = v; G.saveSettings(); });
   // tekne: açılışta ve menüde on tekne (boats.js). Seçilen tekne hemen kurulur; seyirde bulunduğu yerde o tekneyle sürer.
@@ -584,7 +587,7 @@ export function initUI(G) {
         v.set(tgt[0], 3.2, tgt[1]).project(camera);
         let x = v.x, y = v.y; if (v.z > 1) { x = -x; y = -1; }
         x = clamp(x, -0.86, 0.86); y = clamp(y, -0.34, 0.62);
-        mk.style.display = 'block'; mk.style.transform = `translate(${clamp((x * 0.5 + 0.5) * W - 34, 6, W - 76).toFixed(0)}px,${((-y * 0.5 + 0.5) * H - 14).toFixed(0)}px)`;
+        mk.style.display = 'block'; mk.style.transform = `translate(${clamp((x * 0.5 + 0.5) * W - 34, W > H && y < 0.5 ? 172 : 6, W > H ? W - 290 : W - 76).toFixed(0)}px,${((-y * 0.5 + 0.5) * H - 14).toFixed(0)}px)`;
         if (frameN % 12 === 0) setTxt(mkT, (G.markAt ? 'Şamandıra ' : c.idx < G.WORLD.marks.length ? (c.idx + 1) + '. ' : 'Bağlama ') + Math.round(Math.hypot(tgt[0] - s.x, tgt[1] - s.z)) + ' m');
       } else mk.style.display = 'none';
       // bildirim satırı: halat çekilirken o halatın etkisi, yoksa sıradaki bildirim
@@ -611,7 +614,7 @@ export function initUI(G) {
       drawDial(); drawMini(); chart.update(0.1);
       setTxt(navEl, chart.navLine() || (landQ.matches ? 'Harita' : ''));
       // bağlama düğmesi
-      const want = G.aksiyon && !(G.aksiyon.bagla && locked('action')) ? 'ozel' : locked('action') ? '' : s.moored && (s.areaMain > 4 || s.areaJib > 4) ? 'cast' : (G.nearMooring ? 'pick' : '');
+      const want = G.aksiyon && !(G.aksiyon.bagla && locked('action')) && !(G.aksiyon.ad === 'Halatları çöz' && G.gorev && G.gorev.aktif) ? 'ozel' : locked('action') ? '' : s.moored && (s.areaMain > 4 || s.areaJib > 4) ? 'cast' : (G.nearMooring ? 'pick' : '');
       if (want !== actMode) { actMode = want; act.classList.toggle('show', !!want); body.classList.toggle('ak', !!want); act.textContent = want === 'ozel' ? G.aksiyon.ad : want === 'cast' ? 'Baş halatını mola et' : 'Şamandırayı al'; fitLesson(); }
       if (sheets.menu.classList.contains('show') && frameN % 30 === 0) refreshMenu();
     },

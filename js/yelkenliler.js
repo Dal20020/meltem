@@ -1,8 +1,23 @@
 // Öteki yelkenliler: denizde seyreden ve rıhtıma bağlı tekneler. Oyundaki on tekne tasarımının hafifletilmiş ağları (assets/tekneler.json,
 // tools/assets/tekne_lod.py): gövde, güverte, kamara, arma, yelken ve üstünde ekibi. Renk, pürüzlülük ve ortam örtülmesi köşededir.
-import { THREE } from './lib.js';
+import { THREE, U } from './lib.js';
 import { loadJSON, loadPixels } from './assets.js';
 import { patchMaterial } from './boatmodel.js';
+
+// Ekip ağında kim nerede: birbirine değen üçgenler bir kişidir. Köşeye kişinin ekseni (x, z), başının tepesi ve sırası yazılır; kıpırtı gölgelendiricide
+function kisiler(g) {
+  const P = g.attributes.position, I = g.index, n = P.count, U0 = new Int32Array(n).map((_, i) => i), kok = (i) => { while (U0[i] !== i) i = U0[i] = U0[U0[i]]; return i; }, H = new Map();
+  for (let i = 0; i < n; i++) { const k = Math.round(P.getX(i) * 500) + ',' + Math.round(P.getY(i) * 500) + ',' + Math.round(P.getZ(i) * 500), j = H.get(k); if (j === undefined) H.set(k, i); else U0[kok(i)] = kok(j); } for (let i = 0; i < I.count; i += 3) { const a = kok(I.getX(i)); U0[kok(I.getX(i + 1))] = a; U0[kok(I.getX(i + 2))] = a; }
+  const B = new Map(); for (let i = 0; i < n; i++) { const k = kok(i); let b = B.get(k); if (!b) B.set(k, b = { x: 0, z: 0, n: 0, y: -9 }); b.x += P.getX(i); b.z += P.getZ(i); b.n++; b.y = Math.max(b.y, P.getY(i)); } const L = []; for (const b of [...B.values()].sort((p, q) => q.n - p.n)) { b.x /= b.n; b.z /= b.n; let en = null, eu = 1e9; for (const k of L) { const u = Math.hypot(k.x - b.x, k.z - b.z); if (u < eu) { eu = u; en = k; } } if (en && (eu < 0.42 || b.n < 90)) { b.k = en; en.y = Math.max(en.y, b.y); } else { b.k = b; L.push(b); } }
+  const A = new Float32Array(n * 4); for (let i = 0; i < n; i++) { const k = B.get(kok(i)).k; A[i * 4] = k.x; A[i * 4 + 1] = k.z; A[i * 4 + 2] = k.y; A[i * 4 + 3] = L.indexOf(k) * 1.7 + 0.37 * k.z; } g.setAttribute('aKis', new THREE.BufferAttribute(A, 4)); return L.length;
+}
+// duran kişinin kıpırtısı: göğüs ve baş ayrı ayrı döner, ağırlık yer değiştirir, arada el kalkar
+const KIPIR = /* glsl */`
+attribute vec4 aKis; uniform float uTime;
+vec2 kipirAci(vec3 p) { float T = uTime * (0.8 + 0.4 * fract(aKis.w * 2.7)) + aKis.w * 37.0, d = aKis.z - p.y; return vec2((0.20 * sin(T * 0.31) + 0.17 * sin(T * 0.77 + 1.3) + 0.06 * sin(T * 1.9)) * smoothstep(0.85, 0.35, d) + smoothstep(0.31, 0.21, d) * (0.42 * sin(T * 0.53 + 2.1) + 0.18 * sin(T * 1.27)), T); }
+vec3 kipirN(vec3 p, vec3 n) { float a = kipirAci(p).x, c = cos(a), s = sin(a); return vec3(n.x * c + n.z * s, n.y, n.z * c - n.x * s); }
+vec3 kipirP(vec3 p) { vec2 k = kipirAci(p); float c = cos(k.x), s = sin(k.x), T = k.y, d = aKis.z - p.y, g = smoothstep(0.90, 0.40, d); vec2 q = p.xz - aKis.xy; float kol = smoothstep(0.18, 0.25, length(q)) * smoothstep(0.34, 0.60, d) * smoothstep(1.02, 0.86, d) * smoothstep(0.45, 0.95, sin(T * 0.37 + (q.x > 0.0 ? 1.9 : 0.0)));
+  q = vec2(q.x * c + q.y * s, q.y * c - q.x * s); return vec3(aKis.x + q.x + 0.022 * sin(T * 0.43) * g, p.y + kol * (0.10 + 0.035 * sin(T * 4.6)), aKis.y + q.y + 0.020 * sin(T * 0.37 + 0.7) * g); }`;
 
 export const PARCA = ['kaba', 'ince', 'seyir', 'ekip', 'bagli', 'orta'];
 
@@ -16,7 +31,7 @@ export async function loadTekneler() {
       const k = T[ad]; if (!k) continue; const n = k.n, q = new Uint16Array(B.buffer, k.of[0], n * 3), P = new Float32Array(n * 3), g = new THREE.BufferGeometry(); for (let i = 0; i < n; i++) for (let c = 0; c < 3; c++) P[i * 3 + c] = k.mn[c] + q[i * 3 + c] / 65535 * (k.mx[c] - k.mn[c]);
       g.setAttribute('position', new THREE.BufferAttribute(P, 3)); const nn = new Int8Array(n * 4), n3 = new Int8Array(B.buffer, k.of[1], n * 3); for (let i = 0; i < n; i++) { nn[i * 4] = n3[i * 3]; nn[i * 4 + 1] = n3[i * 3 + 1]; nn[i * 4 + 2] = n3[i * 3 + 2]; } g.setAttribute('normal', new THREE.BufferAttribute(nn, 4, true)); g.setAttribute('renk', new THREE.BufferAttribute(new Uint8Array(B.buffer.slice(k.of[2], k.of[2] + n * 4)), 4, true));
       let uv = null; if (k.uv) { uv = new Uint16Array(n * 2); for (let i = 0; i < n; i++) uv.set(k.uv, i * 2); } else uv = new Uint16Array(B.buffer.slice(k.of[4], k.of[4] + n * 4)); g.setAttribute('uv', new THREE.BufferAttribute(uv, 2, true));
-      g.setIndex(new THREE.BufferAttribute(new Uint16Array(B.buffer.slice(k.of[3], k.of[3] + k.u * 6)), 1)); o[ad] = g;
+      g.setIndex(new THREE.BufferAttribute(new Uint16Array(B.buffer.slice(k.of[3], k.of[3] + k.u * 6)), 1)); if (ad === 'ekip') kisiler(g); o[ad] = g;
     }
   }
   const t = new THREE.DataTexture(new Uint8Array(r.d.buffer), r.w, r.h, THREE.RGBAFormat, THREE.UnsignedByteType); t.colorSpace = THREE.SRGBColorSpace; t.minFilter = THREE.LinearMipmapLinearFilter; t.magFilter = THREE.LinearFilter; t.generateMipmaps = true; t.anisotropy = 4; t.needsUpdate = true; t.onUpdate = () => { t.image.data = null; t.onUpdate = null; };
@@ -29,6 +44,7 @@ export function tekneMalzeme(doku, yelken, o) {
   m.customProgramCacheKey = () => 'tekne' + (yelken ? 'y' : '') + k0(); m.onBeforeCompile = (sh, r) => {
     f0(sh, r);
     sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute vec4 renk; varying vec4 vRenk;').replace('#include <begin_vertex>', '#include <begin_vertex>\n  vRenk = vec4(renk.rgb * (renk.rgb * (renk.rgb * 0.305306 + 0.682171) + 0.012523), renk.a);');
+    if (o && o.ekip) { sh.uniforms.uTime = U.uTime; sh.vertexShader = sh.vertexShader.replace('void main() {', KIPIR + '\nvoid main() {').replace('#include <beginnormal_vertex>', '#include <beginnormal_vertex>\n  objectNormal = kipirN(position, objectNormal);').replace('#include <begin_vertex>', '#include <begin_vertex>\n  transformed = kipirP(position);'); }
     sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec4 vRenk;').replace('#include <map_fragment>', '#include <map_fragment>\n  diffuseColor.rgb *= vRenk.rgb;').replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\n  float metalK = step(0.5, vRenk.a); roughnessFactor = clamp((vRenk.a - 0.51 * metalK) / 0.49, 0.05, 1.0);').replace('#include <metalnessmap_fragment>', '#include <metalnessmap_fragment>\n  metalnessFactor = metalK;');
     if (yelken) sh.fragmentShader = sh.fragmentShader.replace('#include <lights_fragment_end>', `#include <lights_fragment_end>
   #if NUM_DIR_LIGHTS > 0
@@ -42,10 +58,10 @@ export function tekneMalzeme(doku, yelken, o) {
 // Her biri ayrı tasarımdır ve oyuncunun teknesiyle aynı olmaz. İnce donanım yalnız yakında, ekip 600 m'ye kadar çizilir.
 export const FILO = ['b76', 'b104', 'b55', 'b137', 'b86', 'b65', 'b116', 'b125', 'b95', 'b152'];
 export function createFilo(T, scene, n) {
-  const mG = tekneMalzeme(T.doku, false), mY = tekneMalzeme(T.doku, true), L = [], grup = new THREE.Group(); scene.add(grup);
-  for (let i = 0; i < n; i++) { const g = new THREE.Group(), o = { g, once: new THREE.Matrix4(), uz: 0, id: null, kaba: new THREE.Mesh(undefined, mG), ince: new THREE.Mesh(undefined, mG), seyir: new THREE.Mesh(undefined, mY), ekip: new THREE.Mesh(undefined, mG) }; g.rotation.order = 'YXZ'; for (const a of ['kaba', 'ince', 'seyir', 'ekip']) { o[a].visible = false; g.add(o[a]); } grup.add(g); L.push(o); }
+  const mG = tekneMalzeme(T.doku, false), mY = tekneMalzeme(T.doku, true), mE = tekneMalzeme(T.doku, false, { ekip: true }), L = [], grup = new THREE.Group(); scene.add(grup);
+  for (let i = 0; i < n; i++) { const g = new THREE.Group(), o = { g, once: new THREE.Matrix4(), uz: 0, id: null, kaba: new THREE.Mesh(undefined, mG), ince: new THREE.Mesh(undefined, mG), seyir: new THREE.Mesh(undefined, mY), ekip: new THREE.Mesh(undefined, mE) }; g.rotation.order = 'YXZ'; for (const a of ['kaba', 'ince', 'seyir', 'ekip']) { o[a].visible = false; g.add(o[a]); } grup.add(g); L.push(o); }
   return {
-    grup, L, M: { filoG: mG, filoY: mY },
+    grup, L, M: { filoG: mG, filoY: mY, filoE: mE },
     sec(i, id) { const o = L[i], G = T.tekne[id]; if (o.id === id || !G) return; o.id = id; for (const a of ['kaba', 'ince', 'seyir', 'ekip']) { o[a].geometry = G[a]; if (!G[a].boundingSphere) G[a].computeBoundingSphere(); if (!G[a].boundingBox) G[a].computeBoundingBox(); } o.kaba.visible = o.seyir.visible = true; },
     // camadan (0…1): sert havada yelken küçülür. b: konum, yön, yatma; yan: +1 yelken sancakta (rüzgâr iskeleden) … -1 yelken iskelede
     yaz(i, b, bas, yan, d, camadan) { const o = L[i], g = o.g; g.position.set(b.x, b.y, b.z); g.rotation.set(bas, -b.psi, -b.heel, 'YXZ'); o.seyir.scale.x = Math.abs(yan) < 0.04 ? 0.04 * (yan < 0 ? -1 : 1) : yan; o.seyir.scale.y = camadan; o.seyir.position.y = 0.18 * o.seyir.geometry.boundingBox.max.y * (1 - camadan); o.ekip.scale.x = yan < 0 ? -1 : 1; o.ince.visible = d < 170; o.ekip.visible = d < 600 && Math.abs(yan) > 0.5; },

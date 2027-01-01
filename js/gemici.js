@@ -1,13 +1,14 @@
 // Ekibin işi: kim, nerede, ne yapıyor. Halatların, balonun ve gönderin durumunu izler; kıpırdayan her halata bir el gönderir.
 // Kişi güvertede ayak basarak yürür (basılan ayak kaymaz), yerine varınca işi yapar: halatı el el üstüne alır, yük binince vincin kolunu takıp
 // çevirir, direkte mandarı asılarak basar, gönderi tutar, başüstünde balon torbasını açar ya da balonu toplar, camadanda yelkeni boyunduruğa indirir.
-// Boşta kalan rüzgârüstünde oturur. Bütün ölçüler gerçek metre, tekne eksenindedir (x sancak, y yukarı, z kıç).
+// Boşta kalan rüzgârüstünde oturur, yanındakiyle konuşur, çevresine bakar (js/yasam.js). Bütün ölçüler gerçek metre, tekne eksenindedir (x sancak, y yukarı, z kıç).
 import { THREE, clamp, lerp, smoothstep, U } from './lib.js';
 import { RIG, deckY } from './boatmodel.js';
 import { PLAN, featureAt } from './guverte.js';
 import { sOfZ, zOfS, halfBeam, sheerY } from './hull.js';
 import { BOY, isteniyor } from './halat.js';
 import { LINE_DEF } from './physics.js';
+import { createYasam } from './yasam.js';
 
 const v = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z), sarA = (a) => Math.atan2(Math.sin(a), Math.cos(a));
 const yum = (x) => { x = clamp(x, 0, 1); return x * x * x * (x * (x * 6 - 15) + 10); };
@@ -50,7 +51,7 @@ export function createGemici(C) {
   const yerel = (x, z, yaw, diz = 0) => ({ x, z, y: gv(x, z), yaw, diz });
 
   function kur(model, n_, yer_) {
-    M = model; [kx, ky, kz] = model.k; n = n_; yer = yer_; const P = PLAN; z0 = zOfS(P.ck[1]) * kz; z1 = zOfS(Math.max(0.01, P.ck[0])) * kz; hwc = featureAt((P.ck[1] + Math.max(0, P.ck[0])) / 2).hw * kx; ic = P.ic * kx; zm = RIG.mastFoot[2] * kz; for (const k in act) delete act[k]; ozel.length = 0; sonS = null;
+    M = model; [kx, ky, kz] = model.k; n = n_; yer = yer_; const P = PLAN; z0 = zOfS(P.ck[1]) * kz; z1 = zOfS(Math.max(0.01, P.ck[0])) * kz; hwc = featureAt((P.ck[1] + Math.max(0, P.ck[0])) / 2).hw * kx; ic = P.ic * kx; zm = RIG.mastFoot[2] * kz; for (const k in act) delete act[k]; ozel.length = 0; sonS = null; yas.kur(n); gezi.i = -1;
     engel = (model.takim.masalar || []).map(([z, l, w]) => [w / 2 + 0.24, z * kz - l / 2 - 0.20, z * kz + l / 2 + 0.16]); if (C.simit() && C.simit().length === 1) { const w = C.simit()[0]; engel.push([0.42, w.z - 0.22, w.z + 0.18]); }
     { const q = model.takim.korukY; koruk = q ? [zOfS(q.on) * kz, zOfS(q.arka) * kz, q.w * kx + 0.10] : null; }
     const vk = Math.pow(kz, 0.55), tepe = (x, z, k) => v(x * kx, (deckY(sOfZ(z), x)) * ky + 0.126 * k, z * kz);
@@ -63,6 +64,7 @@ export function createGemici(C) {
     // yer başkasındaysa ikinci duruş yeri
     { const y2 = (I, T, k) => { I.cek2 = durak(T, { ...k, uzakta: [I.cek.x, I.cek.z, 0.60] }); if (I.kol) I.kol2 = durak(v(I.W.x, I.W.y + 0.06, I.W.z), { ...k, uzakta: [I.cek.x, I.cek.z, 0.60] }); }; for (const sg of [-1, 1]) { y2(ist.vinc[sg], v(ist.vinc[sg].W.x, ist.vinc[sg].W.y + 0.14, ist.vinc[sg].W.z), { uzak: 0.22 }); const A = ist.ana[sg]; y2(A, v(A.W.x, Math.min(A.W.y + 0.10, gv(0, z0 + 0.3) + 1.25), A.W.z), { uzak: 0.24 }); } y2(ist.piyano, v(ist.piyano.W.x, ist.piyano.W.y + 0.14, ist.piyano.W.z), { uzak: 0.20, havuz: true }); }
     ist.direk = {}; for (const sg of [-1, 1]) { const dam = Math.min(0.48, Math.max(0.36, featureAt(0.565).hw * kx - 0.14)), z = zm + 0.04; ist.direk[sg] = yerel(sg * dam, z, Math.atan2(-sg, -(-0.10))); ist.direk[sg].yaw = -sg * 1.45; }
+    ist.gozcu = {}; for (const sg of [-1, 1]) { const dam = Math.min(0.52, Math.max(0.40, featureAt(0.565).hw * kx - 0.10)), z = zm + 0.30; ist.gozcu[sg] = yerel(sg * dam, z, sg * 0.42); ist.gozcu[sg].tut = v(sg * 0.085, ist.gozcu[sg].y + 1.28, zm + 0.06); }
     ist.boyun = {}; for (const sg of [-1, 1]) { const x = sg * Math.min(0.50, Math.max(0.40, featureAt(0.52).hw * kx - 0.16)), z = zm + 0.40; ist.boyun[sg] = yerel(x, z, Math.atan2(-x, -(RIG.goose[2] * kz + 0.10 - z))); }
     { const z = zOfS(0.945) * kz, x = 0.0; ist.bas = yerel(0.16, z + 0.62, Math.atan2(-0.16, 0.62), 1); void x; }
     // vinç kolu: kişi başına bir tane, kullanılmazken torbasındadır (çizilmez)
@@ -192,18 +194,27 @@ export function createGemici(C) {
   // ---- küçük insan hareketleri: boşta ya da nöbette arada bir; biri bir yeri gösterince yanındakiler oraya bakar ----
   const JEST = { gozluk: 1.9, sapka: 1.8, siper: 3.6, ense: 2.3, isaret: 2.9, kol: 2.4 }; const dikkat = { t: 0, p: null, kim: -1 };
   function jest(q, k, m, dt) {
-    const J = q.jest || (q.jest = { ad: '', u: 0, t: 4 + Math.random() * 10, el: 1 }), H = q.H, uygun = m === 'otur' || m === 'nobet' || m === 'hazir'; if (dikkat.t > 0 && dikkat.kim !== q.i && uygun && dikkat.p) bakis(q, dikkat.p, dt * 0.9);
+    const J = q.jest || (q.jest = { ad: '', u: 0, t: 4 + Math.random() * 10, el: 1 }), H = q.H, uygun = m === 'otur' || m === 'nobet' || m === 'hazir' || m === 'gozcu' || m === 'dumen';
     if (!uygun || !k.bas.lengthSq()) { J.ad = ''; J.u = 0; return; }
-    if (!J.ad) { J.t -= dt; if (J.t > 0) return; const L = m === 'otur' ? ['gozluk', 'sapka', 'siper', 'ense', 'isaret', 'kol'] : ['sapka', 'siper', 'isaret']; J.ad = L[(Math.random() * L.length) | 0]; J.u = 0; J.el = q.i % 2 && m !== 'otur' ? 0 : 1; if (J.ad === 'isaret') { J.p = J.p || v(); const y = Math.random() < 0.6 ? nokta('jibMid') || nokta('mainMid') : null; if (y) J.p.copy(y); else J.p.set((Math.random() - 0.5) * 14, 1.2, zm - 14); } }
-    J.u += dt / JEST[J.ad]; if (J.u >= 1) { J.ad = ''; J.canli = null; J.t = 7 + Math.random() * 17; return; } if (J.canli) J.p.copy(J.canli);
+    if (!J.ad) return;
+    J.u += dt / JEST[J.ad]; if (J.u >= 1) { J.ad = ''; J.canli = null; return; } if (J.canli) J.p.copy(J.canli);
     const w = smoothstep(0, 0.24, J.u) * (1 - smoothstep(0.76, 1, J.u)), i = J.el, sg = i ? 1 : -1, f = ge().copy(H.bak).normalize(), r = ge().crossVectors(f, H.bup).normalize(), B = k.bas, T = ge(), A = ge(), E = ge().copy(r).multiplyScalar(-sg), kip = Math.sin(J.u * 34);
     if (J.ad === 'gozluk') { T.copy(B).addScaledVector(H.bup, -0.135).addScaledVector(f, 0.105).addScaledVector(r, sg * (0.055 + 0.004 * kip)); A.copy(H.bup).addScaledVector(r, -sg * 0.55).addScaledVector(f, -0.25); }
     else if (J.ad === 'sapka') { T.copy(B).addScaledVector(H.bup, -0.055 + 0.006 * kip).addScaledVector(f, 0.165).addScaledVector(r, sg * 0.045); A.copy(H.bup).addScaledVector(r, -sg * 0.5).addScaledVector(f, -0.35); }
-    else if (J.ad === 'siper') { T.copy(B).addScaledVector(H.bup, -0.10).addScaledVector(f, 0.150).addScaledVector(r, sg * 0.045); A.copy(r).multiplyScalar(-sg).addScaledVector(H.bup, 0.35).addScaledVector(f, 0.10); E.copy(H.bup).multiplyScalar(-1).addScaledVector(f, 0.3); if (w > 0.4) bakis(q, ge(q.x + f.x * 40, 3, q.z - Math.abs(f.z) * 40), dt * 0.5); }
+    else if (J.ad === 'siper') { T.copy(B).addScaledVector(H.bup, -0.10).addScaledVector(f, 0.150).addScaledVector(r, sg * 0.045); A.copy(r).multiplyScalar(-sg).addScaledVector(H.bup, 0.35).addScaledVector(f, 0.10); E.copy(H.bup).multiplyScalar(-1).addScaledVector(f, 0.3); }
     else if (J.ad === 'ense') { T.copy(B).addScaledVector(H.bup, -0.225 + 0.010 * kip).addScaledVector(f, -0.118).addScaledVector(r, sg * 0.085); A.copy(r).multiplyScalar(-sg).addScaledVector(H.bup, 0.10).addScaledVector(f, -0.12); E.copy(f).addScaledVector(r, -sg * 0.25); }      // avuç enseye dayalı, parmaklar ensenin arkasından öbür yana
-    else if (J.ad === 'isaret') { const O = omuz(H, i), d = ge().copy(J.p).sub(O).normalize(); T.copy(O).addScaledVector(d, 0.60); A.copy(d); if (w > 0.3) { dikkat.t = 0.6; dikkat.p = J.p; dikkat.kim = q.i; bakis(q, J.p, dt * 1.2); } }
+    else if (J.ad === 'isaret') { const O = omuz(H, i), d = ge().copy(J.p).sub(O).normalize(); T.copy(O).addScaledVector(d, 0.60); A.copy(d); if (w > 0.3) { dikkat.t = 0.6; dikkat.p = J.p; dikkat.kim = q.i; } }
     else { T.copy(H.el[1 - i]).addScaledVector(H.elA[1 - i], -0.17 + 0.05 * kip); T.y += 0.045; A.copy(T).sub(omuz(H, i)).normalize(); }
     H.ust[i] *= 1 - w; H.el[i].lerp(T, w); H.elA[i].lerp(A.normalize(), w).normalize(); H.elB[i].lerp(E, w).normalize(); H.dir[i].lerp(ge().copy(r).multiplyScalar(sg * 0.8).addScaledVector(Y, -0.7), w);
+  }
+
+  // uğraşlardan biri jest ise buradan başlatılır; gösterilecek yer: yelken, geçen tekne ya da ufukta bir nokta
+  const jestAc = (q) => (ad, el) => { const J = q.jest || (q.jest = { ad: '', u: 0, t: 9, el: 1 }); J.ad = ad; J.u = 0; J.el = el; J.canli = null; if (ad === 'isaret') { J.p = J.p || v(); const L = (C.cev && C.cev.cevre) || [], r = Math.random(), y = r < 0.35 ? nokta('jibMid') || nokta('mainMid') : null; if (y) J.p.copy(y); else if (L.length && r < 0.8) { const c = L[(Math.random() * L.length) | 0]; J.canli = c.p; J.p.copy(c.p); } else J.p.set((Math.random() - 0.5) * 22, 1.0, q.z - 16); } };
+  // ayakta bekleyen: eller iki yanda serbest; gözcünün bir eli direkte
+  function ayakta(q, k, m) {
+    const H = q.H, f = ileri(q.yaw), r = sagi(q.yaw), t = saat + q.sal, ag = Math.sin(t * 0.23) * 0.6 + Math.sin(t * 0.097 + 2) * 0.4, T = ge(q.x, q.y + 1.04, q.z).addScaledVector(f, 0.30); govde(q, k, T, { onde: 0.27, yanl: 0.045 * ag, don: 0.05 * ag });      // ağırlık bir bacaktan öbürüne geçer
+    [0, 1].forEach((e) => { const s = e ? 1 : -1; elKoy(H, e, ge().copy(H.p).addScaledVector(r, s * 0.245).addScaledVector(f, 0.065).addScaledVector(Y, -0.015), ge().copy(Y).multiplyScalar(-1).addScaledVector(f, 0.28), ge().copy(f).addScaledVector(r, -s * 0.35)); H.dir[e].copy(f).multiplyScalar(-1).addScaledVector(r, s * 0.45).addScaledVector(Y, -0.2); });
+    q.tk = -1; if (m === 'gozcu' && q.ist && q.ist.tut) { const W = q.ist.tut, e = r.dot(ge().copy(W).sub(H.p)) > 0 ? 1 : 0; q.tk = e; elKoy(H, e, ge().copy(W), ge().copy(W).sub(omuz(H, e)).normalize(), Y); H.dir[e].copy(Y).multiplyScalar(-0.8).addScaledVector(r, e ? 0.5 : -0.5); }
   }
 
   // ---- oturuş: rüzgârüstünde, sırtı kolçakta, ayakları karşı oturağın dibinde ----
@@ -211,8 +222,7 @@ export function createGemici(C) {
     if (q.ist.dam) return damOtur(q, k, dt); const H = q.H, z = q.ist.oz, sg = q.ist.yan, P = PLAN, s0 = clamp(sOfZ(z / kz), 0.02, 0.98), F = featureAt(s0), b = halfBeam(s0), acik = !P.ic, xo = acik ? Math.min(b * kx - 0.20, F.hw * kx + 0.16) : Math.max(ic + 0.13, F.hw * kx - 0.21), yo = gv(xo, z), xa = acik ? 0.36 : Math.max(0.10, ic - 0.13), t = saat + q.sal, g1 = gur(t, q.i), g2 = gur(t * 0.8 + 31, q.i + 2);
     H.p.set(sg * xo, yo + 0.105, z); H.up.copy(Y).lerp(up, 0.62).addScaledVector(ge(sg, 0, 0), 0.16).normalize(); H.on.set(-sg, 0, -0.42).normalize(); H.gup.copy(Y).lerp(up, 0.80).addScaledVector(ge(-sg * 0.10, 0, 0), 1).normalize(); H.bup.copy(up).lerp(Y, 0.3).normalize(); H.gon.copy(H.on).add(ge(0.10 * g1, 0, -0.25)).normalize();
     [-1, 1].forEach((yn, i) => { const c = ge().crossVectors(Y, H.on).multiplyScalar(-yn), za = z + c.z * 0.15 - 0.02, x = sg * xa + c.x * 0.05; H.ay[i].set(x, gv(x, za) + k.L.bilek, za); H.ayOn[i].copy(H.on).addScaledVector(c, 0.15); H.ayU[i].copy(Y); H.diz[i].copy(H.on).multiplyScalar(0.8).add(ge(0, 0.75, 0)).addScaledVector(c, 0.18); const p = ge().copy(H.p).addScaledVector(H.on, 0.33 + 0.02 * g1).addScaledVector(c, 0.13); p.y += 0.135; H.ust[i] = 1; elKoy(H, i, p, ge().copy(H.on).add(ge(0, -0.35, 0)), ge().copy(c).negate()); H.dir[i].copy(c).multiplyScalar(0.8).add(ge(0, -0.6, 0)).addScaledVector(H.on, -0.4); });
-    // göz: çoğunlukla yelkende ve ileride, ara sıra denizde
-    const w = Math.sin(t * 0.21 + q.i * 2.1); const hd = w > 0.35 ? nokta('jibClew') : w < -0.6 ? ge(-sg * 4, 1.5, z - 5) : ge(-sg * (1.2 + g2), 2.2 + 0.8 * g1, z - 7); if (hd) { if (w > 0.35) hd.y += 1.6; bakis(q, hd, dt * 0.6); } void s;
+    void s; void g2; void dt;
   }
   function damOtur(q, k, dt) {
     const H = q.H, I = q.ist, f = ileri(I.yaw), r = sagi(I.yaw), t = saat + q.sal, g1 = gur(t, q.i), g2 = gur(t * 0.8 + 31, q.i + 2), h = clamp(I.oy - I.y, 0.12, 0.7); H.p.set(I.ox, I.oy + 0.105, I.oz); H.up.copy(Y).lerp(up, 0.6).addScaledVector(f, -0.10).normalize(); H.on.copy(f); H.gup.copy(Y).lerp(up, 0.85).addScaledVector(f, 0.20 + 0.03 * g1).normalize(); H.gon.copy(f).addScaledVector(r, 0.08 * g2); H.bup.copy(up).lerp(Y, 0.3).normalize();
@@ -220,7 +230,7 @@ export function createGemici(C) {
       const p = ge().copy(H.p).addScaledVector(f, 0.33).addScaledVector(r, s * 0.13); p.y += 0.135; H.ust[i] = 1; elKoy(H, i, p, ge().copy(f).add(ge(0, -0.35, 0)), ge().copy(r).multiplyScalar(-s)); });
     // rüzgâr yanındaki el tutamakta
     const tk = f.z * r.x > 0 ? 0 : 1, p = ge(I.ox - I.yan * 0.10, I.oy + 0.06, I.oz + 0.30); H.ust[tk] = 0; elKoy(H, tk, p, ge(0, -0.85, 0.5), ge(-I.yan, 0, 0).multiplyScalar(-1)); H.dir[tk].set(I.yan * 0.3, 0.1, 1);
-    const w = Math.sin(t * 0.19 + q.i * 1.7), hd = w > 0.3 ? nokta('jibClew') : ge(I.yan * (0.6 + g2), 2 + 0.8 * g1, I.oz - 8); if (hd) { if (w > 0.3) hd.y += 2.2; bakis(q, hd, dt * 0.6); }
+    q.tk = tk; void dt;
   }
   const gur = (t, s) => Math.sin(t * 0.31 + s * 7.1) * 0.6 + Math.sin(t * 0.83 + s * 3.7) * 0.3 + Math.sin(t * 1.9 + s) * 0.1;
   // havuzlukta yer kalmazsa kamara üstünün kenarına oturulur: ayaklar yan güvertede, yüz dışarı ve başa dönük
@@ -231,7 +241,7 @@ export function createGemici(C) {
   const INCE = { vang: 0.09, balanc: 0.09, cunningham: 0.12, outhaul: 0.12, backstay: 0.10, traveler: 0.07, flokAraba: 0.10, mainP: 0.03, mainS: 0.03 };
   const IZ = Object.keys(BOY);
   function izle(s, dt) {
-    if (!sonS) sonS = {}; for (const k of IZ) { const L = s.L[k], a = act[k] || (act[k] = { r: 0, t: 99, y: 0, top: 0, sira: 0, kos: 0 }); if (sonS[k] === undefined || dt <= 0) { sonS[k] = L; continue; } const r = (L - sonS[k]) / dt; sonS[k] = L; if (Math.abs(r) > 6) continue;      // ayar sıfırlaması, el işi değil
+    if (!sonS) sonS = {}; for (const k of IZ) { const L = s.L[k], a = act[k] || (act[k] = { r: 0, t: 99, y: 0, top: 0, sira: 0, kos: 0 }); if (sonS[k] === undefined || dt <= 0) { sonS[k] = L; continue; } const r = (L - sonS[k]) / dt; sonS[k] = L; if (Math.abs(r) > 6 || (s.devir && (k === 'mainP' || k === 'mainS'))) continue;      // ayar sıfırlaması ya da yükün tramolada öbür ıskotaya geçişi: el işi değil
       a.kos = !isteniyor(s, k) ? 0 : s.kos[k] ? 4.2 : s.emir[k] ? 1.5 : s.tutulan[k] ? 1.2 : 0; a.sira = s.emir[k] ? s.emir[k].sira : 1e9;      // öncelik: koyverilecek halat, oyuncunun emri, süren komut, ekibin kendi ince ayarı
       a.r += (r - a.r) * Math.min(1, dt * 9); a.top = a.top * Math.exp(-dt / 2.2) + Math.abs(r) * dt; if (Math.abs(r) > 0.012 && (a.t < 1.5 || a.top > (INCE[k] || 0.022))) { a.t = 0; a.y = Math.sign(a.r) || Math.sign(r); } else a.t += dt;      // ekibin sürekli ince ayarı için kimse yerinden kalkmaz
       // emir ya da istek: halat daha kıpırdamadan biri başına gider; hazır ol: derste sıradaki halatın başında beklenir
@@ -274,8 +284,11 @@ export function createGemici(C) {
     const L = isListesi(s, ruz), bos = []; for (let i = 1; i < n; i++) bos.push(Q[i]); const R = ROL[Math.min(4, Math.max(2, n))];
     for (const is of L) { let en = null, ec = 9; for (const q of bos) { const r = R[q.i - 1].indexOf(is.rol); let c = r < 0 ? 5 : r; if (q.gorev && q.gorev.id === is.id) c -= 1.6; const H = is.I.cek || is.I; c += 0.16 * Math.hypot(q.x - H.x, q.z - H.z); if (c < ec) { ec = c; en = q; } } if (!en) break; if (is.on < 3.4 && (!en.gorev || en.gorev.id !== is.id)) continue; bos.splice(bos.indexOf(en), 1); ver(en, is, ruz); }
     // boştakiler oturur; hafif havada dengeyi tutmak için ikiye bölünür
-    const cr = clamp(s.crew || 0, -1, 1); for (const q of bos) { const h = clamp(cr * 1.7 + (q.i % 2 ? 0.75 : -0.75) * (1 - Math.min(1, Math.abs(cr) * 1.6)), -1, 1); if (Math.abs(h) > 0.25) q.yan = Math.sign(h); q.bekle = q.gorev ? 0 : (q.bekle || 0) + dt; ver(q, null, ruz); }
+    const cr = clamp(s.crew || 0, -1, 1); for (const q of bos) { const h = clamp(cr * 1.7 + (q.i % 2 ? 0.75 : -0.75) * (1 - Math.min(1, Math.abs(cr) * 1.6)), -1, 1); if (Math.abs(h) > 0.25) q.yan = Math.sign(h); q.bekle = q.gorev ? 0 : (q.bekle || 0) + dt; ver(q, gezi.i === q.i ? { id: 'gez', rol: '', on: 0.5, I: ist.gozcu[ruz], yap: 'gozcu', key: null } : null, ruz); }
+    // arada biri kalkıp direğin dibine gider, çevreye bakar, döner; iş çıkarsa bırakır
+    { const rahat = n > 2 && !L.length && C.cev && !C.cev.ders && C.sallanti < 0.30 && Math.abs(s.phi) < 0.30 && !ozel.length; if (gezi.i < 0) { if (rahat) gezi.t -= dt; if (gezi.t <= 0) { const A = bos.filter((q) => q.vardi && q.ist && q.ist.otur && !(yas.KN.ak && yas.KN.kim.includes(q.i))); if (A.length) { gezi.i = A[(Math.random() * A.length) | 0].i; gezi.sn = 13 + Math.random() * 24; } else gezi.t = 4; } } else { if (Q[gezi.i] && Q[gezi.i].vardi) gezi.sn -= dt; if (gezi.sn <= 0 || !rahat) { gezi.i = -1; gezi.t = 45 + Math.random() * 90; } } }
   }
+  const gezi = { i: -1, t: 25 + Math.random() * 40, sn: 0 };
   function ver(q, is, ruz) {
     const once = q.gorev; q.gorev = is; let H;
     if (!is) { H = q.ist && q.ist.otur && q.ist.yan === q.yan && q.ist.i === q.i ? q.ist : Object.assign(oturYer(q.i, q.yan), { i: q.i }); }
@@ -298,8 +311,12 @@ export function createGemici(C) {
     }
   }
 
+  const yas = createYasam({ K, S, up, ge, grup: C.grup, Y, GOV, bakis, omuz, elKoy, nokta, gv, ileri, sagi, sarA, C, dikkat }), YASAR = { otur: 1, nobet: 1, hazir: 1, gozcu: 1 }; let Q0 = null;
   // ---- her kare ----
   const api = {
+    yas,
+    // dümenci: dümen başındaki duruşu murettebat.js kurar; bakışı, konuşması ve boşta kalan elinin işi burada eklenir. mek: dümeni tutan el (2: iki eli de dolu)
+    dumen(o, k, dt, yaw, yan, mek, gizli) { if (!Q0) Q0 = { i: 0, H: o, yaw, x: 0, z: 0, bakT: v(0, 1.6, -3), mod: 'dumen', ist: { yan }, sal: 0, jest: { ad: '', u: 0, t: 9, el: 1 } }; yas.dum.ak = !gizli; if (gizli) { yas.birak(0); Q0.jest.ad = ''; return; } Q0.H = o; Q0.yaw = yaw; Q0.x = o.p.x; Q0.z = o.p.z; Q0.ist.yan = yan; yas.uygula(Q0, k, 'dumen', dt, jestAc(Q0), mek, !!Q0.jest.ad); yas.egBas(o); jest(Q0, k, 'dumen', dt); },
     // denizde görülen bir şey (yunus): boştaki biri eliyle gösterir, ötekiler oraya bakar. p: tekne ekseninde, her kare yenilenen nokta
     goster(p, sn = 3) { const L = Q.filter((q) => q.jest && !q.jest.ad && !q.gorev && Math.abs(sarA(Math.atan2(p.x - q.x, -(p.z - q.z)) - q.yaw)) < 2.1), q = L[(Math.random() * L.length) | 0]; dikkat.t = Math.max(dikkat.t, sn); dikkat.p = p; dikkat.kim = -1; if (q) { const J = q.jest; J.ad = 'isaret'; J.u = 0; J.canli = p; J.p = (J.p || v()).copy(p); J.el = p.x > q.x ? 1 : 0; dikkat.kim = q.i; } },
     adimlar, get isler() { return Q.map((q) => q.gorev ? q.gorev.id : 'otur'); }, get Q() { return Q; }, ist,
@@ -315,8 +332,8 @@ export function createGemici(C) {
     anaIs() { if (!act.mainP) return null; const kP = sure('mainP'), kS = sure('mainS'), k = kP < kS - 0.05 ? 'mainP' : kS < kP - 0.05 ? 'mainS' : sonR < 0 ? 'mainP' : 'mainS'; return { t: Math.min(kP, kS), hiz: metre(k), W: ist.ana[k === 'mainP' ? -1 : 1].W, key: k }; },
     // mürettebat menüsü: kim ne yapıyor
     durum() {
-      const R = ROL_AD[Math.min(4, Math.max(2, n))], D = [{ rol: 'Dümenci', is: '' }]; for (let i = 1; i < n; i++) { const q = Q[i], g = q.gorev, h = g && HALAT[g.key]; let is = 'rüzgârüstünde oturuyor, ağırlığıyla tekneyi dengeliyor';
-        if (g) is = !q.vardi ? 'işinin başına gidiyor' : g.id === 'topla' ? 'balonu torbaya topluyor' : g.yap === 'torba' ? 'balon torbasını hazırlıyor' : g.yap === 'gonder' ? 'gönderi tutuyor' : g.yap === 'koc' ? 'başüstünde, demirin ve baş halatının başında' : g.id === 'kicHalat' ? 'kıçta, halatı rıhtıma verecek' : g.yap === 'hazir' ? 'yerinde, komut bekliyor' : g.yap === 'boyun' ? (g.key === 'halyard' ? 'direkte yelkeni indiriyor' : 'direkte camadan yakasını takıyor') : g.yap === 'mandar' ? `direkte ${h} basıyor` : sure(g.key) > 0.6 ? `${h} tutuyor, yelkeni izliyor` : metre(g.key) < 0 ? `${h} boşluyor` : q.mod === 'kol' ? `${h} vinç koluyla kasıyor` : `${h} elle alıyor`; else if (!q.vardi) is = 'yerine dönüyor';
+      const R = ROL_AD[Math.min(4, Math.max(2, n))], D = [{ rol: 'Dümenci', is: '' }]; for (let i = 1; i < n; i++) { const q = Q[i], g = q.gorev, h = g && HALAT[g.key]; let is = yas.neYapiyor(i) || 'rüzgârüstünde oturuyor, ağırlığıyla tekneyi dengeliyor';
+        if (g) is = !q.vardi ? 'işinin başına gidiyor' : g.id === 'topla' ? 'balonu torbaya topluyor' : g.yap === 'torba' ? 'balon torbasını hazırlıyor' : g.yap === 'gonder' ? 'gönderi tutuyor' : g.yap === 'koc' ? 'başüstünde, demirin ve baş halatının başında' : g.id === 'kicHalat' ? 'kıçta, halatı rıhtıma verecek' : g.yap === 'gozcu' ? 'direğin dibinde, çevreyi gözlüyor' : g.yap === 'hazir' ? 'yerinde, komut bekliyor' : g.yap === 'boyun' ? (g.key === 'halyard' ? 'direkte yelkeni indiriyor' : 'direkte camadan yakasını takıyor') : g.yap === 'mandar' ? `direkte ${h} basıyor` : sure(g.key) > 0.6 ? `${h} tutuyor, yelkeni izliyor` : metre(g.key) < 0 ? `${h} boşluyor` : q.mod === 'kol' ? `${h} vinç koluyla kasıyor` : `${h} elle alıyor`; else if (!q.vardi) is = 'yerine dönüyor';
         D.push({ rol: R[i - 1], is }); } return D;
     },
     // halatın başında biri var mı (varmış, yerleşmiş); kimde: o halata giden ya da başında duran kişinin görevi ('' ise herkesin eli dolu)
@@ -329,7 +346,7 @@ export function createGemici(C) {
       const cr = clamp(s.crew || 0, -1, 1);
       // rüzgârüstü yan: biri direk dibinde ya da ıskotanın başında çalışırken yan değişmez, yoksa durmadan karşıya geçer; öbür türlü yeni yan iki saniye sürmeli
       { const yeni = Math.abs(cr) > 0.25 ? Math.sign(cr) : Math.abs(s.boom) > 0.1 ? -Math.sign(s.boom) : sonR; if (yeni === sonR || Q.some((q) => q && q.i && q.gorev && (q.gorev.id === 'direk' || q.gorev.id === 'boyun'))) sonRT = 0; else if ((sonRT += dt) > 1.6 || dt <= 0) { sonR = yeni; sonRT = 0; } }
-      dagit(s, sonR, dt); for (const k of kollar) k.g.visible = false;
+      yas.kare(dt, t, Q, n, C.cev, s.stuck === true); dagit(s, sonR, dt); for (const k of kollar) k.g.visible = false;
       for (let i = 1; i < n; i++) {
         const q = Q[i], k = K[i], H = q.H, D = S[i]; if (!q.kur) { q.x = q.ist.x; q.z = q.ist.z; q.y = q.ist.y; q.yaw = q.ist.yaw; q.yol = []; q.vardi = true; }
         // yürü
@@ -363,10 +380,11 @@ export function createGemici(C) {
         else if (m === 'gonder') { gonderTut(q, k, dt); bakis(q, nokta('gonB') || ge(0, 2, zm - 3), dt); }
         else if (m === 'torba' || m === 'topla') { torba(q, k, is.I.W, m === 'topla', dt); bakis(q, m === 'topla' ? nokta('balMid') || is.I.W : is.I.W, dt); }
         else if (m === 'koc') { kocboynuzu(q, k, dt); bakis(q, nokta('bowCleat') || ge(0, 1, -5), dt); }
-        else { const T = ge(q.x, q.y + 1.05, q.z).addScaledVector(ileri(q.yaw), 0.40); govde(q, k, T, {}); const r = sagi(q.yaw); [0, 1].forEach((e) => elKoy(H, e, ge().copy(T).addScaledVector(r, e ? 0.12 : -0.12), ileri(q.yaw), Y)); bakis(q, ge(0, 6, zm), dt); }
+        else ayakta(q, k, m);
         // otururken önce öne eğilip kendini bırakır, sonra yaslanır; ayaktakinin nefesi, dizlerde dalgayı karşılayan yaylanma
         if (m === 'otur' && q.modS < 1.1) { const e = Math.sin(Math.PI * clamp(q.modS / 1.1, 0, 1)); H.gup.addScaledVector(H.on, 0.62 * e).normalize(); H.bup.copy(H.gup).lerp(up, 0.6).normalize(); }
         { const nf = Math.sin(saat * 1.45 + q.sal), ivme = clamp((s.dpitch || 0) * (q.z - 0.5) * 0.35 + (s.dphi || 0) * q.x * 0.35, -0.10, 0.10); q.yay = lerp(q.yay || 0, ivme, Math.min(1, dt * 6)); H.gup.addScaledVector(H.gon, 0.006 * nf).normalize(); if (m !== 'otur') H.p.y -= Math.abs(q.yay) * 0.45 + 0.004 * (1 + nf); }
+        if (YASAR[m]) yas.uygula(q, k, m, dt, jestAc(q), m === 'otur' ? (q.ist.dam && (C.sallanti > 0.12 || Math.abs(s.phi) > 0.16) ? q.tk : -1) : m === 'gozcu' ? q.tk : m === 'nobet' ? (yk > 0.45 ? 2 : q.i % 2) : -1, !!(q.jest && q.jest.ad)); else yas.sifirla(i); yas.egBas(H);
         jest(q, k, m, dt);
         // bumba geçerken eğil
         { const B = s.boom, zz = q.z - RIG.goose[2] * kz, xb = Math.sin(B) * zz, yb = RIG.goose[1] * ky - 0.12, by = q.y + 1.76, yak = zz > 0.2 && zz < RIG.boomLen * kz * Math.cos(B) + 0.3 ? 1 - smoothstep(0.35, 0.95, Math.abs(xb - q.x)) : 0, e = q.ist && q.ist.otur && q.vardi ? 0 : yak * smoothstep(-0.10, 0.12, by - yb); q.egil += clamp(e - q.egil, -dt * 2, dt * 4); if (q.egil > 0.01) { const d = Math.min(0.42, Math.max(0, by - yb + 0.12)) * q.egil; H.p.y -= d * 0.34; H.gup.addScaledVector(ileri(q.yaw), 0.95 * q.egil).normalize(); H.bup.copy(H.gup).lerp(up, 0.7).normalize(); } }
@@ -374,7 +392,7 @@ export function createGemici(C) {
         // duruş değişince fark yumuşakça erir: el ve gövde sıçramaz
         const A = liste(H), B = liste(D); if (!q.off) q.off = A.map(() => v()); if (q.gec) { q.gec = false; if (q.kur) { A.forEach((a, j) => q.off[j].copy(B[j]).sub(a)); q.offT = 0; q.offS = m === 'otur' ? 0.95 : q.eskiOtur ? 0.22 : m === 'yuru' ? 0.42 : 0.50; } q.eskiOtur = m === 'otur'; }
         q.offT += dt; const w = 1 - yum(q.offT / q.offS); A.forEach((a, j) => { B[j].copy(a); if (w > 0.0005) B[j].addScaledVector(q.off[j], w); }); for (let e = 0; e < 2; e++) D.ust[e] = q.kur ? D.ust[e] + clamp(H.ust[e] - D.ust[e], -dt * 2.6, dt * 2.6) : H.ust[e];
-        ayaklar(q, q.kur ? dt : 0, yuru); q.kur = true; k.poz(D);
+        ayaklar(q, q.kur ? dt : 0, yuru); q.kur = true; k.poz(D); yas.esyaCiz(i, D, k);
       }
       // ağırlık merkezi: herkes yerinde otururken yan pay s.crew ile aynıdır; biri rüzgâraltı vincine ya da başüstüne gidince tekne ona yatar
       { let X = cr, Zf = 0; for (let i = 1; i < n; i++) { const q = Q[i], p = S[i].p, o = oturYer(i, 1), x0 = o.dam ? o.ox : PLAN.ic ? Math.max(ic + 0.13, featureAt(clamp(sOfZ(o.oz / kz), 0.02, 0.98)).hw * kx - 0.21) : hwc + 0.12, w = q.gorev || !q.vardi ? 1 : 0; q.ag = lerp(q.ag === undefined ? w : q.ag, w, Math.min(1, dt * 2.5)); X += lerp(cr, clamp(p.x / Math.max(0.3, x0), -1.3, 1.3), q.ag); Zf += (p.z - o.oz) * q.ag; } s.ekipM = X / n; s.ekipP = 80 * 9.81 * Zf; s.ekipYas = 0; }

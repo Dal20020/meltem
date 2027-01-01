@@ -43,6 +43,12 @@ export function arrayTexture(a, n, { srgb = false, alpha = null, aniso = 8 } = {
   return t;
 }
 
+// Cephe katmanları: dört duvar dokusu (a), dört dükkân içi, tabelalar ve saksılar (b; yedinci bloğu saksıların örtüsüdür) tek dizide
+export function yapiDizi(a, b) {
+  const w = a.w, K = w * w * 4, d = new Uint8Array(K * 10); d.set(new Uint8Array(a.d.buffer, a.d.byteOffset, K * 4), 0); d.set(new Uint8Array(b.d.buffer, b.d.byteOffset, K * 6), K * 4);
+  for (let i = 0, n = w * w; i < n; i++) d[K * 9 + i * 4 + 3] = b.d[K * 6 + i * 4]; return { w, h: w * 10, d };
+}
+
 // Ağaç atlası: üç RGB görüntü → iki RGBA doku (A: sağ, sol, üst ışık, örtü; B: alt, arka, ön ışık, gövde). Kutucuklar 16'nın katlarına
 // hizalıdır; beş küçültme düzeyi burada hesaplanır ki komşu ağaçlar birbirine karışmasın.
 export function atlasTextures(pa, pb, pc) {

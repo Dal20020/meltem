@@ -4,7 +4,7 @@
 // Örnek verisi: iPos (taban merkezi), iSize (en, yükseklik, derinlik, çatı/başlık yüksekliği; silindirde eksi: kubbe),
 // iCol (duvar rengi, yön açısı), iRoof (çatı rengi, tohum; +100: moloz taş duvarlı),
 // iFlag: tam kısmı yüzey türü (0 ev, 1 apartman, 2 düz, 3 kesme taş, 4 mermer sütun, 5 cam, 6 balkon, 7 moloz taş duvar),
-// ilk ondalığı kat sayısı, ikincisi işaretler (1: zemini dükkân, 2: ön yüzü balkonlu).
+// ilk ondalığı kat sayısı, ikincisi işaretler (1: zemini dükkân, 2: ön yüzü balkonlu, 4: çatı katı, altında dükkân yok).
 // Pencere, kapı, balkon ve dükkânlar duvar düzleminin içine doğru gerçek derinliktedir: bakış ışını açıklığın içinde yürütülür (söve, lento
 // altı, cam, perde ayrı ayrı bulunur), güneş de aynı biçimde izlenir; saçağın, panjurun ve üst balkonun gölgesi duvara düşer.
 import { THREE, pick } from './lib.js';
@@ -125,9 +125,27 @@ ${OCC_SHADOW}
 vec2 gQx, gQy; vec3 gNt;                                              // doku türevleri (dallardan önce alınır), son okunan normal
 vec3 doku(vec2 q, float S, float kat) { vec3 u = vec3(q / S, kat); gNt = textureGrad(uYapN, u, gQx / S, gQy / S).rgb; gNt.xy = gNt.xy * 2.0 - 1.0; return textureGrad(uYapA, u, gQx / S, gQy / S).rgb; }
 float gur(vec2 u, float lod, int k) { return textureLod(uNoiseTex, u, lod)[k]; }
+vec4 katman(vec2 u, vec2 S, float k) { return textureGrad(uYapA, vec3(u, k), gQx / S, gQy / S); }
+// dükkânın içi: camın 1,5 m ardında duran basılmış görüntü; bakış kaydıkça içerisi de kayar. k: 4 fırın, 5 market, 6 kahve, 7 denizci
+vec3 dukIc(vec2 p, vec2 vd, float k, float ay) { vec2 P = p - vd * 1.5; return katman(clamp(vec2(P.x * ay / 3.84 + 0.5, (2.75 - P.y) / 3.0), 0.015, 0.985), vec2(3.84, 3.0), k).rgb; }
+// saksılar (9. katman, örtülü): q sprite'ın alt ortasına göre yer (b ile ölçeklenmiş), c: hangisi (0,0 sardunya; .5,0 fesleğen tenekeleri; 0,.5 tek saksı; .5,.5 begonvil)
+vec4 saksi(vec2 q, vec2 c, float b) { q /= b; if (abs(q.x) > 0.49 || q.y < 0.01 || q.y > 0.99) return vec4(0.0); return katman(c + vec2(q.x + 0.5, 1.0 - q.y) * 0.5, vec2(2.0 * b), 9.0); }
+// tabela: 8 sıra; x: -1..1, y: 0..1 (alttan)
+vec3 tabela(vec2 q, float sira, vec2 S) { return katman(vec2(q.x * 0.5 + 0.5, (sira + 1.0 - clamp(q.y, 0.03, 0.97)) * 0.125), vec2(S.x, S.y * 8.0), 8.0).rgb; }
+// vitrin: doğrama, kapı kanadı, etek tahtası, cam ve içerisi. P: doğrama düzlemindeki nokta. .a: cam payı
+vec4 vitrin(vec2 P, vec2 vd, float hw, float y0, float y1, float k, float ay, vec3 renk, vec3 icI, out float oy) {
+  float X = P.x * ay, kx = hw - 0.98, orta = hw > 1.35 ? abs(X - (kx - hw) * 0.5) : 9.0, et = X < kx ? y0 + 0.46 : y0 + 0.30, tr = y1 - 0.42, c = min(min(min(hw - abs(P.x), abs(X - kx)), min(orta, y1 - P.y)), P.y > et - 0.2 ? min(abs(P.y - et), X > kx || hw > 1.0 ? abs(P.y - tr) : 9.0) : 9.0);
+  oy = 1.0; if (P.y < et) { float e = min(min(hw - abs(P.x), abs(X - kx)), min(et - P.y, P.y - y0)); oy = smoothstep(0.05, 0.075, e) * (1.0 - smoothstep(0.085, 0.11, e)); return vec4(renk * (0.92 - 0.35 * oy), 0.0); }
+  if (X > kx && abs(X - kx - 0.12) < 0.022 && abs(P.y - 1.08) < 0.14) return vec4(0.30, 0.27, 0.20, 0.0);      // kapı kolu
+  if (c < 0.045) { oy = smoothstep(0.0, 0.03, c); return vec4(renk * (0.80 + 0.35 * oy), 0.0); }
+  return vec4(dukIc(P, vd, k, ay) * icI * (0.62 + 0.38 * smoothstep(0.04, 0.22, c)), 1.0);
+}
+vec3 dogRenk(float a) { return a < 0.22 ? vec3(0.045, 0.11, 0.085) : a < 0.44 ? vec3(0.05, 0.12, 0.24) : a < 0.66 ? vec3(0.17, 0.095, 0.045) : a < 0.82 ? vec3(0.60, 0.59, 0.55) : vec3(0.075, 0.08, 0.085); }
+vec3 tenteRenk(float a) { return a < 0.24 ? vec3(0.09, 0.19, 0.36) : a < 0.44 ? vec3(0.38, 0.075, 0.05) : a < 0.64 ? vec3(0.075, 0.21, 0.12) : a < 0.82 ? vec3(0.62, 0.54, 0.38) : vec3(0.46, 0.20, 0.07); }
 
 void main() {
   vec3 n = normalize(cross(dFdx(vW), dFdy(vW))), Vv = cameraPosition - vW; if (dot(n, Vv) < 0.0) n = -n;
+  if (vPart > 2.5 && vPart < 3.5 && vOlcu.w < 0.0) { vec3 k = vec3(vL.x / (vOlcu.x * vOlcu.x * 0.27), max(vL.y - vTop, 0.0) / (vOlcu.w * vOlcu.w), vL.z / (vOlcu.y * vOlcu.y * 0.27)), d = normalize(vec3(k.x * vYon.x + k.z * vYon.y, k.y, -k.x * vYon.y + k.z * vYon.x)); if (dot(d, Vv) > 0.0) n = d; }      // kubbe: pürüzsüz
   float dist = length(Vv), c = vYon.x, s = vYon.y; vec3 V = Vv / dist, up = vec3(0.0, 1.0, 0.0), nl = vec3(n.x * c - n.z * s, n.y, n.x * s + n.z * c);
   bool cati = vPart > 0.5 && vPart < 1.5 && nl.y > 0.22, yatay = abs(nl.y) > 0.7 && !cati, yan = abs(nl.x) > abs(nl.z);
   vec3 T = yan ? vec3(s, 0.0, c) : vec3(c, 0.0, -s), B = up; float hz = yan ? vL.z : vL.x, W = yan ? vOlcu.y : vOlcu.x; vec2 q = vec2(hz, vL.y);
@@ -156,7 +174,7 @@ void main() {
       float yk = (yan ? 17.0 : 0.0) + (yan ? step(0.0, nl.x) : step(0.0, nl.z)) * 31.0;
       vec3 K = uKeyDir; float vn = max(dot(V, n), 0.07), ln = dot(K, n); vec2 vd = vec2(dot(V, T), V.y) / vn, ld = vec2(dot(K, T), K.y) / max(ln, 0.05);
       vec3 t; float kN = 0.9;
-      if (vTas > 0.5 || kaide) { t = doku(qt + sd * 3.1, 3.6, 1.0) / 0.36; if (kaide) alb = mix(vec3(0.40, 0.37, 0.32), vWall, vTas); } else { t = doku(qt + sd * 2.3, 3.4, 2.0) / 0.6; t *= textureGrad(uYapA, vec3(qt / 11.0 + sd * 0.7, 2.0), gQx / 11.0, gQy / 11.0).rgb / 0.6; t = mix(vec3(1.03), t, 0.22 + 0.60 * age); kN = 0.45; }
+      if (vTas > 0.5 || kaide) { t = doku(qt + sd * 3.1, 3.6, 1.0) / 0.36; if (kaide) alb = mix(vec3(0.40, 0.37, 0.32), vWall, vTas); } else { t = doku(qt + sd * 2.3, 3.4, 2.0) / 0.6; t *= textureGrad(uYapA, vec3(qt / 11.0 + sd * 0.7, 2.0), gQx / 11.0, gQy / 11.0).rgb / 0.6; t = mix(vec3(1.03), t, (ev ? 0.24 : 0.16) + 0.60 * age); kN = ev ? 0.30 : 0.10; }
       vec3 nt = gNt; alb *= t; ao = mix(1.0, nt.z, 0.8); N = normalize(n + (T * nt.x - up * nt.y) * kN);
       // yıpranma: zeminden yürüyen nem, saçak altı akıntı izi, dökük sıva
       float w1 = gur(q * 0.031 + sd * 0.7, lod - 3.0, 1), w2 = gur(q * 0.14 + sd * 1.3, lod - 1.0, 0), ak = gur(vec2(hz * 0.85 + sd, vL.y * 0.025), lod, 0), zem = vL.y - 1.5;
@@ -164,6 +182,16 @@ void main() {
       if (vTas < 0.5 && !kaide && ev) { float pk = smoothstep(0.705 - 0.13 * age, 0.745 - 0.13 * age, w1 * 0.55 + w2 * 0.45) * step(0.36, age) * nk; alb = mix(alb, vec3(0.36, 0.32, 0.26) * (0.6 + 0.8 * w2), pk * 0.75); }
       // saçak gölgesi (kırma çatı 0,4 m, düz dam ve parapet silmesi 0,12 m dışarı taşar)
       float sac = vOlcu.w > 0.05 ? 0.40 : 0.12, st = vTop - (vOlcu.w > 0.05 ? 0.25 : 0.05) - vL.y; if (ev) { sun *= smoothstep(-0.03, 0.05, st - sac * ld.y); ao *= 0.70 + 0.30 * smoothstep(0.0, 0.7, st); }
+
+      // mimari: köşe plasteri, kat silmesi, saçak altı profili; boyası duvardan açık ya da taş renginde
+      float stil = fract(sd * 12.71), kx = 0.5 * W - abs(hz); vec3 sr = mix(min(vWall * 1.22 + 0.05, vec3(0.80)), vec3(0.60, 0.55, 0.46), step(0.72, fract(sd * 19.3)));
+      if (ev && vTas < 0.5 && !kaide && uTexOn > 0.5) {
+        float pl = stil > 0.45 ? 1.0 - smoothstep(0.34 - fw, 0.34 + fw, kx) : 0.0, sl = stil > 0.30 && r < kat - 1.0 && r >= 0.0 ? 1.0 - smoothstep(0.15 - fw, 0.15 + fw, y) : 0.0, st2 = vTop - (vOlcu.w > 0.05 ? 0.25 : 0.05) - vL.y, ss = stil > 0.30 ? 1.0 - smoothstep(0.30 - fw, 0.30 + fw, st2) : 0.0, m = max(max(pl, sl), ss);
+        alb = mix(alb, sr * (0.90 + 0.14 * w2), m * 0.85); if (nk > 0.0 && m > 0.0) { N = normalize(mix(N, n + up * (sl > 0.0 ? 0.55 * sin((y - 0.02) * 42.0) : ss > 0.0 ? 0.55 * sin(st2 * 40.0) : 0.0) + T * sign(hz) * (pl > 0.0 ? 0.8 * (1.0 - smoothstep(0.0, 0.05, abs(kx - 0.34))) : 0.0), m * nk)); ao *= 1.0 - 0.25 * sl * smoothstep(0.10, 0.15, y); }
+        if (stil > 0.30 && r < kat && r >= 0.0 && ln > 0.0) { float g = FH - y; if (r >= 1.0) sun *= mix(1.0, smoothstep(-0.02, 0.03, g - 0.07 * ld.y), 1.0 - smoothstep(0.1, 0.4, fw)); }      // silmenin gölgesi
+      }
+      { float cz = abs(w2 * 0.6 + gur(q * 0.41 + sd * 2.0, max(lod - 1.0, 0.0), 1) * 0.4 - 0.5); alb *= 1.0 - 0.42 * (1.0 - smoothstep(0.0, 0.006 + fw * 0.4, cz)) * smoothstep(0.35, 0.75, age) * (1.0 - smoothstep(0.02, 0.09, fw)); }      // kılcal çatlak
+      float bx = fract(sd * 15.3) > 0.35 ? abs(hz - sign(fract(sd * 21.7) - 0.5) * (0.5 * W - (ev ? 0.52 : 0.28))) : 9.0; bool boru = bx < 0.055 && vL.y < vTop - 0.3 && vPart < 0.5 && uTexOn > 0.5 && fw < 0.16; if (bx < 0.16 && ln > 0.0) sun *= mix(1.0, 0.35, step(abs(hz - sign(fract(sd * 21.7) - 0.5) * (0.5 * W - (ev ? 0.52 : 0.28)) + ld.x * 0.08), 0.05) * (1.0 - smoothstep(0.08, 0.2, fw)));
 
       if (govde && uTexOn > 0.5) {
         float nC = max(1.0, floor((W - 1.0) / (ev ? 2.6 + fract(sd * 1.31) * 0.8 : 3.5))), cw = (W - (ev ? 0.9 : 0.3)) / nC, gx = (hz + 0.5 * cw * nC) / cw, ci = floor(gx), dx = (gx - ci - 0.5) * cw; bool ic = ci >= 0.0 && ci < nC;
@@ -173,7 +201,8 @@ void main() {
         if (ev) {
           float sk = fract(sd * 3.71), kc = floor(fract(sd * 9.7) * nC), oc = floor(nC * 0.5); vec3 pan = sk < 0.38 ? vec3(0.055, 0.12, 0.25) : sk < 0.62 ? vec3(0.05, 0.14, 0.09) : sk < 0.84 ? vec3(0.17, 0.10, 0.055) : vec3(0.34, 0.37, 0.38), dog = sk < 0.5 ? vec3(0.72) : pan;
           bool dukkan = (vIm & 1) == 1 && on && zemin, kapi = on && zemin && ci == kc && !dukkan, balk = (vIm & 2) == 2 && on && !zemin && ci == oc, var = ic && (kapi || balk || dukkan || h1 < (on ? 0.93 : yan ? 0.50 : 0.58)) && !(zemin && !on && h2 > 0.6);
-          float hw = 0.40 + 0.13 * fract(sd * 5.7), y0 = 0.95, y1 = 2.30, D = mix(0.15, 0.30, vTas); if (kapi) { hw = 0.55; y0 = 0.0; } if (balk) { hw = 0.52; y0 = 0.02; } if (dukkan) { hw = cw * 0.5 - 0.22; y0 = 0.05; y1 = 2.20; D = 0.35; }
+          float hw = 0.40 + 0.13 * fract(sd * 5.7), y0 = 0.95, y1 = 2.30, D = mix(0.15, 0.30, vTas); if (kapi) { hw = 0.55; y0 = 0.0; } if (balk) { hw = 0.52; y0 = 0.02; } if (dukkan) { hw = cw * 0.5 - 0.20; y0 = 0.05; y1 = 2.22; D = 0.12; }
+          float dk2 = hash(vec2(floor(ci * 0.5), sd * 3.0)), dTip = floor(dk2 * 4.0), dAy = fract(dk2 * 37.0) < 0.5 ? -1.0 : 1.0; bool dAcik = h2 > 0.14, tnt = fract(sd * 2.9 + ci * 0.5) < 0.62; vec3 dR = dogRenk(fract(dk2 * 11.0)), icI = uSkyAmb * 0.62 + uKeyColor * 0.045 * max(uKeyDir.y, 0.0) + vec3(1.0, 0.72, 0.46) * (0.03 + 0.15 * uNight);
           float ps = fract(sd * 6.31), ax = abs(dx); bool panj = !kapi && !dukkan && ps < 0.80, kapali = panj && h2 < 0.16;
           if (var && yakin > 0.0) {
             vec2 p = vec2(dx, y); bool ic0 = ax < hw && y > y0 && y < y1;
@@ -182,6 +211,8 @@ void main() {
               if (kapali && !balk) { P = p - vd * 0.03; alb = pan * (0.75 + 0.35 * step(0.35, fract(P.y * 14.0)) * nk) * (abs(P.x) < 0.012 ? 0.4 : 1.0); N = n; sun = ln > 0.0 ? 1.0 : 0.0; ao = 0.9; }
               else if (P.y > y1) { alb = vWall * 0.8; N = -up; sun = 0.0; ao = 0.50; }                                                     // lento altı
               else if (P.y < y0) { alb = vWall * 0.95; N = up; float tt = (p.y - y0) / max(vd.y, 1e-3); vec2 S = p - vd * tt; sun = ln > 0.0 && abs(S.x + ld.x * tt) < hw ? 1.0 : 0.0; ao = 0.8; }      // denizlik
+              else if (dukkan && dAcik && abs(P.x) < hw) { float oy; vec4 v = vitrin(P, vd, hw, y0, y1, 4.0 + dTip, dAy, dR, icI, oy); N = n; if (v.a < 0.5) { alb = v.rgb * (0.9 + 0.2 * w2); ao = 0.8; } else { vec3 nj = normalize(n + (vec3(hash(hc + 1.7), hash(hc + 2.9), hash(hc + 4.1)) - 0.5) * 0.03), R = reflect(-V, nj); alb = vec3(0.0); emis += v.rgb; ek += texture(uEnvTex, equirectUV(R)).rgb * (0.055 + 0.945 * pow(1.0 - max(dot(V, nj), 0.0), 5.0)); } }
+              else if (dukkan && abs(P.x) < hw) { alb = (fract(dk2 * 5.0) < 0.5 ? dR : vec3(0.36, 0.37, 0.38)) * (0.72 + 0.38 * smoothstep(0.1, 0.5, abs(fract(P.y * 11.0) - 0.5)) * nk); N = normalize(n + up * (fract(P.y * 11.0) - 0.5) * 0.9 * nk); ao = 0.85; }      // kepenk inik
               else if (abs(P.x) > hw) { float sg = sign(P.x); alb = vWall * 0.9; N = -T * sg; float tt = (hw - p.x * sg) / max(-vd.x * sg, 1e-3); vec2 S = p - vd * tt; sun = dot(K, N) > 0.0 && S.y + ld.y * tt < y1 ? 1.0 : 0.0; ao = 0.6; }      // söve
               else if (kapi) { alb = (sk < 0.5 ? pan : vec3(0.16, 0.085, 0.04)) * (0.8 + 0.4 * w2); N = n; float pn = max(abs(abs(P.x) - hw * 0.5) - hw * 0.36, abs(abs(P.y - 1.05) - 0.52) - 0.42); alb *= pn > 0.0 && pn < 0.03 ? 0.45 : 1.0; if (P.y > 1.98) { alb = vec3(0.03); ek += texture(uEnvTex, equirectUV(reflect(-V, n))).rgb * 0.06; } }
               else {      // cam, çerçeve, perde
@@ -195,25 +226,40 @@ void main() {
               if (pj) { float px = ax - hw; alb = pan * (0.70 + 0.42 * step(0.36, fract(y * 13.0)) * nk + 0.15 * (1.0 - nk)) * (px < 0.04 || px > hw - 0.05 || dy > -0.05 ? 1.25 : 1.0) * (0.85 + 0.3 * w2); N = n; ao = 1.0; }
               else if (!kapi && !dukkan && !balk && y < y0 && y > y0 - 0.07 && ax < hw + 0.09) { alb = vec3(0.62, 0.60, 0.56); N = normalize(n + up * 0.5); }
               else {
-                if (band > 0.5 && ax < hw + 0.14 && y > y0 - 0.02 && y < y1 + 0.16 && !panj) alb = mix(alb, vec3(0.66, 0.64, 0.59), 0.75);
+                if ((band > 0.5 && !panj || kapi) && !dukkan && ax < hw + 0.15 && y > y0 - 0.02 && y < y1 + 0.17) { float sv = max(ax - hw, y - y1); alb = mix(alb, sr * (0.92 + 0.16 * w2), 0.9); N = normalize(n + (T * sign(dx) * step(hw, ax) + up * step(y1, y)) * (smoothstep(0.11, 0.15, sv) - 0.6 * (1.0 - smoothstep(0.0, 0.03, sv))) * 0.9); }
+                else if (!kapi && !dukkan && !balk && y < y0 - 0.07) { float ax2 = abs(ax - hw + 0.05), iz = gur(vec2(hz * 1.9 + sd, vL.y * 0.05), lod, 1); alb *= 1.0 - (0.10 + 0.34 * age) * smoothstep(0.42, 0.72, iz) * exp(-(y0 - y) * 1.3) * (1.0 - smoothstep(hw, hw + 0.25, ax)) * (0.6 + 0.8 * (1.0 - smoothstep(0.0, 0.12, ax2))); }      // denizlikten süzülen yağmur izi
                 vec2 g = p + ld * 0.05; float ga = abs(g.x); if (ln > 0.0 && ((panj && !kapali && ga > hw && ga < hw * 2.0 && g.y > y0 && g.y < y1) || (!kapi && !dukkan && !balk && g.y < y0 && g.y > y0 - 0.07 && ga < hw + 0.09))) sun *= 0.15;
               }
             }
-            if (dukkan && y > 2.02 && y < 2.62) { float tk = fract(sd * 5.3); vec3 tc = tk < 0.35 ? vec3(0.10, 0.20, 0.36) : tk < 0.6 ? vec3(0.36, 0.09, 0.06) : tk < 0.8 ? vec3(0.09, 0.24, 0.13) : vec3(0.62, 0.55, 0.40); alb = mix(tc, vec3(0.70), step(0.5, fract(hz * 1.6)) * step(0.4, fract(sd * 2.9))); N = normalize(n * 0.7 + up * 0.7); sun = 1.0; ao = 1.0; ek = vec3(0.0); emis = vec3(0.0); }
-            else if (dukkan && y < 2.02) sun *= smoothstep(0.0, 0.1, 2.02 - 1.2 * ld.y - y);
+            if (dukkan) {
+              // tente: eğimli bez, kıvrımlar, dalgalı etek; üstünde ya da yerinde tabela
+              float ta = tnt ? 2.655 : 2.27, et = 2.02 + 0.045 * abs(sin(hz * 11.2)) * nk; bool tb = (nC < 1.5 || mod(ci, 2.0) < 0.5);
+              if (tnt && y > et && y < 2.63) { float dz = step(2.17, y), sr2 = step(0.5, fract(hz * 1.79)) * step(0.35, fract(sd * 2.9 + 0.3)); alb = mix(tenteRenk(fract(dk2 * 23.0)), vec3(0.68, 0.66, 0.60), sr2) * (0.86 + 0.18 * w2); N = normalize(n * (dz > 0.5 ? 0.55 : 1.0) + up * 0.85 * dz + T * sin(hz * 22.4) * 0.10 * nk); sun = 1.0; ao = 0.92; ek = vec3(0.0); emis = vec3(0.0); if (ln < 0.0 && dot(K, up) > 0.0) alb *= 1.15; }
+              else if (tb && y > ta && y < ta + (tnt ? 0.27 : 0.38) && ax < min(hw, 1.62)) { float hh = tnt ? 0.27 : 0.38; alb = tabela(vec2(dx / min(hw, 1.62), (y - ta) / hh), dTip * 2.0 + step(0.5, fract(dk2 * 91.0)), vec2(2.0 * min(hw, 1.62), hh)); N = n; sun = 1.0; ao = 1.0; ek = vec3(0.0); emis = alb * vec3(1.0, 0.8, 0.55) * uNight * 0.12; }
+              if (tnt && y < et) sun *= smoothstep(0.0, 0.1, 2.02 - 1.2 * ld.y - y);
+            }
+          }
+          // saksılar: pencere önünde sardunya ya da teneke fesleğen, kapı yanında toprak saksı, kimi evde kapıyı saran begonvil
+          if (yakin > 0.0 && fw < 0.30) {
+            vec4 sk4 = vec4(0.0); vec2 s0 = vec2(0.0), c0 = vec2(0.0); float b0 = 0.0;
+            if (var && !kapi && !dukkan && !balk && !kapali && fract(h1 * 41.0) < 0.34) { s0 = vec2(dx, y - y0 + 0.03); c0 = vec2(fract(h1 * 97.0) < 0.3 ? 0.5 : 0.0, 0.0); b0 = 1.0; }
+            else if (on && zemin && !dukkan && abs(ci - kc) < 1.5) { float xk = (kc + 0.5 - 0.5 * nC) * cw, yn = fract(sd * 29.0) < 0.5 ? -1.0 : 1.0; s0 = vec2(hz - xk - yn * 0.98, y); if (fract(sd * 31.0) < 0.6) { c0 = vec2(0.0, 0.5); b0 = 0.9; } }
+            if (b0 > 0.0) { sk4 = saksi(s0, c0, b0); if (ln > 0.0) sun *= 1.0 - 0.75 * saksi(s0 + ld * 0.12, c0, b0).a; }
+            if (on && fract(sd * 23.1) < 0.20 && vIm == 0) { float xk = (kc + 0.5 - 0.5 * nC) * cw, yn = fract(sd * 37.0) < 0.5 ? -1.0 : 1.0; vec2 bq = vec2((hz - xk) * yn - 1.35, vL.y - 1.5 - 0.7 - 0.15 * yn), bw = vec2(gur(q * 0.21 + sd, 0.0, 0), gur(q * 0.21 + sd + 0.4, 0.0, 1)) - 0.5; vec4 b4 = saksi(bq + bw * 0.5, vec2(0.5), 2.9), b5 = saksi(vec2(bq.x + 1.25, bq.y - 1.15) + bw * 0.5, vec2(0.5), 1.9); b4 = b5.a > b4.a ? b5 : b4; if (ln > 0.0) sun *= 1.0 - 0.6 * saksi(bq + bw * 0.5 + ld * 0.2, vec2(0.5), 2.9).a; sk4 = mix(sk4, b4, b4.a); }
+            if (sk4.a > 0.02) { float a = smoothstep(0.25, 0.65, sk4.a); alb = mix(alb, sk4.rgb, a); N = normalize(mix(N, n + up * 0.35, a)); ao = mix(ao, 0.95, a); sun = mix(sun, ln > 0.0 ? 1.0 : 0.0, a); ek *= 1.0 - a; emis *= 1.0 - a; }
           }
           if (yakin < 1.0) { float ks = var ? 2.0 * hw * (y1 - y0) / (cw * FH) : 0.0; vec3 ort = mix(vWall * 0.93, vec3(0.04), ks * 0.8); ort = mix(ort, pan, panj && var ? ks * 0.8 : 0.0); alb = mix(ort * (0.9 + 0.2 * h2), alb, yakin); emis = mix(isik * mix(ks * 0.36, var && ax < min(hw, 0.7) && y > y0 && y < y1 ? 0.40 : 0.0, gece), emis, yakin); ek *= yakin; }
         } else {
           // ---- apartman: 1,2 m derin balkonlar, sürgülü kapılar, yarı inik kepenkler, tenteler; yan yüz çoğu kez sağır ----
-          float ks = hash(vec2(ci, sd * 13.0)), rs = fract(sd * 5.3), D = 1.20; bool acik = !yan && ks > 0.22 && !zemin, tente = acik && h2 < 0.30; vec2 p = vec2(dx, y);
-          vec3 kor = rs < 0.45 ? vWall * 0.94 : rs < 0.55 ? vec3(0.30, 0.20, 0.14) : vec3(0.10, 0.11, 0.12), tc; { float a = fract(sd * 7.7 + h1 * 0.4); tc = a < 0.35 ? vec3(0.62, 0.56, 0.44) : a < 0.6 ? vec3(0.09, 0.22, 0.13) : a < 0.8 ? vec3(0.46, 0.20, 0.07) : vec3(0.12, 0.20, 0.34); }
+          float ks = hash(vec2(ci, sd * 13.0)), rs = fract(sd * 5.3), D = 1.20; bool zemA = zemin && (vIm & 4) == 0, acik = !yan && ks > 0.22 && !zemA, tente = acik && h2 < 0.30; vec2 p = vec2(dx, y);
+          vec3 kor = rs < 0.45 ? vWall * 0.94 : rs < 0.55 ? vec3(0.30, 0.20, 0.14) : vec3(0.10, 0.11, 0.12), tc = tenteRenk(fract(sd * 7.7 + floor(h1 * 3.0) * 0.17));
           vec3 det = alb; float ds = sun, da = ao; vec3 dn = N, de = vec3(0.0), dk = vec3(0.0);
           if (yakin > 0.0 && ic) {
             if (acik) {
               bool dol = rs < 0.55; float cub = dol ? 1.0 : mix(0.38, step(fract(hz * 8.5), 0.26), 1.0 - smoothstep(0.02, 0.05, fw));
               if (y < 0.17) { det = vWall * 1.04; dn = n; }
               else if (y < 1.10 && (cub > 0.99 || y > 1.05)) { det = kor * (0.92 + 0.16 * w2); dn = n; }
-              else if (tente && y > 1.95 - 0.25 * h1 && abs(dx) < cw * 0.5 - 0.06) { det = tc * mix(1.0, 0.62, step(0.5, fract(hz * 2.6)) * step(0.5, fract(h2 * 17.0))); dn = normalize(n * 0.8 + up * 0.6); }
+              else if (tente && y > 1.95 - 0.25 * h1 + 0.035 * abs(sin(hz * 11.2)) * nk && abs(dx) < cw * 0.5 - 0.06) { float ty = y - 1.95 + 0.25 * h1, dz = step(0.17, ty); det = mix(tc, mix(vec3(0.66, 0.63, 0.56), tc * 0.5, step(0.9, fract(h2 * 31.0))), step(0.5, fract(hz * 2.6)) * step(0.5, fract(h2 * 17.0))) * (0.86 + 0.20 * w2) * (1.0 - 0.45 * smoothstep(0.45, 0.95, ty)); dn = normalize(n * (dz > 0.5 ? 0.6 : 1.0) + up * 0.8 * dz + T * sin(hz * 19.0) * 0.08 * nk); ds = ln > 0.0 ? 1.0 : 0.0; }
               else {
                 vec2 P = p - vd * D; dn = n; da = 0.52;
                 if (P.y > 2.86) { det = vWall * 0.86; dn = -up; ds = 0.0; da = 0.55; }                                    // üst balkonun altı
@@ -224,19 +270,35 @@ void main() {
                   if (abs(P.x) < kap && P.y < 2.35) {
                     float kep = 0.25 + 2.3 * h3 * h3 + step(0.7, h2) * 2.0; if (P.y > kep) { det = (fract(sd * 11.0) < 0.6 ? vec3(0.62, 0.60, 0.55) : vec3(0.24, 0.27, 0.22)) * (0.82 + 0.25 * step(0.3, fract(P.y * 18.0)) * nk); }
                     else if (abs(abs(P.x) - kap * 0.5) > kap * 0.5 - 0.05) { det = vec3(0.60); } else { det = vec3(0.022, 0.024, 0.027); vec3 R = reflect(-V, n); dk = texture(uEnvTex, equirectUV(R)).rgb * (0.05 + 0.95 * pow(1.0 - vn, 5.0)); de = isik * 0.32; }
-                  } else det = vWall * 0.90 * t;
+                  } else {
+                    det = vWall * 0.90 * t; vec2 kl = vec2(P.x - (h1 < 0.5 ? -1.0 : 1.0) * (cw * 0.5 - 0.50), P.y - 2.22);      // klima dış ünitesi
+                    if (h3 < 0.62 && h3 > 0.14 && abs(kl.x) < 0.40 && abs(kl.y) < 0.27) { float fr = length(kl - vec2(-0.10, 0.0)); det = vec3(0.66, 0.65, 0.61) * (fr < 0.21 ? 0.34 + 0.22 * step(0.5, fract(fr * 32.0)) * nk : 1.0) * (abs(kl.y) > 0.245 || abs(kl.x) > 0.375 ? 0.7 : 1.0); }
+                    else if (h3 < 0.62 && h3 > 0.14 && abs(kl.x) < 0.40 && kl.y < -0.27 && kl.y > -0.42) det *= 0.72;
+                  }
                 }
+                // korkuluğun ardında saksılar ve kat sahibinin eşyası
+                if (!dol && fw < 0.2 && y < 1.5) { float sx = hz + sd * 3.0 - vd.x * 0.25, sc = floor(sx / 1.05), sh2 = hash(vec2(sc, r + sd * 17.0)); if (sh2 < 0.42) { vec4 s4 = saksi(vec2(mod(sx, 1.05) - 0.525, P.y * 0.0 + y - 0.17), sh2 < 0.20 ? vec2(0.0, 0.5) : sh2 < 0.33 ? vec2(0.0) : vec2(0.5, 0.0), 1.0); float a = smoothstep(0.25, 0.65, s4.a); det = mix(det, s4.rgb, a); dn = normalize(mix(dn, n + up * 0.3, a)); da = mix(da, 0.85, a); ds = mix(ds, ln > 0.0 && !(tente && y > 1.2) ? 1.0 : 0.0, a); dk *= 1.0 - a; de *= 1.0 - a; } }
                 if (y < 1.10 && !dol) { det = mix(det, kor, cub); dk *= 1.0 - cub; de *= 1.0 - cub; }
               }
+              // dolu korkuluğun üstünden taşan çiçekler
+              if (dol && fw < 0.2 && y > 0.80 && y < 1.75) { float sx = hz + sd * 5.0, sc = floor(sx / 0.98), sh2 = hash(vec2(sc, r + sd * 23.0)); if (sh2 < 0.34) { vec4 s4 = saksi(vec2(mod(sx, 0.98) - 0.49, y - 0.93), vec2(sh2 < 0.10 ? 0.5 : 0.0, 0.0), 1.0); float a = smoothstep(0.25, 0.65, s4.a); det = mix(det, s4.rgb, a); dn = normalize(mix(dn, n + up * 0.3, a)); da = mix(da, 1.0, a); ds = mix(ds, ln > 0.0 ? 1.0 : 0.0, a); dk *= 1.0 - a; de *= 1.0 - a; } }
             } else {
               // düz sıva yüz: kepenkli pencere; zemin katta dükkân; yan yüzlerin yarısı penceresiz
-              bool duk = zemin && !yan; float hw = duk ? cw * 0.5 - 0.25 : 0.70, y0 = duk ? 0.1 : 1.0, y1 = duk ? 2.5 : 2.35, Dp = duk ? 0.5 : 0.12; bool varA = duk || (yan ? ks < 0.40 && h1 < 0.8 : true);
+              bool duk = zemA && !yan; float hw = duk ? cw * 0.5 - 0.22 : 0.70, y0 = duk ? 0.06 : 1.0, y1 = duk ? 2.46 : 2.35, Dp = duk ? 0.22 : 0.12; bool varA = duk || (yan ? ks < 0.40 && h1 < 0.8 : true);
+              float dh = hash(vec2(ci, sd * 5.0 + 1.0)), dTip = floor(fract(dh * 7.3) * 4.0), dAy = fract(dh * 37.0) < 0.5 ? -1.0 : 1.0; int tur = dh < 0.60 ? 0 : dh < 0.80 ? 1 : 2;      // 0 dükkân, 1 inik kepenk ya da garaj, 2 apartman girişi
+              vec3 mer = mix(vec3(0.58, 0.55, 0.50), vec3(0.30, 0.27, 0.24), step(0.6, fract(sd * 8.3)));
+              if (duk) { det = mer * (0.86 + 0.24 * w2) * (1.0 - 0.3 * (1.0 - smoothstep(0.0, 0.012, abs(fract(y * 1.25) - 0.5) - 0.49)) * nk); dn = n; }      // zemin katın mermer kaplaması
               if (varA && abs(dx) < hw && y > y0 && y < y1) {
                 vec2 P = p - vd * Dp, Q = P + ld * Dp; ds = ln > 0.0 && abs(Q.x) < hw && Q.y < y1 ? ds : 0.0; da = 0.6; dn = n;
-                if (P.y > y1) { det = vWall * 0.7; dn = -up; ds = 0.0; } else if (abs(P.x) > hw) { det = vWall * 0.8; dn = -T * sign(P.x); }
-                else if (!duk && P.y > y0 + 1.5 * h3) det = vec3(0.60, 0.58, 0.53) * (0.82 + 0.25 * step(0.3, fract(P.y * 18.0)) * nk);
-                else { det = vec3(0.022); dk = texture(uEnvTex, equirectUV(reflect(-V, n))).rgb * (0.05 + 0.95 * pow(1.0 - vn, 5.0)); de = isik * (duk ? 0.7 : 0.36); }
-              } else if (duk && y > 2.5 && y < 2.95) { det = tc; dn = normalize(n + up * 0.7); }
+                if (P.y > y1) { det = vWall * 0.7; dn = -up; ds = 0.0; } else if (abs(P.x) > hw) { det = (duk ? mer : vWall) * 0.8; dn = -T * sign(P.x); }
+                else if (duk && tur == 0) { float oy; vec3 icI = uSkyAmb * 0.62 + uKeyColor * 0.045 * max(uKeyDir.y, 0.0) + vec3(1.0, 0.76, 0.52) * (0.03 + 0.15 * uNight); vec4 v = vitrin(P, vd, hw, y0, y1, 4.0 + dTip, dAy, dogRenk(0.4 + 0.6 * fract(dh * 11.0)), icI, oy); if (v.a < 0.5) { det = v.rgb; da = 0.8; } else { det = vec3(0.0); de = v.rgb; dk = texture(uEnvTex, equirectUV(reflect(-V, n))).rgb * (0.055 + 0.945 * pow(1.0 - vn, 5.0)); } }
+                else if (duk && tur == 1) { det = (fract(dh * 5.0) < 0.5 ? vec3(0.38, 0.39, 0.40) : vec3(0.20, 0.24, 0.28)) * (0.70 + 0.40 * smoothstep(0.08, 0.5, abs(fract(P.y * 9.0) - 0.5))) * (0.85 + 0.3 * w2); dn = normalize(n + up * (fract(P.y * 9.0) - 0.5) * 0.9 * nk); }
+                else if (duk) { float kp = abs(P.x) - 0.75; if (kp > 0.0) { det = mer * 1.1 * (0.9 + 0.2 * w2); vec2 pk = vec2((abs(P.x) - 1.12) / 0.20, (P.y - 1.35) / 0.26); if (max(abs(pk.x), abs(pk.y)) < 1.0) det = vec3(0.50, 0.42, 0.24) * (0.6 + 0.5 * step(0.25, abs(fract(pk.y * 3.0) - 0.5))); } else { float c = min(min(-kp, abs(P.x)), min(abs(P.y - 2.02), y1 - P.y)); if (c < 0.05) det = vec3(0.24, 0.20, 0.15); else { det = vec3(0.035, 0.038, 0.04); dk = texture(uEnvTex, equirectUV(reflect(-V, n))).rgb * (0.055 + 0.945 * pow(1.0 - vn, 5.0)); de = vec3(1.0, 0.72, 0.42) * (0.08 * uNight); } } }
+                else if (P.y > y0 + 1.5 * h3) det = vec3(0.60, 0.58, 0.53) * (0.82 + 0.25 * step(0.3, fract(P.y * 18.0)) * nk);
+                else { det = vec3(0.022); dk = texture(uEnvTex, equirectUV(reflect(-V, n))).rgb * (0.05 + 0.95 * pow(1.0 - vn, 5.0)); de = isik * 0.36; }
+              } else if (duk && y > 2.50 && y < 2.93) {
+                if (tur == 0) { float qx = dx / (hw + 0.1); det = abs(qx) < 1.0 ? tabela(vec2(qx, (y - 2.50) / 0.43), dTip * 2.0 + step(0.5, fract(dh * 91.0)), vec2(2.0 * hw + 0.2, 0.43)) : mer; de = abs(qx) < 1.0 ? det * vec3(1.0, 0.85, 0.65) * uNight * 0.16 : vec3(0.0); dn = n; ds = ln > 0.0 ? 1.0 : 0.0; da = 1.0; }
+              } else if (!duk && fw < 0.2) { vec2 kl = vec2(dx - 1.02, y - 0.62); if (h2 < 0.42 && abs(kl.x) < 0.40 && abs(kl.y) < 0.27 && cw > 2.7) { float fr = length(kl - vec2(-0.10, 0.0)); det = vec3(0.68, 0.67, 0.63) * (fr < 0.21 ? 0.34 + 0.22 * step(0.5, fract(fr * 32.0)) * nk : 1.0) * (abs(kl.y) > 0.245 || abs(kl.x) > 0.375 ? 0.7 : 1.0); dn = n; } else if (h2 < 0.42 && ln > 0.0 && cw > 2.7) { vec2 g = kl + ld * 0.30; if (abs(g.x) < 0.40 && abs(g.y) < 0.27) ds *= 0.25; } }
             }
           }
           // uzakta: hücre hücre değişen ortalama (kepenk, tente, gölge oranı evden eve başka); cephe tek düz renk olmaz
@@ -244,8 +306,11 @@ void main() {
           ort = mix(vWall * (yan ? 0.88 : 0.72), ort, hv); alb = mix(ort, det, yakin); sun = mix(sun, ds, yakin); ao = mix(ao * 0.9, da, yakin); N = normalize(mix(n, dn, yakin)); emis = mix(isik * mix(acik ? 0.050 : 0.02, abs(dx) < (acik ? 1.0 : 0.6) && y > 0.4 && y < 2.2 ? 0.24 : 0.0, gece), de, yakin); ek = dk * yakin;
         }
       }
+      if (boru) { float u = clamp((hz - sign(fract(sd * 21.7) - 0.5) * (0.5 * W - (ev ? 0.52 : 0.28))) / 0.055, -1.0, 1.0); alb = (fract(sd * 33.0) < 0.5 ? vWall * 0.9 : vec3(0.42, 0.40, 0.36)) * (abs(fract(vL.y * 0.42) - 0.5) > 0.485 ? 0.6 : 1.0); N = normalize(n * sqrt(max(1.0 - u * u, 0.05)) + T * u); emis = ek = vec3(0.0); ao = 0.9; sun = ln > -0.2 ? max(sun, 0.9) : 0.0; }      // yağmur borusu ve kelepçeleri
       ao *= 0.76 + 0.24 * smoothstep(0.0, 2.6, zem);                                  // zemine yakın: sokak gölgesi
     }
+  } else if (vTip == 2 && vIm == 2) {      // lastik usturmaça: kutu değil halka
+    vec2 lp = vec2(vL.x, vL.y - 0.31); float lr = length(lp); if (abs(nl.z) > 0.5 ? lr > 0.31 : false) discard; if (abs(nl.z) < 0.5) discard; float lt = clamp((lr - 0.225) / 0.085, -1.0, 1.0); alb = lr < 0.14 ? vec3(0.006) : vWall * (0.8 + 0.5 * gur(q * 0.4, lod, 0)) * (1.0 - 0.35 * step(0.86, fract(atan(lp.y, lp.x) * 5.0)) * step(0.25, lt)); N = normalize(n + (T * lp.x + up * lp.y) / max(lr, 0.01) * lt * 0.9);
   } else if (vTip == 2) { alb = cati || vPart > 2.5 ? vRoofC : vWall; alb *= doku(qt + sd, 3.4, 2.0) / 0.6; N = normalize(n + (T * gNt.x - B * gNt.y) * 0.5); }
   else if (vTip == 3) {      // ---- kesme taş ----
     alb = cati || vPart > 0.5 ? vRoofC : vWall; alb *= doku(qt + sd, 2.4, 3.0) / 0.5 * (0.86 + 0.28 * gur(q * 0.11 + sd, lod, 1)); N = normalize(n + (T * gNt.x - B * gNt.y) * 0.8);
@@ -269,7 +334,7 @@ void main() {
          + uKeyColor * (max(uKeyDir.y, 0.0) * sh * 0.24 * (0.5 - 0.5 * N.y) * ao);
   // gece: beyaz duvarlar ay ışığında parlamasın; alt katlara sokak lambalarının sıcak ışığı vurur
   float konut = vTip < 2 ? 1.0 : 0.0; vec3 col = alb * E * 0.3183 * (1.0 - 0.72 * uNight * konut);
-  col += alb * vec3(1.0, 0.60, 0.28) * (uNight * 0.035 * konut * (1.0 - smoothstep(0.0, 9.0, vL.y)));
+  col += alb * vec3(1.0, 0.60, 0.28) * (uNight * 0.035 * konut * (1.0 - smoothstep(0.0, 9.0, vL.y)) * ((vIm & 4) == 4 && vTip == 1 ? 0.0 : 1.0));
   gl_FragColor = vec4(col + emis + ek * (0.35 + 0.65 * so), 0.0);
 }`;
 

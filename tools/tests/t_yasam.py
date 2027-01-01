@@ -1,0 +1,25 @@
+# Ekibin boş zamanı (js/yasam.js): uzun süre izlenir; uğraşlar çeşitli mi, yineleniyor mu, el ya da baş sıçrıyor mu, sohbet dönüyor mu. t_yasam.py [tekneler] [dakika]
+import os, sys, json
+sys.path.insert(0, __import__('os').path.dirname(__import__('os').path.abspath(__file__)))
+import shot
+from playwright.sync_api import sync_playwright
+port = shot.serve(); IDS = (sys.argv[1] if len(sys.argv) > 1 else 'b76,b116').split(','); DK = float(sys.argv[2]) if len(sys.argv) > 2 else 8; kotu = 0
+def ok(ad, d, ek=''):
+    global kotu; kotu += 0 if d else 1; print('  tamam ' if d else '  HATA  ', ad, ek, flush=True)
+with sync_playwright() as p:
+    b = p.chromium.launch(args=['--use-angle=swiftshader','--enable-unsafe-swiftshader','--ignore-gpu-blocklist'])
+    pg = b.new_page(viewport={'width':160,'height':160}); logs = []; pg.set_default_timeout(3000000)
+    pg.on('pageerror', lambda e: logs.append('PE ' + str(e)[:400])); pg.add_init_script("window.__manual = true;")
+    pg.route('https://cdn.jsdelivr.net/**', lambda r: r.fulfill(path=os.path.join(shot.THREE_DIR, r.request.url.split('/')[-1]), content_type='application/javascript', headers={'Access-Control-Allow-Origin':'*'})); pg.route('https://fonts.*/**', lambda r: r.abort()); pg.route('https://*.open-meteo.com/**', lambda r: r.abort())
+    pg.goto(f'http://127.0.0.1:{port}/index.html'); pg.wait_for_function("window.__sim && (window.__sim.ready || window.__simError) && __sim.ekip", timeout=120000)
+    for id in IDS:
+        r = pg.evaluate("""([id, dk]) => { const G = __sim, s = G.s; G.set.boat = id; G.set.windKn = 9; G.set.windDir = 350; G.start('seyir'); G.apply.wind(true); G.frame(performance.now() + 40); const twa = 95; s.psi = Math.atan2(Math.sin((350 - twa) * Math.PI / 180), Math.cos((350 - twa) * Math.PI / 180)); G.pilot = { twa, side: 1 }; s.autoMain = s.autoJib = s.autoTune = true; for (let i = 0; i < 300; i++) G.adim(1 / 15);
+          const g = G.ekip.gem, Y = g.yas, K = G.ekip.kisiler, n = G.ekip.n, dt = 1 / 30, V = K[0].bas.constructor, son = K.map(() => null), say = {}, dizi = K.map(() => []), once = K.map(() => ''), dur = {}, hiz = [], out = { n, kon: 0, sira: 0, nan: 0, bas: 0, kalk: 0 }; let konE = -1, N = Math.round(dk * 60 / dt), ekM = 0;
+          for (let k = 0; k < N; k++) { G.adim(dt); if (Y.KN.ak) { out.kon++; if (Y.KN.kon !== konE && Y.KN.kon >= 0) out.sira++; } konE = Y.KN.kon;
+            for (let i = 0; i < n; i++) { const y = Y.kisi[i], q = g.Q[i], e = K[i].B, a = K[i].uc('elL', 'elL', 0, new V()), b = K[i].uc('elR', 'elR', 0, new V()), f = new V(e.bas.elements[8], e.bas.elements[9], e.bas.elements[10]); if (!isFinite(a.x + b.x + f.x)) out.nan++; const m = i ? q.mod : 'dumen', ug = y && y.ug ? y.ug.ad : '';
+              if (ug && ug !== once[i]) { say[ug] = (say[ug] || 0) + 1; dizi[i].push(ug); } once[i] = ug; if (y && m === 'otur') dur[y.dur] = (dur[y.dur] || 0) + 1; if (m === 'gozcu') out.kalk++;
+              const o = son[i]; if (o && o.m === m && (m === 'otur' || m === 'dumen' || m === 'gozcu') && (i === 0 || q.modS > 1.2)) { const va = a.distanceTo(o.a) / dt, vb = b.distanceTo(o.b) / dt, w = f.angleTo(o.f) / dt; const v = Math.max(va, vb); if (v > ekM) ekM = v; if (v > 7) hiz.push([i, m, ug, y.dur, +v.toFixed(1), y.ug ? +y.ug.u.toFixed(2) : 0, va > vb ? 'sol' : 'sag', (va > vb ? o.a : o.b).toArray().map((x) => +x.toFixed(2)).join(','), (va > vb ? a : b).toArray().map((x) => +x.toFixed(2)).join(','), +(k * dt).toFixed(1), q && q.modS ? +q.modS.toFixed(1) : 0, +(Math.hypot(y.F ? y.F.el[va > vb ? 0 : 1].x - (va > vb ? a : b).x : 0)).toFixed(2)]); if (w > out.bas) { out.bas = w; out.basN = [i, m, ug, o.f.toArray().map((x) => +x.toFixed(2)).join(), f.toArray().map((x) => +x.toFixed(2)).join(), q && q.bakT ? q.bakT.toArray().map((x) => +x.toFixed(1)).join() : '', +(k * dt).toFixed(1)]; } } son[i] = { a, b, f, m }; } }
+          let yin = 0; for (const D of dizi) for (let k = 1; k < D.length; k++) if (D.slice(Math.max(0, k - 3), k).includes(D[k])) yin++; return { ...out, kon: +(out.kon / N).toFixed(2), kalk: +(out.kalk / N).toFixed(2), bas: +out.bas.toFixed(1), el: +ekM.toFixed(1), hiz: hiz.sort((p, q) => q[4] - p[4]).filter((h, i, L) => L.findIndex((g) => g[0] === h[0] && g[2] === h[2] && Math.abs(g[9] - h[9]) < 1) === i).slice(0, 14), hizN: hiz.length, say, dur, yin, top: dizi.reduce((t, D) => t + D.length, 0) }; }""", [id, DK])
+        print(id, json.dumps(r, ensure_ascii=False)); ok('sayı bozulmadı', not r['nan']); ok('el sıçramıyor', r['hizN'] == 0, f"en hızlı {r['el']} m/sn"); ok('baş sıçramıyor', r['bas'] < 14, f"en hızlı {r['bas']} rad/sn {r.get('basN')}"); ok('uğraş çeşitli', len(r['say']) >= 8, f"{len(r['say'])} tür, {r['top']} kez"); ok('kişi son üç uğraşını yinelemiyor', r['yin'] == 0, str(r['yin'])); ok('sohbet sürüyor', r['n'] < 2 or 0.15 < r['kon'] < 0.95, f"zamanın {r['kon']:.0%}'i, {r['sira']} söz"); ok('oturuş değişiyor', len(r['dur']) >= 3, str(list(r['dur'])))
+    print('sayfa hataları', logs[:4]); b.close()
+print('SONUÇ:', 'hepsi geçti' if not kotu else f'{kotu} HATA')

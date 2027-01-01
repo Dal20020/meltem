@@ -81,7 +81,8 @@ export function createBagla(G) {
 
   // ---- saniyede dört kez: aşama, ekip, düğme ----
   function denetle(dt) {
-    boat(); const Y0 = enYakin(), hz = s.sog; if (V.asama === 'yok' || V.asama === 'yanas') { if (Y0 && (s.motor.on || hz < 1.5) && !s.moored && (G.mode !== 'egitim' || G.limanDers)) { V.yer = Y0; if (V.asama === 'yok') { V.asama = 'yanas'; if (G.t - hazirSoz > 90) { hazirSoz = G.t; G.say(`${Y0.ad}: usturmaçalar asılıyor, kıç halatları hazırlanıyor.`, 'crew', 3.5); gemi('kicHalat', 8); } } } else if (V.asama === 'yanas') { V.asama = 'yok'; V.yer = null; } }
+    boat(); let Y0 = enYakin(); const hz = s.sog; if (V.cikis && Y0 !== V.cikis) V.cikis = null; if (V.cikis) Y0 = null;      // az önce ayrıldığımız yer: yeniden yanaşıyoruz sanılmaz
+    if (V.asama === 'yok' || V.asama === 'yanas') { if (Y0 && (s.motor.on || hz < 1.5) && !s.moored && (G.mode !== 'egitim' || G.limanDers)) { V.yer = Y0; if (V.asama === 'yok') { V.asama = 'yanas'; if (G.t - hazirSoz > 90) { hazirSoz = G.t; G.say(`${Y0.ad}: usturmaçalar asılıyor, kıç halatları hazırlanıyor.`, 'crew', 3.5); gemi('kicHalat', 8); } } } else if (V.asama === 'yanas') { V.asama = 'yok'; V.yer = null; } }
     V.ust += clamp((V.asama === 'yok' || V.asama === 'demirde' ? 0 : 1) - V.ust, -dt * 0.15, dt * 0.12); const Y = V.yer, q = Y ? olc(Y) : null, d = V.demir; V.q = q; let A = null;
     if (V.asama === 'yanas' && q && q.uz < 170 && q.bas > 2.1 * L + 4 && q.bas < Math.min(95, capa()[2] * 0.9 + L * 0.9) && Math.abs(q.yan) < 26 && s.areaMain < 3) A = { ad: 'Demir at', f: demirAt, bagla: 1 };
     else if (V.asama === 'geri') {
@@ -98,7 +99,7 @@ export function createBagla(G) {
     else if (V.asama === 'coz') { V.sayac -= dt; if (V.sayac <= 0) { const i = V.kic.length - 1; if (i >= 0) { V.kic.pop(); G.audioEv('kos'); V.sayac = 4; } if (!V.kic.length) { V.asama = 'ayril'; G.say('Halatlar içeride. Ağır yol ileri, demire doğru.', 'crew', 3.5); demirAl(); } } }
     else if (V.asama === 'demirde') { if (d && d.ver && d.L >= d.kal - 0.1) { d.ver = false; G.say(`${Math.round(d.L)} metre kaloma dışarıda. ${d.L / (d.D + d.fb) < 3.5 ? 'Az: hava sertleşirse tarar.' : 'Kerteriz al: tekne yerinde duruyorsa demir tutmuştur.'}`, 'crew', 4); } if (d && !d.cek && d.dus <= 0) A = { ad: 'Demir al', f: demirAl, bagla: 1, soluk: 1 }; }
     else if (V.asama === 'ayril') {
-      if (!d) { V.asama = 'yok'; V.yer = null; G.say('Demir yerinde, bağlandı. Yolumuza.', 'crew', 3); }
+      if (!d) { V.cikis = V.yer; V.asama = 'yok'; V.yer = null; G.say('Demir yerinde, bağlandı. Yolumuza.', 'crew', 3); }
       else if (!d.kalk && d.L <= d.D + d.fb + 0.25) {
         if (d.zincirde && !d.kurtul) { if (V.olay !== 'zincir') { V.olay = 'zincir'; d.cek = 0; if (G.baglaOlay && G.baglaOlay('zincir')) { V.sayac = 1e9; return; } G.say('Demir dipteki eski zincire takıldı. Boşlayıp yandan çekiyoruz.', 'warn', 4.5); V.sayac = 25; } else if ((V.sayac -= dt) <= 0) { d.kurtul = 1; V.olay = null; G.say('Kurtuldu.', 'ok', 2); } }
         else { d.kalk = (d.D + d.fb) / 0.45; G.say('Demir dipten koptu, geliyor.', 'crew', 2.5); gemi('koc', d.kalk + 4); }

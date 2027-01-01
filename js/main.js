@@ -17,14 +17,14 @@ import { loadTekneler } from './yelkenliler.js';
 import { createGeo, fmtLatLon } from './geo.js';
 import { createTerrain } from './terrain.js';
 import { createRelief, initReliefUniforms, makeRelief } from './relief.js';
-import { loadPixels, loadJSON, arrayTexture, atlasTextures, loadBin } from './assets.js';
+import { loadPixels, loadJSON, arrayTexture, yapiDizi, atlasTextures, loadBin } from './assets.js';
 import { createTowns } from './town.js';
 import { createStreet, loadHalk } from './sokak.js';
 import { createFlora, initFloraUniforms } from './flora.js';
 import { createShore } from './kiyi.js';
 import { createLandmarks } from './landmarks.js';
 import { createParticles } from './particles.js';
-import { createBoatState, stepBoat, haulLine, presetSailing, presetMoored, BOAT, KN, REEF_MARK, LINE_KEYS, boomDegToSheet, bestBoomAngle, setBoat, LINE_DEF, anaKur } from './physics.js';
+import { createBoatState, stepBoat, haulLine, presetSailing, presetMoored, BOAT, KN, REEF_MARK, LINE_KEYS, boomDegToSheet, bestBoomAngle, setBoat, LINE_DEF, anaKur, anaAci } from './physics.js';
 import { BALON_LINES, balonState } from './balon.js';
 import { BOATS, boatById, derive } from './boats.js';
 import { initUI } from './ui.js';
@@ -35,6 +35,7 @@ import { createCatisma, yolHakki, kacis } from './catisma.js';
 import { createGorev } from './gorev.js';
 import { createGemiler, initGemiUniforms } from './gemiler.js';
 import { createCanli } from './canli.js';
+import { createSimsek } from './simsek.js';
 import { createBagla } from './bagla.js';
 import { iste, emirVer, emirAdim, elHizi, KILIT } from './halat.js';
 
@@ -50,7 +51,7 @@ const QUALITY = { ultra: { ad: 'Ultra', pr: 3, scale: 0.67, top: 1.0, steps: 10 
 
 const G = window.__sim = {
   ready: false, started: false, paused: false, demo: true, manualLoop: !!window.__manual, mode: 'seyir', t: 0, simT: 0,
-  set: { weather: 'acik', time: 'altin', windKn: 11, windDir: 25, quality: 'ultra', tillerMode: 'simit', sound: true, labels: 0,
+  set: { weather: 'acik', time: 'altin', windKn: 11, windDir: 25, quality: 'ultra', gor: 1, kare: 30, tillerMode: 'simit', sound: true, labels: 0,
     boat: 'b76',
     feat: { model: true, tex: true, normal: true, pbr: true, inst: true, emissive: true, refl: true, particles: true, volfog: true, rt: true, pt: true, taa: true } },
   env: { sunEl: 13, sunAz: 252, turb: 3, cloud: 0.38, dark: 0, haze: 2e-4, fog: 0.004, fogH: 8, patch: 0.8, cov: 0.36, rain: 0 },
@@ -97,8 +98,8 @@ async function boot(saved) {
 
   await step('Doğa dokuları yükleniyor…');
   initReliefUniforms(); initGemiUniforms(); initFloraUniforms(); uni('uZemA', null); uni('uZemN', null); uni('uYapA', null); uni('uYapN', null); uni('uYolTex', null);
-  const files = await Promise.all([loadPixels('zemin_a.webp'), loadPixels('zemin_h.webp'), loadPixels('zemin_n.webp'), loadPixels('bitki_a.webp'), loadPixels('bitki_b.webp'), loadPixels('bitki_c.webp'), loadJSON('bitki.json'), loadJSON('kaya.json'), loadPixels('yapi_a.webp'), loadPixels('yapi_n.webp'), loadJSON('kasaba.json'), loadPixels('bulut3d.webp')]);
-  bulutHacmi(files[11]); U.uZemA.value = arrayTexture(files[0], 7, { srgb: true, alpha: files[1] }); U.uZemN.value = arrayTexture(files[2], 7, { aniso: 4 }); U.uYapA.value = arrayTexture(files[8], 4, { srgb: true }); U.uYapN.value = arrayTexture(files[9], 4, { aniso: 4 });
+  const files = await Promise.all([loadPixels('zemin_a.webp'), loadPixels('zemin_h.webp'), loadPixels('zemin_n.webp'), loadPixels('bitki_a.webp'), loadPixels('bitki_b.webp'), loadPixels('bitki_c.webp'), loadJSON('bitki.json'), loadJSON('kaya.json'), loadPixels('yapi_a.webp'), loadPixels('yapi_n.webp'), loadJSON('kasaba.json'), loadPixels('bulut3d.webp'), loadPixels('dukkan.webp')]);
+  bulutHacmi(files[11]); U.uZemA.value = arrayTexture(files[0], 7, { srgb: true, alpha: files[1] }); U.uZemN.value = arrayTexture(files[2], 7, { aniso: 4 }); U.uYapA.value = arrayTexture(yapiDizi(files[8], files[12]), 10, { srgb: true }); U.uYapN.value = arrayTexture(files[9], 4, { aniso: 4 });
   await step('Harita kuruluyor…');
   const geo = createGeo(); G.geo = geo;
   { const rel = makeRelief(geo); geo.height = (x, z) => rel(x, z)[0]; geo.shore = (x, z) => { const r = rel(x, z)[1]; return r > 125 ? Math.min(r, geo.kayalik.uzaklik(x, z)) : r; }; geo.tehlike = (x, z) => Math.min(geo.sd(x, z), geo.kayalik.uzaklik(x, z)); geo.depth = (x, z) => Math.max(0, -rel(x, z)[0]); geo.relief = rel; }
@@ -167,7 +168,7 @@ async function boot(saved) {
     syncOrigin();
   }
   // tekneyi haritada bambaşka bir yere al (başlangıç, kayıttan devam): merkez oraya kurulur, yakın çevre sıfırlanır
-  function jumpTo(ax, az, keepMooring) {
+  function jumpTo(ax, az, keepMooring) { G.cam.rih = G.cam.kes = G.cam.yuk = undefined;
     const nx = Math.round(ax / 1000) * 1000, nz = Math.round(az / 1000) * 1000;
     const far = Math.hypot(ax - (s.x + org.x), az - (s.z + org.z)) > 5;
     org.x = nx; org.z = nz; s.x = ax - nx; s.z = az - nz;
@@ -216,7 +217,8 @@ async function boot(saved) {
   function applyQuality(user = true) {
     const q = QUALITY[G.set.quality];
     if (user) userQ = G.set.quality;
-    outPR = Math.min(window.devicePixelRatio || 1, q.pr); maxScale = q.scale; topScale = q.top; dynScale = Math.min(dynScale, maxScale) || maxScale; if (!G.started) dynScale = maxScale;
+    // video düzeni (saniyede 30 kare): ekran kartına iki kat süre kalır. Çıktı 1080p video boyuna iner, kazanılan güç iç çözünürlüğe gider
+    const vid = G.set.kare === 30; outPR = Math.min(window.devicePixelRatio || 1, vid ? Math.min(q.pr, 2.25) : q.pr); maxScale = vid ? Math.min(1, q.scale * 1.24) : q.scale; topScale = vid ? Math.max(q.top, maxScale) : q.top; if (vid && !probing) { refresh = 30; G.stats.refresh = 30; } post.tel = !!G.set.gor; dynScale = Math.min(dynScale, maxScale) || maxScale; if (!G.started) dynScale = maxScale;
     if (probing) { outPR = 1; dynScale = 0.5; }
     // çizim yükünün ayrıntı düğmeleri: düzey düştükçe arazi üçgeni, bitki menzili, bulut adımı azalır; ortam kapanması en alt düzeyde kapanır
     const qn = Math.max(0, Object.keys(QUALITY).indexOf(G.set.quality)); terrain.K = [7.4, 6.6, 5.2][qn]; flora.setRange([1, 0.86, 0.66][qn]); towns.setRange([1, 0.86, 0.7][qn]); post.ao = qn < 2; U.uKalite.value = qn;
@@ -312,7 +314,7 @@ async function boot(saved) {
       if (lines) Object.assign(s.L, lines);
     } else {
       placeSailing();
-      s.psi = wrapPi(wind.dir - side * twaDeg * DEG); s.tackSide = -side; s.boom = -0.6 * side; s.jib = -0.7 * side;
+      s.psi = wrapPi(wind.dir - side * twaDeg * DEG); s.tackSide = -side; anaKur(s, 38, -side); s.boom = -0.6 * side; s.jib = -0.7 * side;
       s.L.jibP = side > 0 ? 0.45 : 1; s.L.jibS = side > 0 ? 1 : 0.45;
       if (lines) Object.assign(s.L, lines);
       s.autoJib = s.autoMain = true; s.autoTune = !lines; G.pilot = { twa: twaDeg, side };
@@ -373,7 +375,7 @@ async function boot(saved) {
     if (resume) say('Kaldığın yerden devam: ' + whereText(), 'info', 5);
     else if (mode === 'canli') G.canli.selam();
     else if (mode === 'seyir') { say('Seyir başladı. Ana ıskotalar ve dümen sende; dümeni bırakınca ekip rotayı tutar.', 'info', 5); say('Halat şeridini aşağı çek: kas. Yukarı kaydır: boşla. Adına dokun: ne işe yaradığını oku.', 'info', 4.5); }
-    else if (mode === 'gorev') { say('Zea Marina, saat 08.45. Yol Hydra: Egina ve Poros\'ta duracağız, 47 mil.', 'info', 6); say('Su üçte bir, yakıt yarım, dolap boş. Eksikleri Egina\'dan alacağız.', 'crew', 5); }
+    else if (mode === 'gorev') { say('Zea Marina, saat 08.45. Yol Hydra: Egina ve Poros\'ta duracağız, 47 mil.', 'info', 6); say('Su üçte bir, yakıt yarım, dolap boş. Market ve fırın açık: erzağı al, sonra çıkalım.', 'crew', 5); }
     else if (mode === 'tam') { say('Tekne şamandırada. Yelkenleri bas ve ayrıl.', 'info', 3.5); say('Halat şeridini aşağı çek: al. Yukarı kaydır: boşla. Adına dokun: ne işe yaradığını oku.', 'info', 4.5); }
     store('mode', mode);
   };
@@ -388,7 +390,7 @@ async function boot(saved) {
     const L = {}; for (const k of LKEYS) L[k] = +s.L[k].toFixed(4);
     store('voyage', { v: 1, at: Date.now(), mode: G.mode, boat: G.boat, x: Math.round(s.x + org.x), z: Math.round(s.z + org.z), psi: +s.psi.toFixed(4), u: +s.u.toFixed(3), L,
       moored: s.moored, tack: s.tackSide, bal: { hazir: s.bal.hazir, gon: s.bal.gon, yan: s.bal.yan, dolu: +s.bal.dolu.toFixed(2), disari: +s.bal.disari.toFixed(2) }, autoBal: s.autoBal, gonder: s.gonder, ayi: s.ayi, onYan: s.prevYan, onAci: +s.prevAci.toFixed(1), autoJib: s.autoJib, autoTune: s.autoTune, autoMain: s.autoMain, autoDumen: s.autoDumen, simT: Math.round(G.simT), dest: G.dest ? G.dest.ad : null,
-      gorev: G.gorev.kaydet(), bagla: G.bagla.kaydet(), motor: { on: s.motor.on, gaz: +s.motor.gaz.toFixed(2) },
+      isk: 2, gorev: G.gorev.kaydet(), bagla: G.bagla.kaydet(), motor: { on: s.motor.on, gaz: +s.motor.gaz.toFixed(2) },
       set: { weather: G.set.weather, time: G.set.time, windKn: G.set.windKn, windDir: G.set.windDir }, where: whereText(),
       track: G.track.filter((p, i) => i % Math.max(1, Math.ceil(G.track.length / 300)) === 0) });
   }
@@ -401,6 +403,7 @@ async function boot(saved) {
     presetSailing(s);
     if (v.L && isFinite(v.L.mainSheet) && !isFinite(v.L.mainP)) s.L.mainSheet = v.L.mainSheet; else if (Math.max(s.L.mainP, s.L.mainS) < 0.9) s.L.mainSheet = s.L[s.mainKey];      // eski kayıt: iki ıskota birden kasılı
     for (const k of LKEYS) if (isFinite(v.L && v.L[k])) s.L[k] = v.L[k]; if (!isFinite(v.L && v.L.balanc)) s.L.balanc = s.L.halyard > 0.5 ? 0 : 1;
+    if (v.isk !== 2 && isFinite(v.L && v.L.mainP)) { const d = Math.min(anaAci('mainP', s.L.mainP, 1), anaAci('mainS', s.L.mainS, -1)) - 10; anaKur(s, clamp(d, 4, 80), v.tack || 1); }      // eski sürümün kaydı: yelkeni karşıdaki ıskota tutuyordu
     s.bal = Object.assign(balonState(), v.bal || {}); s.bal.sim = !BD.balon.asim; s.autoBal = v.autoBal !== false;
     s.gonder = v.gonder || 0; s.ayi = !!v.ayi; s.prevYan = v.onYan || 0; s.prevAci = v.onAci || 0;
     if (!G.canli.aktif) { Object.assign(G.set, v.set || {}); applyWeather(true); applyTime(true); applyWind(true); }
@@ -458,7 +461,7 @@ async function boot(saved) {
   G.motor = {
     calistir() { if (s.motor.on) return; s.motor.on = true; s.motor.gaz = 0; audio.event('mars'); document.body.classList.add('motor'); say('Motor çalıştı, gaz kolu boşta.', 'crew', 2.5); if (G.pilot) G.dumenTut(); },
     durdur() { if (!s.motor.on) return; s.motor.on = false; s.motor.gaz = 0; document.body.classList.remove('motor'); say('Motor durdu.', 'crew', 2.2); if (G.pilot && s.areaMain > 0) G.dumenTut(); },
-    gaz(v) { s.motor.gaz = clamp(v, -1, 1); },
+    gaz(v) { s.motor.gaz = clamp(v, -1, 1); G.gazEl = 1; },
   };
   // teknenin verilen rüzgâr açısında ve hızında oturduğu hız (m/s): ayrı bir durumda, aynı fizikle hesaplanır (vardiyada yol buna göre alınır)
   G.kutup = (a, kn) => {
@@ -467,7 +470,7 @@ async function boot(saved) {
   };
   // tekneyi seyir hâlinde bir yere koyar: kontra +1 rüzgâr sancaktan, twa derece; yelkenler trimde, tekne yolunda
   G.sahne = (x, z, kontra, twa) => {
-    tasks.length = 0; const a = [s.autoMain, s.autoJib, s.autoTune]; jumpTo(x, z); s.moored = false; s.psi = wrapPi(wind.dir + wind.shift - kontra * twa * DEG); s.u = 2.2 * Math.sqrt(K); s.v = s.om = s.phi = s.dphi = 0; s.tackSide = -kontra; s.boom = -0.6 * kontra; s.jib = -0.7 * kontra;
+    tasks.length = 0; const a = [s.autoMain, s.autoJib, s.autoTune]; jumpTo(x, z); s.moored = false; s.psi = wrapPi(wind.dir + wind.shift - kontra * twa * DEG); s.u = 2.2 * Math.sqrt(K); s.v = s.om = s.phi = s.dphi = 0; s.tackSide = -kontra; anaKur(s, 38, -kontra); s.boom = -0.6 * kontra; s.jib = -0.7 * kontra;
     s.autoMain = s.autoJib = s.autoTune = true; G.pilot = { twa, side: kontra }; G.settle(1500); [s.autoMain, s.autoJib, s.autoTune] = a; s.x = x - org.x; s.z = z - org.z; s.rudderCmd = 0; G.cam.heading = s.psi; updateSea(true); camTarget.set(s.x, 0.37 * BD.spec.mastH, s.z); post.resetHistory(); if (ekip) G.camSnap();
   };
   G.crewAc = () => tasks.push(moveTo('furl', 0, 0.3));
@@ -492,20 +495,28 @@ async function boot(saved) {
     if (cmd === 'hoist') tasks.push(seq(note(BOAT.balanc ? 'Ana ıskota ve pupa palangası laşka, balançina yerinde. Başüstü direğe!' : 'Ana ıskota ve pupa palangası laşka. Başüstü direğe!'), par(moveTo('mainSheet', 0.9, 1.2), seq(moveTo('vang', 0, 1), balanc(1)), moveTo('cunningham', Math.min(s.L.cunningham, 0.1), 1)), varis('direk', 6), note('Mandar vira!'), moveTo('halyard', 1, 0.3), note(BOAT.balanc ? 'Toka! Balançina laşka, flok açılıyor.' : 'Toka! Flok açılıyor.'), par(balanc(0), moveTo('furl', 0, 0.3), s.autoJib ? () => s.L.furl < 0.02 : moveTo(s.tackSide > 0 ? 'jibS' : 'jibP', 0.5, 0.3)), note('Yelkenler basıldı.')));
     else if (cmd === 'douse') tasks.push(seq(note('Flok sarılıyor. Başüstü direğe!'), par(moveTo('jibP', 1, 1.5), moveTo('jibS', 1, 1.5)), moveTo('furl', 1, 0.28), moveTo('mainSheet', 0.9, 1.2), par(moveTo('reef1', 0, 1), moveTo('reef2', 0, 1), seq(moveTo('vang', 0, 1), balanc(1))), varis('boyun', 6), note(BOAT.balanc ? 'Balançina kasılı, bumba güvende. Ana yelken mayna!' : 'Ana yelken mayna!'), moveTo('halyard', 0, 0.24), note('Yelkenler indirildi.')));
     else if (cmd === 'reef1' || cmd === 'reef2') { const lv = cmd === 'reef1' ? 1 : 2, key = lv === 1 ? 'reef1' : 'reef2';
-      tasks.push(seq(note(`${lv}. camadan vuruluyor. Ana ıskota ve palanga laşka${BOAT.balanc ? ', balançina kas' : ''}, başüstü direğe.`), yap(() => { s.bos = 14; }), par(moveTo('mainSheet', Math.max(s.L.mainSheet, 0.7), 1.4), seq(moveTo('vang', 0, 1), balanc(1))), varis('boyun', 6), note('Mandar laşka: yelken işarete iniyor.'), moveTo('halyard', REEF_MARK[lv] - 0.035, 0.08), note('Başüstü ön yakayı boyunduruğa takıyor.'), s.elde ? bekle(5.5) : bekle(1.3), moveTo('halyard', REEF_MARK[lv], 0.10), note(`Ön yaka tamam. ${lv}. camadan halatı kas!`), moveTo(key, 1, 0.35), yap(() => { s.bos = 0; }), par(balanc(0), moveTo('vang', 0.3, 0.5)), note('Camadan vuruldu. Ana ıskotayı al.'))); }
+      tasks.push(seq(note(`${lv}. camadan vuruluyor. Ana ıskota ve palanga laşka${BOAT.balanc ? ', balançina kas' : ''}, başüstü direğe.`), yap(() => { s.bos = 14; }), par(moveTo('mainSheet', Math.max(s.L.mainSheet, 0.7), 1.4), seq(moveTo('vang', 0, 1), balanc(1))), varis('boyun', 6), note('Mandar laşka: yelken işarete iniyor.'), moveTo('halyard', REEF_MARK[lv] - 0.035, 0.08), note('Başüstü ön yakayı boyunduruğa takıyor.'), s.elde ? bekle(5.5) : bekle(1.3), moveTo('halyard', REEF_MARK[lv], 0.10), note(`Ön yaka tamam. ${lv}. camadan halatı kas!`), moveTo(key, 1, 0.35), yap(() => { s.bos = 0; }), balanc(0), moveTo('vang', 0.3, 0.5), note('Camadan vuruldu. Ana ıskotayı al.'))); }
     else if (cmd === 'shake') tasks.push(seq(note('Camadan çözülüyor: ıskota ve palanga laşka.'), yap(() => { s.bos = 16; }), par(moveTo('mainSheet', Math.max(s.L.mainSheet, 0.7), 1.4), seq(moveTo('vang', 0, 1), balanc(1)), moveTo('cunningham', Math.min(s.L.cunningham, 0.1), 1)), par(moveTo('reef1', 0, 0.6), moveTo('reef2', 0, 0.6)), varis('direk', 6), moveTo('halyard', 1, 0.3), yap(() => { s.bos = 0; }), balanc(0), note('Toka! Tam yelken.')));
   };
   // ---- ayı bacağı, gönder, bumba önleyici ----
   const YAN = (y) => (y > 0 ? 'sancak' : 'iskele'), buyuk = (t) => t[0].toLocaleUpperCase('tr') + t.slice(1);
   G.dersTekne = (id) => { applyBoat(id); applyFeatures(); post.resetHistory(); };
   G.gonderTak = () => { const y = Math.sign(s.jib) || 1; if (s.areaJib <= 0) { say('Gönder flokun ıskota yakasına takılır: önce floku aç.', 'crew', 3.5); return false; } if (Math.abs(s.jib) < 0.6 || (Math.abs(s.twa) < 125 * DEG)) { say('Gönder pupada, flok yana açıkken takılır.', 'crew', 3.5); return false; } s.gonder = y; say(`Gönder ${y > 0 ? 'sancakta' : 'iskelede'} takıldı: flok açık tutuluyor.`, 'crew', 3); return true; };
+  // Manevra komutu dümeni de alır: dümenci tekneyi gereken rüzgâr açısına getirir, ana yelken o rotaya açılır. Oyuncu yekeye dokunursa dümen onundur;
+  // ekip açı uygun olana dek bekler. Açı gelmezse iş bırakılır. Manevra bitince dümenci rotayı tutmayı sürdürür, yekeye dokununca geri verir.
+  const dumenAl = (twa) => { if (!s.autoDumen) { s.autoDumen = true; G.dumenGecici = true; } G.sabitDumen = 0; G.pilot = { twa, side: s.twa >= 0 ? 1 : -1 }; };
+  const getir = (twa, lo, hi, soz, vaz) => { let t = -1; return (dt) => {
+    const a = Math.abs(s.twa) / DEG; if (t < 0) { t = 0; G.anaGeri = s.autoMain; s.autoMain = true; if (a < lo || a > hi) say(soz, 'crew', 4); dumenAl(twa); }
+    t += dt; if (!G.tillerHeld && (!G.pilot || Math.abs(G.pilot.twa - twa) > 3)) dumenAl(twa); if (a >= lo && a <= hi && Math.abs(s.om) < 0.10 && t > 0.5) return true; if (G.tillerHeld && t > 8 && Math.floor(t / 9) !== Math.floor((t - dt) / 9)) say(`Dümen sende: rüzgârı ${lo}° ile ${Math.min(180, hi)}° arasına getir, ekip hazır.`, 'crew', 3.5);
+    if (t > 75) { say(vaz, 'crew', 4); s.autoMain = G.anaGeri; tasks.length = 0; } return false; }; };
+  const anaGeri = () => { s.autoMain = !!G.anaGeri; return true; };
   G.crewCmd = {
     ayi() {
       if (s.ayi || s.kelebek) { tasks.push(seq(note('Mürettebat: ayı bacağı bozuluyor, flok rüzgâraltına.'), bekle(s.gonder ? 1.5 : 0), yap(() => { s.gonder = 0; s.ayi = false; s.autoJib = true; }))); return; }
       if (s.areaJib <= 0 || s.areaMain <= 0) { say('Ayı bacağı iki yelkenle yapılır: ana yelken ve flok açık olmalı.', 'crew', 3.5); return; }
-      if (Math.abs(s.twa) < 160 * DEG) { say('Ayı bacağı pupada yapılır. Önce boca et: rüzgâr tam kıçtan gelsin (170° üstü).', 'crew', 4.5); return; }
-      const y = (Math.sign(s.boom) || s.tackSide) > 0 ? -1 : 1; let t = 0;
-      tasks.push(seq(note(`Mürettebat: ayı bacağı. ${buyuk(YAN(-y))} flok ıskotası laşka, ${YAN(y)} flok ıskotası kas!`), yap(() => { s.autoJib = s.ayi = true; }), (dt) => { t += dt; return s.jib * y > 0.95 || !s.ayi || (t > 6 && s.jib * y > 0.12 && s.jib * y < 0.3); }, isle('gonder', 6), varis('gonder', 6), yap(() => { if (!s.ayi) return; const dolu = s.jib * y > 0.8; s.gonder = y; say(dolu ? `Flok ${YAN(y)} yanda doldu, gönder takıldı. Rüzgârı tam kıçta tut.` : 'Rüzgâr tam kıçta değil: flok gönderle dışarı itiliyor. Biraz boca et.', dolu ? 'ok' : 'crew', 4); })));
+      if (s.moored || (s.motor.on && s.motor.gaz > 0.1)) { say(s.moored ? 'Ayı bacağı seyirde, pupada yapılır.' : 'Ayı bacağı yelkenle yapılır: önce motoru durdur.', 'crew', 3.5); return; } if (s.bal.disari > 0.02) { say('Önce balonu indir.', 'crew', 2.5); return; }
+      let y = 1, t = 0;
+      tasks.push(seq(getir(172, 164, 181, 'Ayı bacağı için boca ediyoruz: rüzgâr tam kıça gelecek, ana yelken sonuna kadar açılıyor.', 'Rüzgâr kıça gelmedi, ayı bacağı yapılamadı.'), (dt) => (t += dt) > 9 || Math.abs(s.boom) > 62 * DEG, yap(() => { t = 0; y = (Math.sign(s.boom) || s.tackSide) > 0 ? -1 : 1; say(`Ayı bacağı: ${YAN(-y)} flok ıskotası laşka, ${YAN(y)} flok ıskotası kas!`, 'crew', 3); }), yap(() => { s.autoJib = s.ayi = true; }), (dt) => { t += dt; return s.jib * y > 0.95 || !s.ayi || (t > 6 && s.jib * y > 0.12 && s.jib * y < 0.3); }, isle('gonder', 6), varis('gonder', 6), yap(() => { if (!s.ayi) return; const dolu = s.jib * y > 0.8; s.gonder = y; say(dolu ? `Ayı bacağı oldu: ana ${y > 0 ? 'iskelede, flok sancakta' : 'sancakta, flok iskelede'}. Dümenci rüzgârı kıçta tutuyor.` : 'Rüzgâr tam kıçta değil: flok gönderle dışarı itiliyor. Biraz boca et.', dolu ? 'ok' : 'crew', 4); }), anaGeri));
     },
     // eğlen: flok faça, ana yarı boş, dümen orsaya bağlı. İkinci basışta yola devam
     eglen() {
@@ -532,19 +543,18 @@ async function boot(saved) {
     balon() {
       const b = s.bal, a = Math.abs(s.twa) / DEG, kn = Math.round(s.tws / KN); let t = 0;
       if (b.disari > 0.02) {      // indirme: flok açılır, ıskotalar koyverilir, balon sönünce mandar mayna edilir
-        if (a < 118 && !b.suda) { say('Önce boca et: balon ana yelkenin arkasında sönsün, rüzgâr 140° üstüne gelsin.', 'crew', 4.5); return; }
-        tasks.push(seq(note('Flok açılıyor, balon iniyor. Başüstü başa!'), isle('topla', 12), yap(() => { s.autoJib = true; }), moveTo('furl', 0, 0.5), note('Balon ıskotası koyver!'), yap(() => { s.autoBal = false; }), par(moveTo('balP', 1, 1.1), moveTo('balS', 1, 1.1)), (dt) => (t += dt) > 7 || b.dolu < 0.3, note('Balon mandarı mayna: başüstü topluyor.'), moveTo('balMandar', 0, 0.22), (dt) => (t += dt) > 40 || b.disari < 0.02, bekle(1.2), yap(() => G.balonSifirla()), note('Balon torbada, gönder yerinde.'))); return;
+        tasks.push(seq(...(b.suda ? [] : [getir(150, 132, 181, 'Balon inecek, biraz boca ediyoruz: ana yelkenin arkasında sönsün.', 'Rüzgâr arkaya gelmedi, balon inmedi.')]), note('Flok açılıyor, balon iniyor. Başüstü başa!'), isle('topla', 12), yap(() => { s.autoJib = true; }), moveTo('furl', 0, 0.5), note('Balon ıskotası koyver!'), yap(() => { s.autoBal = false; }), par(moveTo('balP', 1, 1.1), moveTo('balS', 1, 1.1)), (dt) => (t += dt) > 7 || b.dolu < 0.3, note('Balon mandarı mayna: başüstü topluyor.'), moveTo('balMandar', 0, 0.22), (dt) => (t += dt) > 40 || b.disari < 0.02, bekle(1.2), yap(() => G.balonSifirla()), b.suda ? () => true : anaGeri, note('Balon torbada, gönder yerinde.'))); return;
       }
       if (s.moored) { say('Balon seyirde, geniş apazda basılır.', 'crew', 3); return; }
-      if (a < 108) { say('Balon geniş apazda basılır. Önce boca et: rüzgâr 120° ile 160° arasında olsun.', 'crew', 4.5); return; }
+      if (s.ayi || s.gonder) { s.gonder = 0; s.ayi = false; s.autoJib = true; }
       if (kn > 24) { say(`Rüzgâr ${kn} knot: balon için fazla sert.`, 'warn', 3.5); return; }
       if (s.L.preventer > 0.05) s.L.preventer = 0;
-      tasks.push(seq(...(b.hazir ? [] : donatSira()), yap(() => { s.autoBal = true; }), varis('direk', 5), note('Balon mandarı vira!'), moveTo('balMandar', 1, 0.34), note('Toka! Balon ıskotası kas.'), (dt) => (t += dt) > 9 || b.dolu > 0.62, note('Balon doldu. Flok sarılıyor.'), yap(() => { s.autoJib = false; }), par(moveTo('jibP', 1, 1.2), moveTo('jibS', 1, 1.2)), moveTo('furl', 1, 0.32)));
+      tasks.push(seq(getir(142, 126, 158, a < 126 ? 'Balon için boca ediyoruz: rüzgâr geniş apaza gelecek, ana yelken açılıyor.' : 'Balon için biraz orsalıyoruz: rüzgâr geniş apaza gelecek.', 'Rüzgâr geniş apaza gelmedi, balon basılmadı.'), ...(b.hazir ? [] : donatSira()), yap(() => { s.autoBal = true; }), varis('direk', 5), note('Balon mandarı vira!'), moveTo('balMandar', 1, 0.34), note('Toka! Balon ıskotası kas.'), (dt) => (t += dt) > 9 || b.dolu > 0.62, note('Balon doldu. Flok sarılıyor.'), yap(() => { s.autoJib = false; }), par(moveTo('jibP', 1, 1.2), moveTo('jibS', 1, 1.2)), moveTo('furl', 1, 0.32), anaGeri, note('Balon çekiyor. Dümenci geniş apazı tutuyor.')));
     },
     balonKavanca() {
-      const b = s.bal, a = Math.abs(s.twa) / DEG, y = s.twa >= 0 ? 1 : -1; if (b.disari < 0.5) return; if (a < 125) { say('Önce boca et: balonla kavançaya geniş seyirden girilir.', 'crew', 4); return; }
+      const b = s.bal, a = Math.abs(s.twa) / DEG, y = s.twa >= 0 ? 1 : -1; if (b.disari < 0.5) return;
       const am = s.autoMain; s.autoBal = true; s.autoMain = true; let t = 0;
-      tasks.push(seq(note('Alesta kavança! Kıçı yavaşça rüzgârdan geçiriyoruz.'), isle(b.sim ? 'gonder' : 'direk', 12), yap(() => { G.pilot = { twa: 174, side: y }; }), (dt) => (t += dt) > 14 || Math.abs(s.twa) > 169 * DEG, note('Kavança!'), yap(() => { G.pilot = { twa: 168, side: -y }; t = 0; }), (dt) => (t += dt) > 16 || (s.twa * -y > 0 && s.boom * y > 0.2 && b.gec <= 0 && (b.sim ? b.gon === -y : b.yan === y)), yap(() => { G.pilot = { twa: 150, side: -y }; s.autoMain = am; if (!s.autoDumen) t = -6; else t = 0; }), (dt) => s.autoDumen || (t += dt) > 0, yap(() => { if (!s.autoDumen) G.pilot = null; }), note(b.sim ? 'Kavança tamam: gönder yeni rüzgârüstünde.' : 'Kavança tamam: balon yeni yanda.')));
+      tasks.push(seq(...(a < 125 ? [getir(150, 138, 181, 'Önce boca ediyoruz: balonla kavançaya geniş seyirden girilir.', 'Rüzgâr arkaya gelmedi, kavança bırakıldı.')] : []), note('Alesta kavança! Kıçı yavaşça rüzgârdan geçiriyoruz.'), isle(b.sim ? 'gonder' : 'direk', 12), yap(() => { G.pilot = { twa: 174, side: y }; }), (dt) => (t += dt) > 14 || Math.abs(s.twa) > 169 * DEG, note('Kavança!'), yap(() => { G.pilot = { twa: 168, side: -y }; t = 0; }), (dt) => (t += dt) > 16 || (s.twa * -y > 0 && s.boom * y > 0.2 && b.gec <= 0 && (b.sim ? b.gon === -y : b.yan === y)), yap(() => { G.pilot = { twa: 150, side: -y }; s.autoMain = am; if (!s.autoDumen) t = -6; else t = 0; }), (dt) => s.autoDumen || (t += dt) > 0, yap(() => { if (!s.autoDumen) G.pilot = null; }), note(b.sim ? 'Kavança tamam: gönder yeni rüzgârüstünde.' : 'Kavança tamam: balon yeni yanda.')));
     },
   });
   G.crewBusy = () => tasks.length > 0;
@@ -596,7 +606,8 @@ async function boot(saved) {
   }
 
   // ---------------- oyun mantığı ----------------
-  const tutorial = createTutorial(G); G.tutorial = tutorial; G.gorev = createGorev(G); const gemiler = G.gemiler = createGemiler(G, scene); const yunus = G.yunus = createYunus(G, scene); G.canli = createCanli(G); G.audioEv = (a, b) => audio.event(a, b); G.ses = audio; { const K = geo.marks.filter((m) => m.tur === 'saat kulesi' || m.tur === 'çan kulesi').map((m) => [m.x, geo.height(m.x, m.z) + 16, m.z, 0, m.tur === 'saat kulesi' ? 1.12 : 1]); G.canKulesi = () => { const a = G.abs(); let en = null; for (const k of K) { k[3] = Math.hypot(k[0] - a[0], k[2] - a[1]); if (!en || k[3] < en[3]) en = k; } return en; }; } G.bagla = createBagla(G); G.saat = () => (G.gorev.aktif ? G.gorev.V.saat % 24 : G.canli.aktif ? G.canli.saat() : 10.2 + G.simT / 3600);
+  const simsek = G.simsek = createSimsek(G, scene); const tutorial = createTutorial(G); G.tutorial = tutorial; G.gorev = createGorev(G); const gemiler = G.gemiler = createGemiler(G, scene); { const h0 = waves.height; waves.height = (x, z, tt) => h0(x, z, tt) + gemiler.su(x, z); }      // geçen gemilerin ve teknelerin dalgası suyun kendisine eklenir: tekne, öteki tekneler ve serpinti aynı dalgayı görür
+  const yunus = G.yunus = createYunus(G, scene); G.canli = createCanli(G); G.audioEv = (a, b) => audio.event(a, b); G.ses = audio; { const K = geo.marks.filter((m) => m.tur === 'saat kulesi' || m.tur === 'çan kulesi').map((m) => [m.x, geo.height(m.x, m.z) + 16, m.z, 0, m.tur === 'saat kulesi' ? 1.12 : 1]); G.canKulesi = () => { const a = G.abs(); let en = null; for (const k of K) { k[3] = Math.hypot(k[0] - a[0], k[2] - a[1]); if (!en || k[3] < en[3]) en = k; } return en; }; } G.bagla = createBagla(G); G.saat = () => (G.gorev.aktif ? G.gorev.V.saat % 24 : G.canli.aktif ? G.canli.saat() : 10.2 + G.simT / 3600);
   const v3 = new THREE.Vector3(), v3b = new THREE.Vector3(), boatMat = new THREE.Matrix4(), camTarget = new THREE.Vector3(), camPos = new THREE.Vector3(0, 6, 20);
   const ipucT = { ayi: 0, ana: 0 }; let balonIlk = null;
   let acc = 0, iblTimer = 99, iblKey = '', lastEl = 0, groundT = 0;
@@ -605,15 +616,18 @@ async function boot(saved) {
   // Eğitimde dümeni mürettebat tutabilir (öğrenci yalnız gösterilen halatla uğraşsın): G.pilot = { twa: derece, side: +1 | -1 }.
   // Öğrenci yekeye dokunduğu sürece dümen ondadır.
   // Seyirde "dümen mürettebatta" açıksa (s.autoDumen) dümen bırakıldığı andaki rüzgâr açısı tutulur: halatlarla uğraşırken biri dümendedir.
-  G.dumenTut = () => { if (s.moored || tutorial.active) return; if (s.motor.on && s.areaMain <= 0) { G.pilot = { psi: wrapPi(s.psi + s.om * 0.9), twa: Math.abs(s.twa) / DEG, side: s.twa >= 0 ? 1 : -1 }; return; } const a = wrapPi(wind.dir - s.psi - s.om * 1.0); G.pilot = { twa: clamp(Math.abs(a) / DEG, 30, 180), side: a >= 0 ? 1 : -1 }; };
+  G.dumenTut = () => { if (s.moored || tutorial.active) return; if (s.motor.on && s.areaMain <= 0) { G.pilot = { psi: wrapPi(s.psi + s.om * 0.9), twa: Math.abs(s.twa) / DEG, side: s.twa >= 0 ? 1 : -1 }; return; } const a = wrapPi(wind.dir - s.psi - s.om * 1.0); G.pilot = { twa: clamp(Math.abs(a) / DEG, s.areaMain > 0 || s.areaJib > 0 ? 43 : 30, 180), side: a >= 0 ? 1 : -1 }; };      // yelkenle 43°'den dar gidilmez: dümenci ölü bölgede bırakılan tekneyi yola döndürür
   // eğlendirme: dümen orsaya bağlanır; yekeye dokunulunca ya da çözülünce biter
   G.sabitDumen = 0; G.dumenBagla = (on) => { G.sabitDumen = on ? (s.twa >= 0 ? 1 : -1) : 0; if (on) G.pilot = null; };
+  let facaBir = 0;
   function pilotStep() {
     if (G.sabitDumen) { if (G.tillerHeld || s.moored) G.sabitDumen = 0; else { s.rudderCmd = G.sabitDumen; return; } }
     const p = G.pilot; if (!p || G.tillerHeld || s.moored) return;
     if (p.kic) { const q = G.bagla.olc(); if (!q) return; const geri = s.u < -0.05 ? 1 : -1, ist = clamp(q.yan * 0.07 * geri, -0.35, 0.35), e = wrapPi(q.aci - ist); s.rudderCmd = clamp((e * 2.8 + s.om * 2.6) * geri, -1, 1); return; }      // kıçtan kara yanaşırken dümen ekipte: kıç yere, pruva açığa
     const e = p.psi !== undefined ? wrapPi(p.psi - s.psi) : wrapPi(s.twa - p.twa * DEG * p.side), omDes = clamp(1.3 * e, -0.4, 0.4);
     s.rudderCmd = clamp(3.5 * (omDes - s.om), -1, 1); if (s.u < -0.12) s.rudderCmd *= -1;      // tekne geri kayarken dümen ters çalışır
+    // yelken rüzgârüstüne çekildi: dümenci zorlamaz, pruvayı yelkenin götürdüğü yere bırakır. Ana yelken façaysa tekne orsaya, flok façaysa rüzgâraltına döner
+    const ters = (s.anaFaca || s.faca > 0.6) && !tasks.length && !tutorial.active && p.psi === undefined; facaBir = clamp(facaBir + (ters ? H / 1.5 : -H / 3), 0, 1); s.rudderCmd *= 1 - facaBir;
   }
   // rüzgârda kalmak: tekne yolunu yitirip pruvası rüzgâra takılınca ekip floku gidilecek yanın karşısında kasar (faça), pruva açılınca bırakıp yeni yanda alır
   const rk = { t: 0, soz: -99 };
@@ -628,12 +642,11 @@ async function boot(saved) {
   const gd = { t: 0, h: 0, y: 0, soz: -99 };
   function gemiDalgasi(dt) {
     gd.t -= dt; if (gd.t <= 0) { gd.t = 0.25; const d = gemiler.dalga(s.x + org.x, s.z + org.z); gd.h += ((d ? d.h : 0) - gd.h) * 0.35; if (d) gd.y = d.yon; if (gd.h > 0.12 && G.t - gd.soz > 60 && !G.demo) { gd.soz = G.t; say('Geçen geminin dalgası geliyor: bir yere tutun, bumbaya dikkat.', 'crew', 3.5); } }
-    if (gd.h > 0.02 && !s.moored) { const yan = Math.sin(gd.y - s.psi), bas = Math.cos(gd.y - s.psi), w = 2.0, q = gd.h * 3.2 / Math.max(0.8, K); s.dphi += q * yan * Math.sin(G.simT * w) * w * 0.55 * dt; s.dpitch += q * bas * Math.sin(G.simT * w + 0.8) * w * 0.16 * dt; }
   }
   // hazır ol: derste sıradaki halatın başında biri bekler; tramola ve kavançada ekip dönüş başlayınca flok vinçlerine geçer
   const _ho = []; function hazirOl() {
     _ho.length = 0; if (tutorial.active && G.lock) { for (const k of G.lock.keys) if (k === 'mainSheet') _ho.push(s.mainKey); else if (LINE_DEF[k]) _ho.push(k); return _ho; }
-    const a = Math.abs(s.twa) / DEG, w = Math.abs(s.om) / DEG; if (s.autoJib && s.areaJib > 0 && !s.moored && w > 2.5 && s.sog > 0.8 && ((a < 38 && s.om * s.twa > 0) || (a > 158 && s.om * s.twa < 0))) _ho.push('jibP', 'jibS'); return _ho;
+    const a = Math.abs(s.twa) / DEG, w = Math.abs(s.om) / DEG; if (s.autoJib && s.areaJib > 0 && !s.moored && w > 2.5 && s.sog > 0.8 && (((a < 38 || (a < 56 && w > 4)) && s.om * s.twa > 0) || (a > 158 && s.om * s.twa < 0))) _ho.push('jibP', 'jibS'); return _ho;
   }
   function simulate(dt) {
     acc += dt; let n = 0; s.hazirol = hazirOl(); emirler(dt); rkAdim(dt);
@@ -650,6 +663,8 @@ async function boot(saved) {
       else if (e.type === 'kanca') say(`Başüstü: ${e.n}. camadanın ön yakası boyunduruğa takıldı. Şimdi mandarı ger, sonra camadan halatını kas.`, 'crew', 4.5);
       else if (e.type === 'tack') { if (!s.moored) { say('Tramola', 'ok', 1.8); audio.event('tack'); } }
       else if (e.type === 'gybe') { say(e.power > 0.75 ? 'Kavança! Bumba sert geçti' : 'Kavança', e.power > 0.75 ? 'warn' : 'ok', 2.2); audio.event('gybe', e.power); }
+      else if (e.type === 'anaFaca') { if (!tutorial.active && !tasks.length) say('Ana yelken rüzgârüstünde, ters dolu: tekne yavaşlıyor, rotadan çıkıyor.', 'warn', 4); }
+      else if (e.type === 'flokFaca') { if (!tutorial.active && !tasks.length) say('Flok faça: tekne yavaşlıyor, pruva rüzgâraltına düşüyor.', 'warn', 4); }
       else if (e.type === 'balondoldu') { audio.event('balon', Math.min(1, e.aws / 8)); if (balonIlk !== s.bal) { balonIlk = s.bal; say('Balon doldu.', 'ok', 1.8); } }
       else if (e.type === 'balonsondu') { if (!tasks.length) say({ ters: 'Balon ters doldu: rüzgâr öbür yana geçti.', orsa: 'Balon söndü: çok orsaladın, boca et.', gonder: 'Balon söndü: gönder fazla kıçta, rüzgârüstü ıskotayı boşla.', iskota: 'Balon söndü: balon ıskotasını kas.' }[e.neden], 'warn', 3.5); }
       else if (e.type === 'balonsuda') say('Balon suya düştü! Mandar çok hızlı boşlandı; ekip güverteye topluyor.', 'warn', 5);
@@ -665,9 +680,6 @@ async function boot(saved) {
     if (!G.demo && !tutorial.active && !s.moored) {
       if (s.gonder && s.areaJib <= 0) s.gonder = 0;
       ipucT.ayi = s.ort > 0.6 && s.areaJib > 0 && !s.autoJib ? ipucT.ayi + dt : Math.min(ipucT.ayi, 0); if (ipucT.ayi > 5) { ipucT.ayi = -90; const y = s.boom > 0 ? -1 : 1; say(`Flok ana yelkenin arkasında söndü. Ayı bacağı için ${YAN(-y)} flok ıskotasını boşla, ${YAN(y)} flok ıskotasını kas; dolunca boşla.`, 'info', 7); }
-      // tramoladan, kavançadan sonra ana yelken eski ıskotada kaldı: yeni yandaki kasılmalı
-      ipucT.ana = s.bosGergin && !s.autoMain && !s.moored && (s.luffMain > 0.5 || Math.abs(s.boom) / DEG > bestBoomAngle(Math.abs(s.awa) / DEG) + 12) ? ipucT.ana + dt : Math.min(ipucT.ana, 0);
-      if (ipucT.ana > 3) { ipucT.ana = -40; const r = s.boom > 0 ? 'İskele' : 'Sancak', e = s.boom > 0 ? 'sancaktaki' : 'iskeledeki'; say(`Ana yelken ${s.boom > 0 ? 'sancağa' : 'iskeleye'} geçti: ${r} ana ıskotayı kas. Yükü alınca ${e} laçka olur.`, 'info', 6); }
     }
     if (Math.abs(s.x) > 600 || Math.abs(s.z) > 600) rebase();
     fetchT -= dt; if (fetchT <= 0) { fetchT = 1.5; updateSea(false); }
@@ -715,7 +727,7 @@ async function boot(saved) {
     const e = G.env, k = Math.min(1, dt * 0.9);
     for (const key of ['turb', 'cloud', 'dark', 'haze', 'fog', 'fogH', 'patch', 'cov', 'rain']) if (e['_' + key] !== undefined) e[key] += (e['_' + key] - e[key]) * k;
     if (e._el !== undefined) { e.sunEl += (e._el - e.sunEl) * Math.min(1, dt * 1.2); const d = wrapPi((e._az - e.sunAz) * DEG) / DEG; e.sunAz += d * Math.min(1, dt * 1.2); }
-    updateLighting(e, G.L);
+    updateLighting(e, G.L); simsek.adim(dt, camera, e.rain, !G.started || G.paused || G.photo);
     { // güverte ıslaklığı: yağmurda bütünü birkaç saniyede ıslanır, sert denizde serpinti başı ıslatır; güneşte yavaş kurur
       const w = U.uWet.value, ry = e.rain, by = clamp((waves.hs - 0.45) / 0.9, 0, 1) * clamp((Math.abs(s.u) - 1.5) / 2.5, 0, 1);
       if (G.snap) w.set(ry, by); else { w.x += (ry - w.x) * Math.min(1, dt * (ry > w.x ? 0.3 : 0.02)); w.y += (by - w.y) * Math.min(1, dt * (by > w.y ? 0.4 : 0.03)); }
@@ -738,7 +750,7 @@ async function boot(saved) {
     U.uWaterAlb.value.set(lerp(0.0035, 0.0065, e.dark), lerp(0.034, 0.031, e.dark), lerp(0.090, 0.044, e.dark));
     const kn = waves.windKn;
     // Çözülemeyen kılcal dalgaların pürüzü tayftan gelir. Köpük eşiği: yüzeyin kendi üstüne sıkışma oranı (dalga burada devrilir).
-    U.uCapMss.value = waves.capMss; U.uFoamJ.value = 0.41 - 0.075 * smoothstep(17, 33, U.uWindKn.value);      // kırılan tepelerin oranı (Monahan 1980: 20 knotta %1, 30 knotta %4 dolayı)
+    U.uCapMss.value = waves.capMss; U.uFoamJ.value = 0.375 - 0.105 * smoothstep(10, 34, U.uWindKn.value);      // kırılan tepelerin oranı: 15 knotta %0,6, 22 knotta %3, 30 knotta %8 dolayı (Monahan 1980 eğrisinin iki katı, ölçümlerin üst yarısı)
     U.uHs.value = waves.hs; physEnv.seaHs = waves.hs; physEnv.seaDir = waves.seaDir;
     wvec.x = -Math.sin(wind.dir + wind.shift) * wind.speed; wvec.z = Math.cos(wind.dir + wind.shift) * wind.speed;
     U.uWindVec.value.set(-Math.sin(wind.dir + wind.shift), Math.cos(wind.dir + wind.shift)); U.uWindKn.value = kn;
@@ -777,7 +789,12 @@ async function boot(saved) {
     if (G.demo) { vitrinKamera(dt); return; }
     const c = G.cam, fx = Math.sin(s.psi), fz = -Math.cos(s.psi);
     c.heading += wrapPi(s.psi - c.heading) * Math.min(1, dt * 1.4);
-    if (c.mode === 'dumenci') {
+    if (c.mode === 'guverte') {
+      // güverteden: kıçta, dümencinin arkasında ayakta duran birinin gözü. Baş ufku kısmen dengeler, tekne altında yatar
+      const k = model.k || [1, 1, 1], dm = model.dum; if (ekip) v3.copy(ekip.goz); else v3.set((s.crew || 0) * dm.x, dm.y, dm.z); const ry = s.twa >= 0 ? 1 : -1; c.yan = c.yan === undefined ? -ry : c.yan + clamp(-ry - c.yan, -dt * 0.7, dt * 0.7);
+      v3.set(c.yan * 0.34 / k[0], v3.y + (model.simit ? 0.10 : 0.42) / k[1], Math.min(3.46, v3.z + 1.20 / k[2])).applyMatrix4(model.root.matrixWorld); camPos.lerp(v3, Math.min(1, dt * 12));
+      const az = s.psi + c.yaw - c.yan * 0.05, pt = clamp(c.pitch - 0.25, -1.1, 1.0); camera.position.copy(camPos); camera.rotation.set(-pt * 0.9 + s.pitch * 0.4, -az, -s.phi * 0.42, 'YXZ');
+    } else if (c.mode === 'dumenci') {
       // göz: yekede rüzgârüstü oturakta, simitte simidin arkasında ayakta (çift simitte rüzgârüstündekinde). İnsan boyu tekneyle büyümez.
       const dm = model.dum; if (ekip) v3.copy(ekip.goz); else v3.set((s.crew || 0) * dm.x, dm.y, dm.z); v3.applyMatrix4(model.root.matrixWorld);
       camPos.lerp(v3, Math.min(1, dt * 14));
@@ -792,8 +809,14 @@ async function boot(saved) {
       camTarget.lerp(v3, Math.min(1, dt * (foc ? 5 : 9)));
       const camK = Math.max(K, BD.spec.mastH / 10.6);          // çerçeve: boy ve direk yüksekliğinden büyük olana göre
       const dist = (drone ? c.dist * 3.2 : c.dist) * (foc ? K : camK), pitch = drone ? clamp(c.pitch + 0.55, 0.15, 1.5) : clamp(c.pitch, -0.08, 1.35);
-      const az = (drone ? 0 : c.heading) + Math.PI + c.yaw;
-      v3.set(camTarget.x + Math.sin(az) * Math.cos(pitch) * dist, camTarget.y + Math.sin(pitch) * dist, camTarget.z - Math.cos(az) * Math.cos(pitch) * dist);
+      // kıçtan karada arkada rıhtım ve evler var: kamera suyun üstüne, baş tarafa geçer, tekneyi ve kenti birlikte görür; tekne açılınca ağır ağır arkaya döner
+      const bq = G.bagla && G.bagla.etkin && !foc && !tutorial.active ? G.bagla.V : null, qb = bq && bq.yer && bq.asama !== 'yanas' ? bq.q || G.bagla.olc() : null, rh = qb && qb.kic < 24 && Math.abs(qb.aci) < 1.2 ? 1 : 0; c.rih = c.rih === undefined || G.snap ? rh : c.rih + clamp(rh - c.rih, -dt * 0.16, dt * 0.22); const rr = smoothstep(0, 1, c.rih);
+      const az = (drone ? 0 : c.heading) + Math.PI * (1 - rr) + rr * 0.28 + c.yaw;
+      // kamera karaya, evlerin içine girmez: bakış çizgisi kıyıya varmadan durur; yer kalmazsa damların üstüne çıkar
+      let kes = dist, yuk = 0; if (!drone && !foc && !tutorial.active) { const hx = Math.sin(az) * Math.cos(pitch), hz = -Math.cos(az) * Math.cos(pitch); for (let q = 4; q < dist + 2; q += 2.5) if (geo.sd(camTarget.x + org.x + hx * q, camTarget.z + org.z + hz * q) < 2.5) { kes = q - 2.5; break; } if (kes < Math.min(dist, 0.9 * BD.spec.boy + 3)) { yuk = 1; kes = Math.min(dist, 0.9 * BD.spec.boy + 3); } }
+      if (kes < dist - 0.01) c.kisa = true;      // kıyı yüzünden kısaldıysa yumuşak açılır; yoksa uzaklık parmağı anında izler
+      c.kes = c.kes === undefined || G.snap || !c.kisa ? kes : kes < c.kes ? Math.max(kes, c.kes - dt * 60) : Math.min(kes, c.kes + dt * 14); if (kes >= dist - 0.01 && c.kes >= dist - 0.01) c.kisa = false; c.yuk = c.yuk === undefined ? yuk : c.yuk + clamp(yuk - c.yuk, -dt * 0.8, dt * 1.6);
+      v3.set(camTarget.x + Math.sin(az) * Math.cos(pitch) * c.kes, camTarget.y + Math.sin(pitch) * c.kes + c.yuk * 9, camTarget.z - Math.cos(az) * Math.cos(pitch) * c.kes);
       const wy = Math.max(waves.height(v3.x, v3.z, G.simT) + 0.7, geo.height(v3.x + org.x, v3.z + org.z) + 2.5); if (v3.y < wy) v3.y = wy;
       camPos.lerp(v3, Math.min(1, dt * 10));
       camera.position.copy(camPos); camera.up.set(0, 1, 0);
@@ -804,7 +827,7 @@ async function boot(saved) {
   }
   G.camInput = (dyaw, dpitch) => { G.cam.yaw = wrapPi(G.cam.yaw + dyaw); G.cam.pitch = clamp(G.cam.pitch + dpitch, -0.6, 1.4); if (G.photo) post.resetHistory(); };
   G.camZoom = (f) => { G.cam.dist = clamp(G.cam.dist * f, G.cam.focus ? 2 : 6, 60); if (G.photo) post.resetHistory(); };
-  G.nextCam = () => { const m = ['takip', 'dumenci', 'kusbakisi']; G.cam.mode = m[(m.indexOf(G.cam.mode) + 1) % 3]; if (G.cam.mode === 'dumenci') { G.cam.yaw = 0; G.cam.pitch = 0.2; } else { G.cam.yaw = 0.35; G.cam.pitch = 0.2; } post.resetHistory(); say({ takip: 'Kamera: takip', dumenci: 'Kamera: dümenci gözü', kusbakisi: 'Kamera: kuşbakışı' }[G.cam.mode], 'info', 1.5); };
+  G.nextCam = () => { const m = ['takip', 'guverte', 'dumenci', 'kusbakisi'], ad = { guverte: 'Güverteden', takip: 'Dışarıdan', dumenci: 'Dümencinin gözünden', kusbakisi: 'Kuşbakışı' }; G.cam.mode = m[(m.indexOf(G.cam.mode) + 1) % 4]; post.kesme = true; say(ad[G.cam.mode], 'info', 1.6); if (G.cam.mode === 'dumenci' || G.cam.mode === 'guverte') { G.cam.yaw = 0; G.cam.pitch = 0.2; } else { G.cam.yaw = 0.35; G.cam.pitch = 0.2; } post.resetHistory(); };
   G.setPhoto = (on) => { G.photo = on; post.photo = on; G.paused = on; if (U.uPTOn.value > 0) U.uPTOn.value = on ? 2 : 1; post.resetHistory(); };
 
   // kayaya çarpan dalganın serpintisi: kameraya 260 m'den yakın kayaların dalgaya bakan kenarı; dalga yönü değişince kenar yeniden bulunur
@@ -821,7 +844,14 @@ async function boot(saved) {
     }
   }
 
-  const ekipOdak = new THREE.Vector3(), ekipG = { benim: false, odak: null, kam: null, rig: null };
+  const ekipOdak = new THREE.Vector3(), ekipG = { benim: false, odak: null, kam: null, rig: null, cev: { cevre: [], hava: { gece: false, yagmur: false, gunes: true, soguk: false }, ders: false } };
+  // ekibin çevresinde gördükleri: yakındaki yelkenliler ve gemiler (tekne ekseninde), hava; js/yasam.js bakışı ve uğraşı buradan seçer
+  let cevT = 0; const cevHavuz = new Map(); function ekipCevre(dt) {
+    if ((cevT -= dt) > 0) return; cevT = 0.25; const L = ekipG.cev.cevre, C = Math.cos(s.psi), S = Math.sin(s.psi), e = G.env, A = []; L.length = 0;
+    for (const b of world.ai) { if (b.gizli) continue; const u = Math.hypot(b.x - s.x, b.z - s.z); if (u < 900) A.push([u, b, b.x - s.x, b.z - s.z, 'yelkenli', 2.5]); } for (const g of G.gemiler.liste) { const x = g.x - org.x - s.x, z = g.z - org.z - s.z, u = Math.hypot(x, z); if (u < 3500) A.push([u * 0.5, g, x, z, 'gemi', 7]); }
+    A.sort((p, q) => p[0] - q[0]); for (const [u, o, x, z, tip, h] of A.slice(0, 5)) { let c = cevHavuz.get(o); if (!c) { if (cevHavuz.size > 60) cevHavuz.clear(); cevHavuz.set(o, c = { p: new THREE.Vector3(), o, tip, uz: 0 }); } c.p.set(x * C + z * S, h, z * C - x * S); c.uz = Math.hypot(x, z); c.tip = tip; void u; L.push(c); }
+    Object.assign(ekipG.cev.hava, { gece: G.L.night > 0.6, yagmur: e.rain > 0.2, gunes: e.cloud < 0.5 && e.sunEl > 12, soguk: !!ekip && ekip.kilik === 'kis' }); ekipG.cev.ders = !G.started || !!(G.mode === 'egitim' && tutorial.active);
+  }
   function updateVisuals(dt) {
     const root = model.root;
     root.position.set(s.x, s.y, s.z); root.rotation.set(s.pitch, -s.psi, -s.phi, 'YXZ'); root.updateMatrixWorld(true);
@@ -829,7 +859,7 @@ async function boot(saved) {
     U.uBoatMat.value.copy(boatMat); U.uBoatInv.value.copy(boatMat).invert();
     v3.set(0, 0.434 * RIG.mastTop[1], -0.3).applyMatrix4(boatMat); U.uBoatSphere.value.set(v3.x, v3.y, v3.z, Math.max(7.4 * K, 0.62 * BD.spec.mastH + 0.9));
     U.uBoatSpeed.value = Math.abs(s.u);
-    if (ekip) { const od = G.cam.focus && !G.demo && G.cam.mode === 'takip' ? rig.anchor(G.cam.focus, ekipOdak) : null; ekipG.benim = !G.demo && !G.freeCam && G.cam.mode === 'dumenci'; ekipG.odak = od ? ekipOdak : null; ekipG.kam = camera.position; ekipG.rig = rig; basNobeti(); giyin(); ekip.update(s, dt, G.simT, boatMat, ekipG); }
+    if (ekip) { const od = G.cam.focus && !G.demo && G.cam.mode === 'takip' ? rig.anchor(G.cam.focus, ekipOdak) : null; ekipG.benim = !G.demo && !G.freeCam && G.cam.mode === 'dumenci'; ekipG.odak = od ? ekipOdak : null; ekipG.kam = camera.position; ekipG.rig = rig; basNobeti(); giyin(); ekipCevre(dt); ekip.update(s, dt, G.simT, boatMat, ekipG); }
     rig.bag = G.bagla ? G.bagla.ciz() : null; rig.update(s, dt, G.simT, boatMat);
     if (!G.started) world.seyir(dt, { dir: wind.dir + wind.shift, speed: wind.speed }, s);
     yunus.update(dt, waves);
@@ -914,7 +944,7 @@ async function boot(saved) {
     if (probeN > 22 && d > 2 && d < 100) probeDt.push(d);
     if (probeDt.length >= 36 || (probeT0 && now - probeT0 > 3000)) {
       probeDt.sort((a, b) => a - b);
-      refresh = probeDt.length >= 12 && probeDt[probeDt.length >> 1] > 26 ? 30 : 60;
+      refresh = G.set.kare === 30 || (probeDt.length >= 12 && probeDt[probeDt.length >> 1] > 26) ? 30 : 60;
       probing = false; dynScale = maxScale; applyQuality(false); post.resetHistory(); lockT = 3; G.stats.refresh = refresh;
       document.body.classList.add('ready');
     }
@@ -952,6 +982,7 @@ async function boot(saved) {
   }
   G.adapt = adaptQuality; G.adaptState = () => ({ refresh, dynScale: +dynScale.toFixed(2), q: G.set.quality, outPR, userQ, probing, boostCeil: +boostCeil.toFixed(2) });
   function frame(now) {
+    if (G.set.kare === 30 && !G.manualLoop && !probing && G.started && now - last < 27) { requestAnimationFrame(frame); return; }      // video düzeni: iki ekran tazelemesinde bir kare
     const rawDt = Math.min(1, Math.max(0.001, (now - last) / 1000)), dtReal = Math.min(0.05, rawDt); last = now;      // benzetim adımı sınırlı, kare hızı ölçümü gerçek süreyle
     if (probing) probeFrame(now);
     G.t += dtReal;
@@ -985,17 +1016,17 @@ async function boot(saved) {
     }
     if (!G.manualLoop) requestAnimationFrame(frame);
   }
-  G.particles = particles; G.camSnap = () => { const root = model.root; root.position.set(s.x, s.y, s.z); root.rotation.set(s.pitch, -s.psi, -s.phi, 'YXZ'); root.updateMatrixWorld(true); G.cam.heading = s.psi; for (let i = 0; i < 6; i++) updateCamera(0.2); post.resetHistory(); };
+  G.particles = particles; G.camSnap = () => { G.cam.rih = G.cam.kes = G.cam.yuk = undefined; const root = model.root; root.position.set(s.x, s.y, s.z); root.rotation.set(s.pitch, -s.psi, -s.phi, 'YXZ'); root.updateMatrixWorld(true); G.cam.heading = s.psi; for (let i = 0; i < 6; i++) updateCamera(0.2); post.resetHistory(); };
   G.setScale = (v) => { probing = false; dynScale = v; maxScale = Math.max(maxScale, v); resize(); post.resetHistory(); };
   G.adim = (dt) => { G.t += dt; simulate(dt); U.uTime.value = G.simT; waves.update(dt, G.simT); updateVisuals(dt); ui.update(dt, camera); };      // sınama: sahne çizilmeden bir kare (ekip yürür, halat bekler)
   let ffN = 0; G.ff = (secs, seyrek) => elsiz(() => { const n = Math.round(secs * 60); for (let i = 0; i < n; i++) { simulate(1 / 60); if (seyrek && ++ffN % 20) continue; wakeSources(); waves.update(seyrek ? 1 / 3 : 1 / 60, G.simT, true); } });      // seyrek: uzun sınamada deniz yüzeyi üçte bir saniyede bir yenilenir
-  G.frame = frame; G.waves = waves; G.camera = camera; G.renderer = renderer; G.post = post; G.world = world; G.water = water; G.terrain = terrain; G.relief = relief; G.flora = flora; G.shore = shore; G.towns = towns; G.landmarks = landmarks; G.rebase = rebase; G.jumpTo = jumpTo; G.rig = rig; G.model = model; G.waves = waves; G.camera = camera;
+  G.U = U; G.frame = frame; G.waves = waves; G.camera = camera; G.renderer = renderer; G.post = post; G.world = world; G.water = water; G.terrain = terrain; G.relief = relief; G.flora = flora; G.shore = shore; G.towns = towns; G.landmarks = landmarks; G.rebase = rebase; G.jumpTo = jumpTo; G.rig = rig; G.model = model; G.waves = waves; G.camera = camera;
   G.apply = { weather: applyWeather, time: applyTime, wind: applyWind, features: applyFeatures, quality: applyQuality };
   G.saveSettings = () => store('set', Object.assign({}, G.set, { quality: userQ }));      // otomatik düşürülen düzey değil, seçilen düzey saklanır
 
   // kayıtlı ayarlar
   const sv = store('set');
-  if (sv) { Object.assign(G.set.feat, sv.feat || {}); for (const k of ['weather', 'time', 'windKn', 'windDir', 'quality', 'tillerMode', 'sound', 'boat']) if (sv[k] !== undefined) G.set[k] = sv[k]; }
+  if (sv) { Object.assign(G.set.feat, sv.feat || {}); for (const k of ['weather', 'time', 'windKn', 'windDir', 'quality', 'gor', 'kare', 'tillerMode', 'sound', 'boat']) if (sv[k] !== undefined) G.set[k] = sv[k]; }
   if (saved && saved.set) Object.assign(G.set, saved.set);
   G.course.best = store('best');
   jumpTo(HOME[0], HOME[1]);

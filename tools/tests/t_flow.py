@@ -1,3 +1,4 @@
+import os
 # Eğitimin baştan sona akış sınaması: her adım "Göster" işleviyle (teknenin kendisi) oynatılır, bilgi kartları kendiliğinden geçilir.
 # Her adımın kaç saniyede tamamlandığı yazılır; takılan adım "TAKILDI" diye işaretlenir. Görüntü alınmaz.
 import sys, json, os
@@ -7,7 +8,7 @@ from playwright.sync_api import sync_playwright
 port=shot.serve()
 ONLY = sys.argv[1] if len(sys.argv) > 1 else ''
 JS = r"""
-(only) => {
+([only, IZ]) => {
   const G = window.__sim, s = G.s, D = Math.PI / 180, KN = 0.5144, out = [], T = G.tutorial;
   G.setScale(0.25);
   const $ = (id) => document.getElementById(id);
@@ -15,7 +16,7 @@ JS = r"""
   document.querySelector('#start [data-start=egitim]').click(); G.ff(0.1);
   T.autoplay = true;
   const list = T.list(); let bad = 0, total = 0;
-  const from = only ? list.findIndex((d, i) => String(i + 1) === only) : 0, to = only ? from + 1 : list.length;
+  const AR = only.split('-'), from = only ? +AR[0] - 1 : 0, to = only ? +(AR[1] || AR[0]) : list.length;
   if (only) T.open(from);
   let lastKey = '', t = 0, tStep = 0, guard = 0;
   out.push(`ders sayısı ${list.length}`);
@@ -29,6 +30,7 @@ JS = r"""
     var prevDo = $('l-do').textContent + (T.step === 0 ? '' : '') ;
     // bitiş kartındaysa bir sonraki derse geç
     G.ff(0.1); t += 0.1; tStep += 0.1;
+    if (IZ && T.chapter + 1 === +IZ && Math.round(t * 10) % 10 === 0) out.push(`      iz ${key} P ${s.L.mainP.toFixed(2)} S ${s.L.mainS.toFixed(2)} kay ${s.kay.mainP.toFixed(0)} ${s.kay.mainS.toFixed(0)} ${s.mainKey} bumba ${(s.boom / D).toFixed(0)} twa ${(s.twa / D).toFixed(0)} auto ${s.autoMain} emir ${Object.keys(s.emir).join()} kos ${Object.keys(s.kos).join()} tut ${Object.keys(s.tutulan).join()}`);
     if (tStep > 150) { out.push(`   ${key.padEnd(6)} TAKILDI  ${$('l-do').textContent} {${$('l-task').textContent}} [${st()}]`); bad++; T.next(); lastKey = ''; tStep = 0; }
   }
   out.push(`bitti: ${total} adım, ${bad} takıldı, benzetim süresi ${(t / 60).toFixed(1)} dk, etkin=${T.active} kip=${G.mode} [${st()}]`);
@@ -48,7 +50,7 @@ with sync_playwright() as p:
     pg.route('https://fonts.gstatic.com/**', lambda r: r.abort())
     pg.goto(f'http://127.0.0.1:{port}/index.html')
     pg.wait_for_function("window.__sim && (window.__sim.ready || window.__simError)", timeout=180000)
-    res = pg.evaluate(JS, ONLY)
+    res = pg.evaluate(JS, [ONLY, os.environ.get('IZ', '')])
     for l in res: print(l)
     for l in dict.fromkeys(logs):
         if 'ERR_FAILED' in l or 'ERR_TUNNEL' in l: continue

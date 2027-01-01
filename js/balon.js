@@ -98,6 +98,7 @@ export function balonEkip(s, B, awa, lee, bum, dt) {
     if (lee !== b.yan && awa > 125) { L[y] = yak(L[y], 1, 1.4, dt); L[k] = yak(L[k], 0.5, 1.1, dt); return; }
     L[k] = yak(L[k], 1, 1.2, dt); L.tack = yak(L.tack, 1 - 0.7 * sm(115, 150, awa), 0.2, dt);
   }
+  if (L.balMandar < 0.95) { L[y] = yak(L[y], 1, 0.9, dt); return; }      // baş tepeye varmadan ıskota kasılmaz: balon yarı yolda dolarsa mandar gelmez
   // öpücük: yaka kıvrılana dek ağır ağır boşla, kıvrılınca bir tutam al
   if (b.dolu < 0.4) { L[y] = yak(L[y], Math.max(0.02, b.idS - 0.10), 0.5, dt); return; }
   const e = b.idS + 0.055 - L[y]; if (b.nefes > 0) { b.nefes -= dt; L[y] = yak(L[y], b.idS - 0.02, 0.10, dt); } else if (b.kivrim > 0.42) b.nefes = 1.4; else L[y] = yak(L[y], b.idS + 0.055, Math.abs(e) > 0.09 ? 0.3 : 0.022, dt);

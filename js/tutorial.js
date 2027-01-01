@@ -251,7 +251,7 @@ export function createTutorial(G) {
     { id: 'anaiskota', ad: 'Ana ıskota', alt: 'Ana ıskota', grup: 'Seyir', kur: { yer: 'seyir', twa: 90, wind: 11, oto: 'flok ince' }, show: 'trim',
       son: 'Kural tek: çırpana kadar boşla, çırpma bitene kadar kas. Rota değiştikçe ıskota da değişir.',
       steps: [
-        { info: true, fig: ['donanim', 'mainSheet'], cam: ['sheetBoom', 0.45, 0.5, 7.5, -1], rope: ['mainSheet'], label: ['sheetBoom', 'Ana ıskota'], do: 'Ana ıskota: teknenin gaz pedalı', why: 'Bumbayı tutar, yelkenin açısını ayarlar. İki tanedir: biri iskeleye, biri sancağa iner. Yelkeni her an yalnız biri taşır; öbürü laçka sarkar. Yanan şerit taşıyandır.' },
+        { info: true, fig: ['donanim', 'mainSheet'], cam: ['sheetBoom', 0.45, 0.5, 7.5, -1], rope: ['mainSheet'], label: ['sheetBoom', 'Ana ıskota'], do: 'Ana ıskota: teknenin gaz pedalı', why: 'Bumbayı tutar, yelkenin açısını ayarlar. İki tanedir: biri iskeleye, biri sancağa iner. Yelken hangi yandaysa onu o yandaki tutar; öbürü laçka sarkar. Yanan şerit tutandır.' },
         { info: true, fig: ['uc', ''], do: 'Üç durum var', why: 'Yelken çok boşsa çırpar, çekmez. Çok kasılıysa tekneyi yana yatırır, ileri az iter. Doğrusu tam arasıdır: çırpmanın bittiği yer.' },
         { info: true, kart: 'mainP', do: 'Ana ıskotanın kartı', why: '' },
         laska('mainSheet', 0.95, { fig: ['uc', 'bos'], do: 'Boşla: yelken çırpsın', why: 'Bumba dışarı açılır. Yelkenin ön kenarı önce titrer, sonra hepsi çırpar: güç gitti, tekne yavaşlıyor.', check: () => G.s.luffMain > 0.6, hold: 0.8, task: () => (G.s.luffMain > 0.6 ? 'Çırpıyor' : 'Devam et') + ` · ${kn().toFixed(1)} kn` }),
@@ -263,15 +263,17 @@ export function createTutorial(G) {
       ] },
 
     { id: 'ikiana', ad: 'İki ana ıskota: iskele ve sancak', alt: 'İskele ana ıskota, sancak ana ıskota', grup: 'Seyir', kur: { yer: 'seyir', twa: 60, wind: 11, oto: 'flok ince' },
-      son: 'Yelkeni rüzgârüstündeki ıskota taşır. Hangisini gerersen bumba onun yanına gelir, öbürü laçka olur.',
-      // wa: bumbayı tutan (rüzgârüstündeki), za: boştaki (rüzgâraltındaki) ıskota; derse girerken seçilir
+      son: 'Yelken hangi yandaysa o yandaki ıskota çalışır, karşıdaki laçka durur. Flokta da aynıdır: ikisi hep birlikte taraf değiştirir.',
+      // wa: yelkenin yanındaki (çalışan), za: karşıdaki (rüzgârüstündeki, laçka) ıskota; derse girerken seçilir
       steps: [
-        { info: true, fig: 'karsi', cam: ['sheetBoom', 0.12, 0.5, 6.5], rope: ['mainP', 'mainS'], label: ['sheetBoom', 'İki ana ıskota'], enter: () => { wa = G.s.mainKey; za = wa === 'mainP' ? 'mainS' : 'mainP'; G.s.autoMain = false; }, do: 'Bumbaya iki ıskota bağlı', why: () => `Biri iskeleye, biri sancağa iner. Yelken şu an ${YAN[za]} yanda. Onu ${YAN[wa]} ıskota tutuyor; ${YAN[za]} ıskota laçka.` },
-        kas(() => za, 0, { rope: () => [za, wa], label: () => [za === 'mainP' ? 'anaP' : 'anaS', YAN2[za] + ' ana ıskota'], do: () => `${YAN2[za]} ana ıskotayı kas: sonuna kadar`, why: () => `Gerildiği an ekip ${YAN[wa]} ıskotayı bıraktı: o şerit laçka oldu. Bumbayı artık kendi yanındaki halat tutuyor; dalgada sallanmaz, içeri de kaçmaz.`, check: () => L()[za] <= 0.05 && L()[wa] >= 0.8, hold: 0.8, task: () => `${YAN2[wa]}: ` + (L()[wa] >= 0.8 ? 'laçka' : 'gergin') + ` · bumba ${Math.round(Math.abs(G.s.boom) / DEG)}°` }),
-        laska(() => za, 0.75, { rope: () => [za], label: () => [za === 'mainP' ? 'anaP' : 'anaS', YAN2[za] + ' ana ıskota'], do: () => `${YAN2[za]} ana ıskotayı boşla`, why: 'İki ıskota da boş: yelken açıldı ve çırpıyor. Sağanakta tekne çok yatarsa ilk yapılacak budur.', check: () => L()[za] >= 0.72 && G.s.luffMain > 0.5 }),
-        kas(() => wa, 0, { rope: () => [wa, za], label: () => [wa === 'mainP' ? 'anaP' : 'anaS', YAN2[wa] + ' ana ıskota'], do: () => `${YAN2[wa]} ana ıskotayı kas: sonuna kadar`, why: 'Bumba önce ortaya gelir, sonra rüzgârüstüne geçer. Hafif havada, rüzgâra yakın giderken yelkeni ortada tutmak için böyle çekilir.', check: () => L()[wa] <= 0.05, task: () => `${YAN2[za]}: ` + (L()[za] >= 0.8 ? 'laçka' : 'boşu alınmış') + ` · bumba ${Math.round(Math.abs(G.s.boom) / DEG)}°` }),
-        trimMain({ do: 'Şimdi doğru yere getir: turuncu çizgiye', why: () => `Yelkeni yeniden ${YAN[G.s.mainKey]} ıskota taşıyor, öbürü laçka. Tramoladan sonra roller değişir.`, cam: ['sheetBoom', 0.45, 0.5, 7.5, -1], label: ['sheetBoom', 'Ana ıskota'] }),
-        soru('Yelken iskele yanda açık. Onu hangi ıskota taşıyor?', ['İskele', 'Sancak'], 1, 'Taşıyan, yelkenin karşı yanındaki, yani rüzgârüstündeki ıskotadır. Aynı yandaki laçka durur.'),
+        { info: true, fig: 'karsi', cam: ['sheetBoom', 0.12, 0.5, 6.5], rope: ['mainP', 'mainS'], label: ['sheetBoom', 'İki ana ıskota'], enter: () => { wa = G.s.boom > 0 ? 'mainS' : 'mainP'; za = wa === 'mainP' ? 'mainS' : 'mainP'; G.s.autoMain = false; }, do: 'Bumbaya iki ıskota bağlı', why: () => `Biri iskeleye, biri sancağa iner. Yelken şu an ${YAN[wa]} yanda: onu ${YAN[wa]} ıskota tutuyor. ${YAN2[za]} ıskota laçka. Flokta da kural aynı.` },
+        laska(() => wa, 0.8, { rope: () => [wa], label: () => [wa === 'mainP' ? 'anaP' : 'anaS', YAN2[wa] + ' ana ıskota'], do: () => `${YAN2[wa]} ana ıskotayı boşla`, why: 'Yelkeni tutan oydu: bumba açıldı, yelken çırpıyor. Sağanakta tekne çok yatarsa ilk yapılacak budur.', check: () => L()[wa] >= 0.76 && G.s.luffMain > 0.5 }),
+        trimMain({ do: 'Yeniden kas: turuncu çizgiye', why: () => `Bumba içeri geldi, yelken doldu. Seyirde işin hepsi bu halatta: ${YAN[wa]} ana ıskota.`, cam: ['sheetBoom', 0.45, 0.5, 7.5, -1], label: ['sheetBoom', 'Ana ıskota'] }),
+        kas(() => za, 0, { rope: () => [za, wa], label: () => [za === 'mainP' ? 'anaP' : 'anaS', YAN2[za] + ' ana ıskota'], cam: ['sheetBoom', 0.12, 0.5, 6.5], do: () => `Şimdi karşıdakini, ${YAN[za]} ana ıskotayı kas`, why: () => `Ekip ${YAN[wa]} ıskotayı bıraktı. Bumba ortayı geçip rüzgârüstüne geliyor: yelken ters dolar. Hıza bak: tekne yol kaybeder, pruvası döner.`, check: () => G.s.anaFaca && L()[wa] >= 0.8, hold: 2.5, task: () => `${YAN2[wa]}: ` + (L()[wa] >= 0.8 ? 'laçka' : 'gergin') + ` · bumba ${Math.round(Math.abs(G.s.boom) / DEG)}° · ${kn().toFixed(1)} kn` }),
+        laska(() => za, 0.98, { rope: () => [za], label: () => [za === 'mainP' ? 'anaP' : 'anaS', YAN2[za] + ' ana ıskota'], do: () => `${YAN2[za]} ana ıskotayı boşla: sonuna kadar`, why: 'Yelken rüzgârla kendi yanına döner. Karşıdaki ıskota seyirde hep böyle boş durmalı.', check: () => L()[za] >= 0.94 && !G.s.anaFaca }),
+        trimMain({ do: 'Yelkenin yanındakini kas: turuncu çizgiye', why: () => `Yelkeni yine ${YAN[wa]} ıskota tutuyor. Tekne yeniden yol alır.`, cam: ['sheetBoom', 0.45, 0.5, 7.5, -1], label: ['sheetBoom', 'Ana ıskota'] }),
+        soru('Yelken iskele yanda açık. Onu hangi ıskota tutuyor?', ['İskele', 'Sancak'], 0, 'Yelken hangi yandaysa o yandaki ıskota çalışır. Karşıdaki laçka durur.'),
+        soru('Tramola attın, yelkenler sancağa geçti. Hangileri çalışır?', ['Ana iskele, flok sancak', 'İkisi de sancak'], 1, 'Ana da flok da aynı yandadır: iki sancak ıskotası çalışır, iki iskele ıskotası laçka durur.'),
       ] },
 
     { id: 'floktrim', ad: 'Flok ıskotası: trim', alt: 'Çalışan flok ıskotası', grup: 'Seyir', kur: { yer: 'seyir', twa: 90, wind: 11, oto: 'ana ince' }, show: 'trim',
@@ -589,13 +591,13 @@ export function createTutorial(G) {
 
   // ---- şamandıraya yaklaşma (dönüş dersi) ----
   // Tekne şamandıranın 120 m gerisine, dar apaz rotasına konur; ana ıskota boş, tekne ağır ağır süzülür.
-  let near = false, missT = 0;
+  let near = false, missT = 0, ustT = 0;
   function approach() {
     const sv = G.s;
     G.place('seyir', 58, G.openSide(58), { furl: 1, jibP: 1, jibS: 1 });
     const fx = Math.sin(sv.psi), fz = -Math.cos(sv.psi);
     sv.x = G.WORLD.mooring[0] - fx * 120; sv.z = G.WORLD.mooring[1] - fz * 120; sv.L.mainSheet = 0.97; sv.u = 1.1; sv.v = 0;
-    G.markAt = G.WORLD.mooring; near = false; missT = 0;
+    G.markAt = G.WORLD.mooring; near = false; missT = ustT = 0;
   }
   // şamandıraya dönmek için teknenin döneceği yön (+ sancak)
   const bearErr = () => { const sv = G.s; return wrap(Math.atan2(G.WORLD.mooring[0] - sv.x, -(G.WORLD.mooring[1] - sv.z)) - sv.psi); };
@@ -610,9 +612,11 @@ export function createTutorial(G) {
   function missed(dt) {
     const d = moorDist();
     if (d < 9) near = true;
-    missT = kn() < 0.35 && d > 7 ? missT + dt : 0;
-    const gone = (near && d > 16) || d > 200;
-    if (gone || missT > 25) { G.say(gone ? 'Şamandıra kaçtı. Sorun değil: yeniden yaklaşıyoruz.' : 'Tekne yolda kaldı: yeniden yaklaşıyoruz.', 'warn', 3.5); approach(); G.camSnap(); jump(1); return true; }
+    missT = kn() < 0.35 && d > 7 ? missT + dt : kn() < 0.95 && d > 11 ? missT + dt * 0.8 : Math.max(0, missT - dt * 2);
+    // rüzgâraltına düşen tekne şamandıraya yelkenle çıkamaz: yönü artık rüzgâr gözünün içindedir
+    { const sv = G.s, b = Math.atan2(G.WORLD.mooring[0] - sv.x, -(G.WORLD.mooring[1] - sv.z)), a = Math.abs(wrap(G.wind.dir + G.wind.shift - b)); ustT = a < 37 * DEG && d > 11 && kn() < 2.2 ? ustT + dt : Math.max(0, ustT - dt); }
+    const gone = (near && d > 16) || d > 200, ust = ustT > 7;
+    if (gone || ust || missT > 20) { G.say(ust ? 'Rüzgâraltına düştün: şamandıra artık rüzgârın gözünde, yelkenle oraya düz gidilmez. Yeniden yaklaşıyoruz.' : gone ? 'Şamandıra kaçtı. Sorun değil: yeniden yaklaşıyoruz.' : 'Tekne yolda kaldı: yeniden yaklaşıyoruz.', 'warn', ust ? 6 : 3.5); approach(); G.camSnap(); jump(1); return true; }
     return false;
   }
 

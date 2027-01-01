@@ -30,7 +30,7 @@ with sync_playwright() as p:
               s.autoMain = s.autoJib = s.autoTune = true; const git = (ad, a, y, sn) => { __ne = ad; G.pilot = { twa: a, side: y }; __bekle(() => Math.abs(s.twa * 57.3 - a * y) < 8, 70); __bekle(() => false, sn); yaz(ad); }; const y = s.twa >= 0 ? 1 : -1;
               git('orsa', 48, y, 12); git('tramola', 48, -y, 14); git('apaz', 90, -y, 10); git('geniş apaz', 150, -y, 12); git('kavança', 150, y, 14); git('orsa 2', 50, y, 12);
               for (const k of ['mainP', 'mainS', 'jibP', 'jibS', 'mainS', 'mainP', 'jibS', 'jibP']) { __ne = 'elle ' + k; G.emir(k, 1); __bekle(() => !s.emir[k], 45); __bekle(() => false, 2); const z = o(k); out.push(['elle ' + k, +s.L[z].toFixed(2), 1, true, `${k} ${s.L[k].toFixed(2)} ${z} ${s.L[z].toFixed(2)} ${(s.engel && s.engel.m) || ''}`]); }
-              s.autoMain = s.autoJib = s.autoTune = true; git('yeniden ekip', 60, y, 14);
+              s.autoMain = s.autoJib = s.autoTune = true; git('yeniden ekip', 60, y, 34);
               for (const c of ['reef1', 'shake', 'douse', 'hoist']) { __ne = c; G.pilot = { twa: c === 'hoist' ? 40 : 60, side: y }; G.crew(c); __bekle(() => false, 3); __bekle(() => !G.crewBusy(), 120); __bekle(() => false, 8); yaz(c); }
               return { out, v: __al() }; }""")
             for ad,a,f,jv,m in r['out']: 

@@ -13,7 +13,7 @@ export const KN_MAX = 4;      // güverteye gölgesi düşen en çok kişi
 
 // Yüzeyin türü (tur): 0 kumaş, 1 yüz ve boyun, 2 el, kol, bacak, 3 gözlük camı, 4 ayakkabı, 5 şapka, 6 saç ve kaş (alfa), 7 göz, 8 gözlük çerçevesi, 9 can yeleği
 const KISI_VAR = /* glsl */`
-varying vec3 vBind; varying float vTur; uniform vec3 uKG, uBasY;      // uKG: görünürlük, dümencinin gözünden bakılıyor, gözlük takılı; uBasY: başın tepesi (bağ duruşunda)
+varying vec3 vBind; varying float vTur; uniform vec4 uAgiz; uniform vec3 uKG, uBasY;      // uKG: görünürlük, dümencinin gözünden bakılıyor, gözlük takılı; uBasY: başın tepesi (bağ duruşunda)
 float kisiPur(float t) { return t < 0.5 ? 0.86 : t < 1.5 ? 0.50 : t < 2.5 ? 0.54 : t < 3.5 ? 0.06 : t < 4.5 ? 0.50 : t < 5.5 ? 0.84 : t < 6.5 ? 0.58 : t < 7.5 ? 0.10 : t < 8.5 ? 0.32 : 0.52; }`;
 
 // ad: ekip.bin içindeki kişi. Sıra: dümenci, sonra ekip
@@ -37,10 +37,14 @@ export async function loadCrew(kilik = 'yaz') {
 }
 
 function malzeme(dk) {
-  const m = patchMaterial(new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 1, metalness: 0, map: dk[0], normalMap: dk[1], side: THREE.DoubleSide }), { rt: true, shadowMask: 7, pt: true, gv: 2 }), f0 = m.onBeforeCompile, uG = { value: new THREE.Vector3(1, 0, 1) }, uB = { value: new THREE.Vector3(0, 1.75, 0) };
-  m.customProgramCacheKey = () => 'insan3'; m.onBeforeCompile = (sh) => {
-    f0(sh); sh.uniforms.uKG = uG; sh.uniforms.uBasY = uB;
-    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute float tur; varying vec3 vBind; varying float vTur;').replace('#include <begin_vertex>', '#include <begin_vertex>\n  vBind = position; vTur = tur;');
+  const m = patchMaterial(new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 1, metalness: 0, map: dk[0], normalMap: dk[1], side: THREE.DoubleSide }), { rt: true, shadowMask: 7, pt: true, gv: 2 }), f0 = m.onBeforeCompile, uG = { value: new THREE.Vector3(1, 0, 1) }, uB = { value: new THREE.Vector3(0, 1.75, 0) }, uA = { value: new THREE.Vector4(1.58, 0.10, 0, 1) };      // uA: ağız çizgisinin yüksekliği, yüzün önü, açıklık, ölçek
+  m.customProgramCacheKey = () => 'insan5'; m.onBeforeCompile = (sh) => {
+    f0(sh); sh.uniforms.uKG = uG; sh.uniforms.uBasY = uB; sh.uniforms.uAgiz = uA;
+    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute float tur; varying vec3 vBind; varying float vTur; uniform vec4 uAgiz;').replace('#include <begin_vertex>', `#include <begin_vertex>
+  vBind = position; vTur = tur;
+  if (uAgiz.z > 0.001 && tur > 0.5 && tur < 1.5) {      // konuşurken alt çene iner: alt dudak ve çene ucu, boyna doğru söner
+    float c = smoothstep(0.003, -0.006, position.y - uAgiz.x) * smoothstep(-0.085, -0.045, position.y - uAgiz.x) * smoothstep(uAgiz.y - 0.045, uAgiz.y + 0.01, position.z) * smoothstep(0.055, 0.025, abs(position.x));
+    transformed.y -= 0.009 * uAgiz.z * c; transformed.z -= 0.0035 * uAgiz.z * c; }`);
     sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\n' + KISI_VAR)
       .replace('#include <map_fragment>', `
   float kisiN = fract(52.9829189 * fract(dot(floor(gl_FragCoord.xy), vec2(0.06711056, 0.00583715)))); vec4 kisiM = texture2D(map, vMapUv); vec4 kisiD = texture2D(uNoiseTex, vMapUv * 33.0), kisiE = texture2D(uNoiseTex, vMapUv.yx * 71.0 + 0.37);
@@ -52,7 +56,9 @@ function malzeme(dk) {
   bool kisiSac = vTur > 5.5 && vTur < 6.5; vec3 sacQ = vBind - uBasY; float sacB = length(sacQ.xz) + max(-sacQ.y, 0.0), sacF = atan(sacQ.x, sacQ.z + 1e-5) / 6.2831853, sacL = clamp(log2(max(vViewPosition.z, 0.05) * 1.7), 0.0, 6.0), sacTel = 0.0, sacD = 0.0;
   vec3 sac1 = dFdx(-vViewPosition), sac2 = dFdy(-vViewPosition); vec2 sacG = vec2(dFdx(sacB), dFdy(sacB));
   if (kisiSac) { vec2 u1 = vec2(sacF * 2.0, sacB * 0.8), u2 = vec2(sacF * 7.0 + 0.3, sacB * 1.7); float a1 = textureLod(uNoiseTex, u1, sacL).r, a2 = textureLod(uNoiseTex, u2, sacL + 1.0).g; sacTel = ((a1 - 0.5) * 1.1 + (a2 - 0.5) * 1.0) * (1.0 - smoothstep(4.0, 16.0, vViewPosition.z)); sacD = (textureLod(uNoiseTex, u1 + vec2(0.006, 0.0), sacL).r - a1) * 2.2 + (textureLod(uNoiseTex, u2 + vec2(0.008, 0.0), sacL + 1.0).g - a2) * 1.6; diffuseColor.rgb *= clamp(1.0 + 1.25 * sacTel, 0.35, 1.9); }
-  diffuseColor.rgb *= kisiM.rgb; diffuseColor.rgb *= kisiKumas ? 0.90 + 0.12 * kisiD.a + 0.08 * kisiE.r : kisiTen ? 0.94 + 0.07 * kisiD.r + 0.05 * kisiE.a : 1.0;`)
+  diffuseColor.rgb *= kisiM.rgb; diffuseColor.rgb *= kisiKumas ? 0.90 + 0.12 * kisiD.a + 0.08 * kisiE.r : kisiTen ? 0.94 + 0.07 * kisiD.r + 0.05 * kisiE.a : 1.0;
+  float kisiIc = vTur > 0.5 && vTur < 1.5 && (!gl_FrontFacing || (vBind.z < uAgiz.y + 0.004 && vBind.z > uAgiz.y - 0.06 && abs(vBind.x) < 0.015 && abs(vBind.y - uAgiz.x) < 0.018)) ? 1.0 : 0.0;      // ağzın içi: karanlık
+  if (vTur > 0.5 && vTur < 1.5 && uAgiz.z > 0.01) diffuseColor.rgb *= 1.0 - 0.86 * smoothstep(0.0055, 0.0018, abs(vBind.y - uAgiz.x + 0.0022)) * smoothstep(0.023, 0.013, abs(vBind.x)) * smoothstep(0.02, 0.30, uAgiz.z) * step(uAgiz.y, vBind.z);`)
       .replace('#include <normal_fragment_maps>', `
   vec3 sacR1 = cross(sac2, normal), sacR2 = cross(normal, sac1), sacT3 = sacR1 * sacG.x + sacR2 * sacG.y; sacT3 *= sign(dot(sac1, sacR1)) / max(length(sacT3), 1e-9);
   { vec3 kn = texture2D(normalMap, vNormalMapUv).xyz * 2.0 - 1.0; kn.y = -kn.y; vec2 kd = vec2(kisiD.r - texture2D(uNoiseTex, vMapUv * 33.0 + vec2(0.006, 0.0)).r, kisiD.r - texture2D(uNoiseTex, vMapUv * 33.0 + vec2(0.0, 0.006)).r); kn.xy = kn.xy * (kisiKumas ? 1.25 : 1.0) + kd * (kisiKumas ? 1.1 : kisiTen ? 0.5 : 0.0); normal = normalize(tbn * kn);
@@ -66,9 +72,10 @@ function malzeme(dk) {
     if (kisiTen) { vec3 w = vec3(0.26, 0.12, 0.07), sar = max(vec3(nl) + w, 0.0) / (1.0 + w) - max(nl, 0.0); reflectedLight.directDiffuse += directionalLights[0].color * max(sar, 0.0) * (0.12 + 0.88 * rtVis) * BRDF_Lambert(material.diffuseColor) * vec3(0.75, 0.60, 0.55); }
     else if (kisiSac) { vec3 hv = normalize(directionalLights[0].direction + normalize(vViewPosition)), tt = normalize(sacT3 + normal * (0.10 + sacTel * 0.30)); float th = dot(tt, hv), tp = sqrt(max(1.0 - th * th, 0.0)); reflectedLight.directSpecular *= 0.35; reflectedLight.directDiffuse *= 0.82; reflectedLight.directSpecular += directionalLights[0].color * rtVis * clamp(nl * 1.6 + 0.3, 0.0, 1.0) * (0.028 * pow(tp, 60.0) + material.diffuseColor * 0.065 * pow(tp, 12.0)) * clamp(1.0 + 1.6 * sacTel, 0.2, 2.4); }
     else if (kisiKumas) { float tuy = pow(1.0 - nv, 3.0); reflectedLight.indirectDiffuse *= 1.0 + 0.55 * tuy; reflectedLight.directDiffuse *= 1.0 + 0.35 * tuy; } }
-  #endif`);
+  #endif
+  if (kisiIc > 0.5) { reflectedLight.directDiffuse *= 0.05; reflectedLight.indirectDiffuse *= 0.07; reflectedLight.directSpecular *= 0.0; reflectedLight.indirectSpecular *= 0.03; }`);
   };
-  m.userData.gor = uG.value; m.userData.bas = uB.value; return m;
+  m.userData.gor = uG.value; m.userData.bas = uB.value; m.userData.agiz = uA.value; return m;
 }
 
 // üç boyut kütüphanesi bu dosyadan sonra yüklenir: geçici nesneler loadCrew içinde kurulur
@@ -88,7 +95,7 @@ this.mesh = new THREE.SkinnedMesh(ag(k, kilik), malzeme(dk)); this.mesh.bindMode
     // durgun duruşun çerçeveleri
     this.C0 = {}; const E = this.E; for (const s of ['L', 'R']) { const a = E['kol' + s], b = E['onkol' + s], n = v().crossVectors(_t.copy(a[1]).sub(a[0]), v().copy(b[1]).sub(b[0])).normalize(); for (const q of ['kol', 'onkol']) this.C0[q + s] = cerceve(new THREE.Matrix4(), v().copy(E[q + s][1]).sub(E[q + s][0]), n).invert(); this.C0['el' + s] = cerceve(new THREE.Matrix4(), v().copy(E['el' + s][1]).sub(E['el' + s][0]), v(...k.el[s].yan)).invert(); for (const q of ['uyluk', 'baldir']) this.C0[q + s] = cerceve(new THREE.Matrix4(), v().copy(E[q + s][1]).sub(E[q + s][0]), v(1, 0, 0)).invert(); }
     this.L = { kol: E.kolL[0].distanceTo(E.kolL[1]), on: E.onkolL[0].distanceTo(E.onkolL[1]), uy: E.uylukL[0].distanceTo(E.uylukL[1]), ba: E.baldirL[0].distanceTo(E.baldirL[1]), bilek: E.baldirL[1].y, legen: E.kok[0].y, elB: E.elL[0].distanceTo(E.elL[1]) };
-    this.R = { g: new THREE.Matrix4(), k: new THREE.Matrix4(), h: new THREE.Matrix4() }; this.q = [new THREE.Quaternion(), new THREE.Quaternion(), new THREE.Quaternion()]; this.gogus = v(); this.bas = v(); this.diz = [v(), v()]; this.kal = [v(), v()]; this.faz = Math.random() * 9;
+    this.R = { g: new THREE.Matrix4(), k: new THREE.Matrix4(), h: new THREE.Matrix4() }; this.q = [new THREE.Quaternion(), new THREE.Quaternion(), new THREE.Quaternion()]; this.gogus = v(); this.bas = v(); this.diz = [v(), v()]; this.kal = [v(), v()]; this.faz = Math.random() * 9; this.agiz = this.mesh.material.userData.agiz; { const g = this.mesh.geometry.attributes, P = g.position, T = g.tur; let zb = -1, yb = 1.6; for (let i = 0; i < P.count; i++) if (T.getX(i) === 1 && Math.abs(P.getX(i)) < 0.012 && P.getZ(i) > zb && P.getY(i) > this.E.bas[0].y - 0.06) { zb = P.getZ(i); yb = P.getY(i); } this.agiz.set(yb - 0.027, zb - 0.045, 0, 1); }      // burnun ucundan bulunur
   }
   // kemik: durgun başı a0 -> konum p, dönme R
   yaz(ad, p, R, C) { const m = this.B[ad]; m.copy(R); if (C) m.multiply(C); const a = this.E[ad][0]; _t.copy(a).applyMatrix4(m); m.setPosition(p.x - _t.x, p.y - _t.y, p.z - _t.z); return m; }
@@ -142,15 +149,16 @@ function createCrew(D, kilik0, dk0) {
     update(s, dt, t, W, g) {
       if (!M || !api.acik) { grup.visible = false; for (let i = 0; i < KN_MAX; i++) U.uKisiA.value[i].set(0, 0, 0, 0); return; } grup.visible = true; const e = W.elements, l0 = Math.hypot(e[0], e[1], e[2]), l1 = Math.hypot(e[4], e[5], e[6]), l2 = Math.hypot(e[8], e[9], e[10]); up.set(e[1] / l0, e[5] / l1, e[9] / l2);      // dünya düşeyi, tekne ekseninde
       const cr = clamp(s.crew || 0, -1, 1), P = PLAN, ani = !O[0].kur;
-      C.s = s; C.sallanti += (clamp(Math.abs(s.dphi || 0) * 1.1 + Math.abs(s.dpitch || 0) * 1.6, 0, 1) - C.sallanti) * Math.min(1, dt * 1.5); gem.update(s, ani ? 0 : dt, t, g && g.rig);
+      C.cev = g && g.cev; C.s = s; C.sallanti += (clamp(Math.abs(s.dphi || 0) * 1.1 + Math.abs(s.dpitch || 0) * 1.6, 0, 1) - C.sallanti) * Math.min(1, dt * 1.5); gem.update(s, ani ? 0 : dt, t, g && g.rig);
       for (let i = 0; i < api.n; i++) {
         const k = K[i], o = i ? S[i] : O[0];
         if (!i) {      // dümenci
           const hedef = clamp(cr * 1.7 - 0.75 * (1 - Math.min(1, Math.abs(cr) * 1.6)), -1, 1), git = Math.sign(hedef) || 1; let qh = Math.abs(hedef) > 0.25 ? git : o.q > 0 ? 1 : -1; if (ani) o.q = qh; else o.q += clamp(qh - o.q, -dt * 0.95, dt * 0.95);
-          const g1 = gur(t + k.faz, i), g2 = gur(t * 0.8 + 31 + k.faz, i + 2), q = o.q, sg = q >= 0 ? 1 : -1; if (api.simit) simitDuz(k, o, s, dt, t, q, g1, g2, ani); else yekeDuz(k, o, s, dt, t, q, sg, g1, g2, g && g.rig); k.poz(o);
+          const g1 = gur(t + k.faz, i), g2 = gur(t * 0.8 + 31 + k.faz, i + 2), q = o.q, sg = q >= 0 ? 1 : -1; if (api.simit) simitDuz(k, o, s, dt, t, q, g1, g2, ani); else yekeDuz(k, o, s, dt, t, q, sg, g1, g2, g && g.rig); { const sm = api.simit, mek = sm ? (o.tutE = Math.abs(o.sx - (o.sx0 === undefined ? o.sx : o.sx0)) > 0.004 || Math.abs(s.rudder || 0) > 0.45 ? 2 : o.tutE === 0 || o.tutE === 1 ? o.tutE : (Math.random() < 0.7 ? 0 : 1)) : o.cek > 0.05 || Math.abs(q) < 0.96 ? 2 : sg > 0 ? 0 : 1; o.sx0 = o.sx; gem.dumen(o, k, ani ? 0 : dt, sm ? 0 : Math.atan2(o.on.x, -o.on.z), sg, mek, !!(g && g.benim)); } k.poz(o); gem.yas.esyaCiz(0, o, k);
         }
         const A = U.uKisiA.value[i], B = U.uKisiB.value[i]; _t.copy(o.p).addScaledVector(o.up, -0.05); _t.x /= kx; _t.y /= ky; _t.z /= kz; _t.applyMatrix4(W); A.set(_t.x, _t.y, _t.z, 0.17); _t.copy(k.bas).addScaledVector(o.gup, -0.10); _t.x /= kx; _t.y /= ky; _t.z /= kz; _t.applyMatrix4(W); B.copy(_t);
         let gr = 1; if (i && g && g.benim && k.bas.distanceTo(K[0].bas) < 0.80) gr = 0;      // dümenci gözünde burnunun dibindeki kişi görüşü kapatmasın
+        if (g && g.kam && !g.benim) { tb.set(A.x, A.y, A.z); tc.copy(B).sub(tb); const u = clamp(ta.copy(g.kam).sub(tb).dot(tc) / Math.max(tc.lengthSq(), 0.01), -0.1, 1.2); if (tb.addScaledVector(tc, u).distanceTo(g.kam) < 0.66) gr = 0; }      // güverteden bakarken kameraya değecek kadar yaklaşan
         if (g && g.odak) for (let q2 = 0; q2 <= 12 && gr; q2++) { ta.copy(g.kam).lerp(g.odak, q2 / 12); tb.set(A.x, A.y, A.z); tc.copy(B).sub(tb); const u = clamp(ic.copy(ta).sub(tb).dot(tc) / tc.lengthSq(), -0.2, 1.1); if (tb.addScaledVector(tc, u).distanceTo(ta) < 0.46) gr = 0; }
         const G = k.mesh.material.userData.gor; G.x = ani ? gr : G.x + clamp(gr - G.x, -dt * 5, dt * 5); G.y = i === 0 && g && g.benim ? 1 : 0; G.z = api.gozluk; A.w *= G.x; k.mesh.visible = G.x > 0.01;
         if (g && g.kam) { const e = k.mesh.geometry, uz = Math.hypot(g.kam.x - A.x, g.kam.y - A.y, g.kam.z - A.z) * (g.odakK || 1), du = Math.min(e.userData.ix.length - 1, uz > 45 ? 2 : uz > 14 ? 1 : 0); if (du !== e.userData.du) { e.userData.du = du; e.setIndex(e.userData.ix[du]); } }

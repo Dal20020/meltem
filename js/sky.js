@@ -126,9 +126,9 @@ void main() {
 }`;
 
 const SKY_FRAG = SKY_GLSL + /* glsl */`
-varying vec3 vDir;
+varying vec3 vDir; uniform vec4 uSimsek;
 void main() {
-  vec3 c = skyColor(normalize(vDir), 1.0);
+  vec3 c = skyColor(normalize(vDir), 1.0); if (uSimsek.w > 0.0) c += vec3(0.78, 0.86, 1.0) * uSimsek.w * (0.12 + 1.5 * exp(-7.0 * (1.0 - dot(normalize(vDir), uSimsek.xyz)))) * (0.35 + 1.3 * smoothstep(0.0, 1.0, dot(c, vec3(0.333)) / max(dot(c, vec3(0.333)) + 0.5 * uSimsek.w, 1e-4)));      // bulutun içinden aydınlanan gök
   gl_FragColor = vec4(min(c, vec3(6000.0)), 0.0);
 }`;
 
@@ -150,7 +150,7 @@ export function initSkyUniforms() {
   uni('uSunE', new THREE.Vector3()); uni('uMoonE', new THREE.Vector3()); uni('uSkyFill', new THREE.Vector3());
   uni('uKeyDir', new THREE.Vector3(0, 1, 0)); uni('uKeyColor', new THREE.Vector3(1, 1, 1)); uni('uSkyAmb', new THREE.Vector3(0.3, 0.4, 0.5));
   uni('uAlaca', 0); uni('uAyYuz', new THREE.Vector3()); uni('uYildiz', 0.5); uni('uAyParlak', 1);
-  uni('uTurb', 2); uni('uCloud', 0.4); uni('uCloudDark', 0); uni('uTime', 0); uni('uNight', 0); uni('uYesil', 0);
+  uni('uSimsek', new THREE.Vector4(0, 0.3, -1, 0)); uni('uCak', 0); uni('uTurb', 2); uni('uCloud', 0.4); uni('uCloudDark', 0); uni('uTime', 0); uni('uNight', 0); uni('uYesil', 0);
   uni('uCloudWind', new THREE.Vector2(0.004, 0.002)); uni('uNoiseTex', null); uni('uFrame', 0); uni('uKalite', 0);
   initBulutUniforms(); initYildizUniforms(); uni('uHavaTex', null); uni('uInvProj', new THREE.Matrix4()); uni('uCamWorld', new THREE.Matrix4());
 }
@@ -160,7 +160,7 @@ export function createSky(renderer) {
   const geo = new THREE.BufferGeometry();
   geo.setAttribute('position', new THREE.BufferAttribute(new Float32Array([-1, -1, 0, 3, -1, 0, -1, 3, 0]), 3));
   const mat = new THREE.ShaderMaterial({
-    uniforms: pick(...SKY_UNIS, 'uInvProj', 'uCamWorld'), vertexShader: SKY_VERT, fragmentShader: SKY_FRAG,
+    uniforms: pick(...SKY_UNIS, 'uInvProj', 'uCamWorld', 'uSimsek'), vertexShader: SKY_VERT, fragmentShader: SKY_FRAG,
     depthWrite: false, depthTest: true,
   });
   const mesh = new THREE.Mesh(geo, mat);

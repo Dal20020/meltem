@@ -2,6 +2,7 @@
 // Her şey prosedürel geometri; malzemeler fiziksel tabanlı (PBR) ve ışın izlemeli gölge alır.
 import { golgeKur, EKIP_GLSL } from './golge.js';
 import { THREE, U, uni, pick, placeBetween, smoothstep, lerp } from './lib.js';
+import { loadPixels } from './assets.js';
 import { RT_GLSL, RT_UNIS } from './rt.js';
 import { HULL, zOfS, sOfZ, sheerY, halfBeam, keelY, setHullForm } from './hull.js';
 import { PLAN, setPlan, deckY, deckRegion, featureAt } from './guverte.js';
@@ -151,7 +152,7 @@ float kisiGolge(vec3 p, vec3 L) {
 }`;
 const GX = 192, GZ = 528, gvY = new Float32Array(GX * GZ);
 function haritaKur() {
-  golgeKur(); if (U.uGvH) return; uni('uKisiA', Array.from({ length: 4 }, () => new THREE.Vector4())); uni('uKisiB', Array.from({ length: 4 }, () => new THREE.Vector3())); const t = new THREE.DataTexture(new Uint16Array(GX * GZ), GX, GZ, THREE.RedFormat, THREE.HalfFloatType); t.minFilter = t.magFilter = THREE.LinearFilter; t.wrapS = t.wrapT = THREE.ClampToEdgeWrapping; t.needsUpdate = true; uni('uGvH', t); uni('uGvMax', 1.4); uni('uGvRenk', new THREE.Vector3(0.72, 0.70, 0.64));
+  golgeKur(); if (U.uGvH) return; uni('uKisiA', Array.from({ length: 4 }, () => new THREE.Vector4())); uni('uKisiB', Array.from({ length: 4 }, () => new THREE.Vector3())); const t = new THREE.DataTexture(new Uint16Array(GX * GZ * 2), GX, GZ, THREE.RGFormat, THREE.HalfFloatType); t.minFilter = t.magFilter = THREE.LinearFilter; t.wrapS = t.wrapT = THREE.ClampToEdgeWrapping; t.needsUpdate = true; uni('uGvH', t); uni('uGvMax', 1.4); uni('uGvRenk', new THREE.Vector3(0.72, 0.70, 0.64)); uni('uIsik', isikBos()); uni('uIsikK', new THREE.Vector4(1, 1, 1, 0));
 }
 function haritaCiz(root, M) {
   for (let j = 0; j < GZ; j++) { const z = (j + 0.5) / GZ * 7.7 - 4.1, q = sOfZ(z), b = q > 0.001 && q < 0.999 ? halfBeam(q) : 0; for (let i = 0; i < GX; i++) { const x = ((i + 0.5) / GX - 0.5) * 2.8; gvY[j * GX + i] = Math.abs(x) < b ? deckY(q, x) : -1; } }
@@ -166,9 +167,37 @@ function haritaCiz(root, M) {
       for (let j = z0; j <= z1; j++) for (let i = x0; i <= x1; i++) { const u = ((B[1] - C[1]) * (i - C[0]) + (C[0] - B[0]) * (j - C[1])) / D, v = ((C[1] - A[1]) * (i - C[0]) + (A[0] - C[0]) * (j - C[1])) / D, w = 1 - u - v; if (u < -0.05 || v < -0.05 || w < -0.05) continue; const y = u * A[2] + v * B[2] + w * C[2], o = j * GX + i; if (gvY[o] > -0.9 && y > gvY[o] && y < gvY[o] + 1.1) gvY[o] = y; }
     }
   }
-  let mx = 0; const D = U.uGvH.value.image.data, h = THREE.DataUtils.toHalfFloat; for (let i = 0; i < gvY.length; i++) { D[i] = h(gvY[i]); if (gvY[i] > mx) mx = gvY[i]; } U.uGvH.value.needsUpdate = true; U.uGvMax.value = mx + 0.02;
+  let mx = 0; const D = U.uGvH.value.image.data, h = THREE.DataUtils.toHalfFloat; const tx = 0.0146, YN = []; for (let a = 0; a < 10; a++) for (const r of [1.6, 4, 9]) YN.push([Math.round(Math.cos(a * 0.628 + r) * r), Math.round(Math.sin(a * 0.628 + r) * r)]);
+  for (let i = 0; i < gvY.length; i++) { D[i * 2] = h(gvY[i]); if (gvY[i] > mx) mx = gvY[i]; let v = 1; if (gvY[i] > -0.9) { const x = i % GX, y = (i / GX) | 0, y0 = gvY[i]; let s = 0; for (let a = 0; a < 30; a += 3) { let m = 0; for (let b = 0; b < 3; b++) { const o = YN[a + b], X = x + o[0], Z = y + o[1]; if (X < 0 || Z < 0 || X >= GX || Z >= GZ) continue; const f = (gvY[Z * GX + X] - y0 - 0.004) / (Math.hypot(o[0], o[1]) * tx); if (f > m) m = f; } s += m * m / (1 + m * m); } v = 1 - s / 10; } D[i * 2 + 1] = h(v); } U.uGvH.value.needsUpdate = true; U.uGvMax.value = mx + 0.02;
 }
 
+
+// --- ışık hacmi: her noktanın göğü ve denizi ne kadar gördüğü ---
+// Bilgisayarda ışın izleyerek hesaplandı (assets/isik_*.webp): teknenin çevresindeki 48×32×128 hücrenin her birinden 192 ışın atıldı, tekneye çarpmadan
+// çıkanların ortalaması ve yönü saklandı. Gök ışığı ancak açıklık kadar girer; kapalı yönlerden onun yerine teknenin kendi yüzeylerinden
+// sekmiş ışık gelir (tik güverte sıcak, beyaz kamara açık yansıtır). Yansıma da kapalı yönde göğü değil tekneyi görür.
+function isikBos() { const t = new THREE.Data3DTexture(new Uint8Array([255, 128, 128, 128]), 1, 1, 1); t.format = THREE.RGBAFormat; t.type = THREE.UnsignedByteType; t.minFilter = t.magFilter = THREE.LinearFilter; t.unpackAlignment = 1; t.needsUpdate = true; return t; }
+const isikD = new Map(); let isikId = '';
+async function isikYukle(id, k) {
+  isikId = id; U.uIsikK.value.w = 0;
+  try {
+    if (!isikD.has(id)) {
+      const { d } = await loadPixels('isik_' + id + '.webp'), NX = 48, NY = 32, NZ = 128, D = new Uint8Array(NX * NY * NZ * 4);
+      for (let c = 0; c < 4; c++) for (let y = 0; y < NY; y++) { const X = (c & 1) * 512 + (y & 3) * 128, Y = (c >> 1) * 384 + (y >> 2) * 48; for (let x = 0; x < NX; x++) for (let z = 0; z < NZ; z++) D[((z * NY + y) * NX + x) * 4 + c] = d[((Y + x) * 1024 + X + z) * 4]; }
+      const t = new THREE.Data3DTexture(D, NX, NY, NZ); t.format = THREE.RGBAFormat; t.type = THREE.UnsignedByteType; t.minFilter = t.magFilter = THREE.LinearFilter; t.wrapS = t.wrapT = t.wrapR = THREE.ClampToEdgeWrapping; t.needsUpdate = true; isikD.set(id, t);
+    }
+    if (isikId === id) { U.uIsik.value = isikD.get(id); U.uIsikK.value.set(k[0], k[1], k[2], 1); }
+  } catch (e) { /* dosya gelmezse açık hava sayılır */ }
+}
+const ISIK_GLSL = /* glsl */`
+uniform highp sampler3D uIsik; uniform vec4 uIsikK;
+vec4 isikOku(vec3 wp, vec3 n) {
+  if (uIsikK.w < 0.5) return vec4(1.0, 0.0, 0.0, 0.0);
+  vec3 p = (uBoatInv * vec4(wp + n * (0.034 * uIsikK.z), 1.0)).xyz, q = vec3(p.x / 2.8 + 0.5, (p.y + 0.16) / 1.76, (p.z + 4.1) / 7.7);
+  float d = max(smoothstep(1.25, 1.60, p.y), smoothstep(0.0, 0.3, max(abs(p.x) - 1.4, max(p.z - 3.6, -4.1 - p.z)))); if (d >= 1.0) return vec4(1.0, 0.0, 0.0, 0.0);
+  vec4 s = textureLod(uIsik, clamp(q, 0.0, 1.0), 0.0); s.yzw = (s.yzw - 0.50196) * 3.0; return mix(s, vec4(1.0, 0.0, 0.0, 0.0), d);
+}
+vec3 isikYon(vec3 d) { return (mat3(uBoatInv) * d) * uIsikK.xyz; }`;
 
 // o: { rt: bool, shadowMask: int, sail: bool, hull: bool, pt: bool, mask: 0|1, thin: yarıçap (m) }
 export function patchMaterial(mat, o = {}) {
@@ -194,6 +223,17 @@ varying vec3 vRTWorld;
 uniform vec3 uKeyDir, uKeyColor, uSkyAmb; uniform float uTime; uniform sampler2D uNoiseTex;
 ${RT_GLSL}${PT_GLSL}${o.gv ? GV_GLSL + EKIP_GLSL : ''}${o.gv === true ? KISI_GLSL : ''}`)
         .replace('#include <lights_fragment_begin>', `float rtVis = rtShadow(vRTWorld + uKeyDir * 0.035, uKeyDir, gl_FragCoord.xy, ${o.shadowMask | 0});\n${o.gv ? 'if (uRTOn > 0.5 && rtVis > 0.004) rtVis *= gvGolge(vRTWorld + (vec4(normal, 0.0) * viewMatrix).xyz * 0.03, uKeyDir, gl_FragCoord.xy)' + (o.gv === true ? ' * (uEGon > 0.5 ? ekipGolge(vRTWorld, (vec4(normal, 0.0) * viewMatrix).xyz) : kisiGolge(vRTWorld, uKeyDir))' : ' * (uEGon > 0.5 ? ekipGolge(vRTWorld, (vec4(normal, 0.0) * viewMatrix).xyz) : 1.0)') + ';\n' : ''}${LIGHTS_CHUNK}`);
+      Object.assign(sh.uniforms, pick('uIsik', 'uIsikK', 'uGvRenk'));
+      fs = fs.replace('void main() {', ISIK_GLSL + (o.met ? '' : '\nuniform vec3 uGvRenk;') + '\nvoid main() {').replace('#include <lights_fragment_maps>', `#include <lights_fragment_maps>
+  { vec3 iN = normalize((vec4(normal, 0.0) * viewMatrix).xyz); vec4 iS = isikOku(vRTWorld, iN); float iV = clamp(iS.x + 0.6667 * dot(iS.yzw, isikYon(iN)), 0.0, 1.0);
+    vec3 iR = uGvRenk * (uSkyAmb * (0.9 * clamp(iS.x + 0.6667 * iS.z, 0.0, 1.0)) + uKeyColor * (0.24 * max(uKeyDir.y, 0.0) * mix(0.30, 1.0, rtVis) * smoothstep(0.10, 0.80, iS.x + dot(iS.yzw, isikYon(uKeyDir)))));
+    ${o.gv ? 'vec3 iB = (uBoatInv * vec4(vRTWorld, 1.0)).xyz; vec2 iH = textureLod(uGvH, vec2(iB.x / 2.8 + 0.5, (iB.z + 4.1) / 7.7), 0.0).rg; iV *= mix(1.0, iH.y, smoothstep(0.040, 0.010, abs(iB.y - iH.x)) * smoothstep(0.2, 0.7, iN.y));' : ''}
+    iblIrradiance = iblIrradiance * iV + iR * (PI * (1.0 - iV));
+    float iO = smoothstep(0.05, 0.50, iS.x + dot(iS.yzw, isikYon(reflect(normalize(vRTWorld - cameraPosition), iN)))); radiance = mix(iR, radiance, iO);
+    #ifdef USE_CLEARCOAT
+    clearcoatRadiance = mix(iR, clearcoatRadiance, iO);
+    #endif
+  }`);
       if (o.met) { sh.uniforms.uGvRenk = U.uGvRenk; if (!o.gv) sh.uniforms.uGvH = U.uGvH; fs = fs.replace('uniform vec3 uKeyDir, uKeyColor, uSkyAmb;', 'uniform vec3 uKeyDir, uKeyColor, uSkyAmb;' + (o.gv ? '' : ' uniform sampler2D uGvH;')).replace('void main() {', YANS_GLSL + '\nvoid main() {').replace('#include <lights_fragment_maps>', '#include <lights_fragment_maps>\n  radiance = guverteYansi(radiance, vRTWorld, reflect(normalize(vRTWorld - cameraPosition), normalize((vec4(normal, 0.0) * viewMatrix).xyz)), roughnessFactor);'); }
       let extra = '';
       if (o.sail) extra += `
@@ -284,7 +324,7 @@ export function createBoatModel(renderer, d, prev) {
   setHullForm(d.form); setRig(d.rig, spec.id, d.k);
   const aniso = Math.min(8, renderer.capabilities.getMaxAnisotropy()), cift = THREE.DoubleSide;
   uni('uPixAngle', 0.001); uni('uPTOn', 1); uni('uWet', new THREE.Vector2()); haritaKur();
-  const root = new THREE.Group(); root.name = 'tekne'; root.scale.set(kx, ky, kz);
+  isikYukle(spec.id, d.k); const root = new THREE.Group(); root.name = 'tekne'; root.scale.set(kx, ky, kz);
   const std = (p) => new THREE.MeshStandardMaterial(p), phys = (p) => new THREE.MeshPhysicalMaterial(p);
   let T, M;
   const yelken = look.yelken || null;

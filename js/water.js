@@ -9,7 +9,7 @@ import { GEMI_GLSL } from './gemiler.js';
 
 const NA = 176, NR = 448, R0 = 4.0, RK = 8.41;
 
-const VERT = OCEAN_VERT_GLSL + /* glsl */`
+const VERT = OCEAN_VERT_GLSL + GEMI_GLSL + /* glsl */`
 uniform vec3 uGridOrigin; uniform float uGridYaw, uGridHalf, uTime; uniform vec2 uGridSpace;
 uniform sampler2D uGeoTex; uniform vec4 uGeoUV;
 varying vec3 vP0; varying vec3 vWorld;
@@ -25,6 +25,7 @@ void main() {
   float att = mix(0.22, 1.0, smoothstep(8.0, 260.0, textureLod(uGeoTex, xz * uGeoUV.z + uGeoUV.xy, clamp(log2(max(spacing / uGeoUV.w, 1.0)), 0.0, 7.0)).g));
   vec3 disp = ocDisp(xz, spacing, att);
   vP0 = vec3(xz.x, 0.0, xz.y);
+  disp.y += gemiDalga(xz, spacing).x;      // geçen gemilerin ve teknelerin dalgası
   vWorld = vP0 + disp;
   gl_Position = projectionMatrix * viewMatrix * vec4(vWorld, 1.0);
 }`;
@@ -146,7 +147,7 @@ void main() {
   // Dalgalar: dört ölçekteki dalga alanlarından eğim, sıkışma ve pikselin altında kalan dalgaların eğim varyansı.
   // Uzaklaştıkça dokular kendiliğinden süzülür: seçilemeyen dalgalar eğim olmaktan çıkar, yüzeyin pürüzüne (parlamanın genişliğine) döner.
   vec4 oc = ocWaves(p, gk * calm * uNormalOn, att);
-  vec2 slope = oc.xy; vec3 gi = gemiIzi(p, texture(uNoiseTex, p * 0.031 + uPA[5]).g); slope += gi.yz * (1.0 - smoothstep(0.8, 3.5, fp)) * uNormalOn;      // geçen gemilerin izi (js/gemiler.js)
+  vec2 slope = oc.xy; vec3 gi = gemiIzi(p, texture(uNoiseTex, p * 0.031 + uPA[5]).g); slope += gemiDalga(p, fp * 0.6).yz * uNormalOn;      // geçen gemilerin izi (js/gemiler.js)
   float pinch = oc.z, h = vWorld.y;
   float mss = oc.w + uCapMss * gk * gk * calm * calm + wk * wk * 0.03 + (1.0 - uNormalOn) * 0.02;
 
@@ -256,7 +257,7 @@ void main() {
   vec2 gsl = slope + vec2(cos(gra), sin(gra)) * (grr * sqrt(a2 * 0.5));
   vec3 Ng = normalize(vec3(-gsl.x, max(1.0 - pinch, 0.25), -gsl.y));
   float specG = ggxSpec(Ng, V, uKeyDir, 0.0010, max(dot(Ng, V), 0.03));
-  vec3 spec = uKeyColor * mix(specB, specG, 0.72 * uNormalOn) * sh * (1.0 - 0.38 * uNight);      // ay yakamozu güneşinki kadar keskin patlamaz
+  vec3 spec = uKeyColor * mix(specB, specG, 0.72 * uNormalOn * smoothstep(0.01, 0.13, specB)) * sh * (1.0 - 0.38 * uNight);      // ay yakamozu güneşinki kadar keskin patlamaz; parlamanın eteğinde tek tük pul yerine düzgün geçiş (yoksa deniz paslı benekli görünür)
   if (uNight > 0.02) {
     for (int i = 0; i < 6; i++) {
       vec4 pl = uPLPos[i];
@@ -370,7 +371,7 @@ export function createWater(renderer) {
   const mat = new THREE.ShaderMaterial({
     uniforms: pick('uGridOrigin', 'uGridYaw', 'uGridHalf', 'uGridSpace', 'uTime', ...OC_UNIS, 'uNight', 'uHs', 'uCapMss', 'uFoamJ',
       'uGustScale', 'uGustOff', 'uWindVec', 'uWindKn', 'uWakeOrigin', 'uWakeSize', 'uBoatSpeed', 'uReflOn', 'uNormalOn', 'uPBROn', 'uTexOn', 'uCloud', 'uCloudK', 'uCloudWind',
-      'uKeyDir', 'uKeyColor', 'uSkyAmb', 'uWaterAlb', 'uShallowAlb', 'uEnvTex', 'uNoiseTex', 'uFoamTex', 'uGustTex', 'uWakeTex', 'uGeoTex', 'uGeoNrm', 'uGeoUV', 'uRelTex', 'uRelO', 'uGmA', 'uGmB', 'uPA', 'uPLPos', 'uPLCol', 'uOccTex', 'uOccUV', 'uEkran', 'uEkranVP', 'uEkranOn', ...RT_UNIS),
+      'uKeyDir', 'uKeyColor', 'uSkyAmb', 'uWaterAlb', 'uShallowAlb', 'uEnvTex', 'uNoiseTex', 'uFoamTex', 'uGustTex', 'uWakeTex', 'uGeoTex', 'uGeoNrm', 'uGeoUV', 'uRelTex', 'uRelO', 'uGmA', 'uGmB', 'uGmC', 'uPA', 'uPLPos', 'uPLCol', 'uOccTex', 'uOccUV', 'uEkran', 'uEkranVP', 'uEkranOn', ...RT_UNIS),
     vertexShader: VERT, fragmentShader: FRAG, side: THREE.DoubleSide,
   });
   const mesh = new THREE.Mesh(geo, mat);

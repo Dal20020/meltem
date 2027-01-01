@@ -107,7 +107,7 @@ export function createAudio() {
       // ---- martı: en yakınların birinden ----
       T.gull -= dt; if (T.gull <= 0) { T.gull = rnd(6, 24); if (gece < 0.35 && kd < 2500 && e.rain < 0.4) { const g = G.world.marti ? G.world.marti((Math.random() * 26) | 0) : null, p = g ? yer(g[0], g[1], g[2]) : { d: 60, pan: rnd(-0.8, 0.8), lp: 9000 }, V = [[0.28, 0.48], [0.94, 0.48], [1.56, 0.44], [2.12, 0.38], [2.65, 0.35], [3.17, 0.33], [3.80, 0.34]], h = rnd(0.88, 1.10), v = 0.30 / (1 + p.d / 45); if (Math.random() < 0.45) cal('marti', v, { hiz: h, pan: p.pan, lp: p.lp }); else { const m = 1 + ((Math.random() * 3) | 0); let t = 0; for (let i = 0; i < m; i++) { const q = V[(Math.random() * 7) | 0]; cal('marti', v * rnd(0.6, 1), { hiz: h, pan: p.pan, lp: p.lp, bas: q[0], sure: q[1], gec: t }); t += rnd(0.5, 1.1); } } } }
       // ---- yağmur ve gök gürültüsü ----
-      dongu('yagmur', clamp(e.rain, 0, 1.2) * 0.46, { tc: 0.6 }); if (e.rain > 0.75) { T.gok -= dt; if (T.gok <= 0) { T.gok = rnd(18, 60); const d = rnd(0.9, 7); cal('gok', 0.75 / d, { hiz: rnd(0.8, 1), lp: 5200 / d, pan: rnd(-0.6, 0.6), gec: rnd(0, 2) }); } }
+      dongu('yagmur', clamp(e.rain, 0, 1.2) * 0.46, { tc: 0.6 });
       // ---- yakından geçen gemi: derinden makine, yardığı su ----
       const gm = G.gemiler && G.gemiler.liste && G.gemiler.liste[0]; let gv = 0; if (gm && gm.uz < 1100) { const p = yer(gm.x - AX, 6, gm.z - AZ), u = clamp(1 - p.d / 1100, 0, 1); gv = u * u; dongu('rolanti', gv * 0.42, { id: 'gemi', hiz: gm.L > 90 ? 0.42 : 0.6, lp: 170 + 420 * gv, pan: p.pan, tc: 0.5 }); dongu('akis', gv * clamp(gm.v / 9, 0, 1.5) * 0.30, { id: 'gemisu', hiz: 0.8, lp: p.lp * 0.5, pan: p.pan, tc: 0.5 }); } else { if (D.gemi) dongu('rolanti', 0, { id: 'gemi' }); if (D.gemisu) dongu('akis', 0, { id: 'gemisu' }); }
       // ---- güvertede ayak sesi ----
@@ -116,6 +116,8 @@ export function createAudio() {
       const sb = Math.floor(sa); if (saatOnce >= 0 && sb !== saatOnce && Math.abs(sa - T.son) < 0.05) { const q = G.canKulesi ? G.canKulesi() : null; if (q && q[3] < 2600) { const p = yer(q[0] - AX, q[1], q[2] - AZ), k = sb % 12 || 12; for (let i = 0; i < k; i++) cal('can', 0.55 / (1 + p.d / 260), { hiz: q[4] || 1, pan: p.pan, lp: p.lp, gec: p.d / 343 + i * 2.35 }); } } saatOnce = sb; T.son = sa;
       supur(dt);
     },
+    // gök gürültüsü: d kilometre uzaktaki şimşekten, sesin yolu kadar sonra (js/simsek.js)
+    gok(d, pan) { if (ctx) cal('gok', Math.min(0.9, 0.95 / d), { hiz: rnd(0.8, 1), lp: 5600 / d, pan: clamp(pan, -0.8, 0.8), gec: d / 0.343 }); },
     event(tur, guc = 1) {
       if (!ctx || sessiz) return; const r = rnd;
       if (tur === 'nefes') { const p = yer(guc[0], guc[1] + 0.2, guc[2]); cal(sec('nefes', 3), 0.85 / (1 + p.d / 9), { hiz: r(0.92, 1.1), pan: p.pan, lp: p.lp }); return; }      // yunusun soluğu
